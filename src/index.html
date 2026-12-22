@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>北方小城 · 西桥</title>
+<style>
+html,body{height:100%;padding:0;margin:0;overflow:hidden;background:#0a1016;color:#fff6d9;user-select:none;font-family:system-ui,"PingFang SC",sans-serif}
+body{display:grid;place-items:center}main{position:relative;width:100vw;height:100dvh;overflow:hidden;touch-action:none}
+canvas{width:100%;height:100%;display:block;cursor:crosshair;outline:none}
+button{font:inherit;color:inherit;background:none;cursor:pointer;border:0;display:flex;align-items:center;justify-content:center;letter-spacing:.08em;white-space:nowrap;gap:7px;padding:8px 11px;border-radius:3px}button:hover{background:#fff2cd26}button[aria-pressed=true]{background:#ddbb7829;color:#ffdb8e}
+button svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.55;width:18px;height:18px;pointer-events:none}
+#bar,#loc{position:absolute;bottom:max(20px,env(safe-area-inset-bottom));display:flex;align-items:center;transition:opacity .3s}
+#bar{right:max(20px,env(safe-area-inset-right));box-shadow:0 1px 16px #0003;border:1px solid #ead8a74f;background:#10161bba;backdrop-filter:blur(12px);border-radius:5px;padding:4px;gap:2px;font-size:13px}
+#loc{left:max(27px,env(safe-area-inset-left));pointer-events:none;text-shadow:0 1px 3px #080d11,0 1px 8px #110f0a,0 2px 13px #110e09;height:42px;font-family:"Songti SC","STSong",serif;letter-spacing:.16em}#loc b{font-size:22px}#loc span{font-size:15px;opacity:.93}
+#loc i,#bar i{margin:0 12px;display:block;border-left:1px solid #ffe3a478;width:0;height:15px}#bar i{margin:0 4px}
+#loc svg{width:33px;filter:drop-shadow(0 1px 4px #0008);margin-right:11px}
+#info{position:absolute;left:50%;bottom:29px;transition:opacity .7s;background:#101824aa;border-radius:16px;padding:5px 14px;transform:translateX(-50%);font-size:13px;text-align:center;white-space:nowrap;pointer-events:none;letter-spacing:.09em}#resume{display:none}
+#msg{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);font-size:18px;letter-spacing:.22em;text-align:center}
+.hide #bar,.hide #loc,.hide #info{transition:none;opacity:0;pointer-events:none}
+.hide #resume{position:absolute;display:flex;right:0;bottom:0;opacity:0;width:45px;height:45px} .hide #resume:hover{opacity:1}
+@media(max-width:1100px){#info{top:18px;bottom:auto}}
+@media(max-width:715px){#loc{bottom:auto;top:12px;left:15px}#loc b{font-size:17px}#bar{right:50%;transform:translateX(50%);font-size:12px}#bar button{padding:8px 7px}#info{top:auto;bottom:80px;max-width:90%;white-space:normal;font-size:12px}}
+</style>
+<body><main><canvas id="out" tabindex="0" aria-label="北方小城，点击移动，方向键或 WASD 行走。"></canvas>
+<div id="msg">北 方 小 城</div>
+<div id="loc"><svg viewBox="0 0 44 44" fill="none" stroke="#ffe4a1"><circle cx="22" cy="22" r="15"/><path d="M22 1l4 17 16 4-16 4-4 17-4-17-16-4 16-4Z" fill="#272025"/><path d="M22 1v21l4-4ZM42 22H22l4 4ZM22 43V22l-4 4ZM2 22H22l-4-4Z" fill="#ffe4a1"/></svg><b>北方小城</b><i></i><span id="locName">西桥</span></div>
+<nav id="bar">
+<button id="lamp" title="切换光照（N）"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M2 12h3m14 0h3M12 2v3m0 14v3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>斜阳</span></button><i></i>
+<button id="view" title="切换底层、布景和光影（数字 1 至 3）"><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5"/></svg><span>光影</span></button>
+<button id="zoom" title="镜头远近（空格或滚轮）" aria-label="缩放"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M7 10h6m-3-3v6m5-1 6 7"/></svg></button>
+<button id="eye" title="隐藏界面（H）" aria-label="隐藏界面"><svg viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+<button id="full" title="全屏（F）" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></svg></button></nav>
+<div id="info">点击行走　·　空格拉近　·　1 / 2 / 3 切换图层</div>
+<button id="resume" aria-label="显示界面">◈</button>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),can=$('out'),gl=can.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:false});
+if(!gl){$('msg').textContent="请在启用 WebGL 2 的浏览器中打开";throw Error("WebGL 2")}
+let seed=421;
+const rnd=()=>{seed=seed*16807%2147483647;return seed/2147483647},range=(a,b)=>a+rnd()*(b-a),pick=a=>a[Math.floor(rnd()*a.length)],clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a*(1-t)+b*t,pi=Math.PI;
+const bld=new Image(),tree=new Image();
+bld.src="data:image/png;base64,__BLD__";tree.src="data:image/png;base64,__TREE__";
+__SPRITE__
+__SHADERS__
+__BUILD__
+__ENGINE__
+</script></body></html>

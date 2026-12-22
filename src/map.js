@@ -1,0 +1,229 @@
+function makeMaterial(){
+ const b=document.createElement('canvas');b.width=b.height=256;
+ const g=b.getContext('2d');g.imageSmoothingEnabled=false;
+ const rgb=(a,q)=>'rgb('+a.map(c=>Math.max(0,Math.round(c*q))).join(',')+')';
+ function rect(x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h)}
+ rect(0,0,128,128,'#716f25');
+ for(let i=0;i<3850;i++){
+  const x=rnd()*128|0,y=rnd()*128|0,q=range(.55,1.42),a=pick([[99,112,39],[119,128,38],[137,135,47],[91,98,29],[109,119,46]]);
+  rect(x,y,2+(rnd()*3|0),1+(rnd()*3|0),rgb(a,q));rect(x+1,y,1,2,rgb(a,q*1.07));
+ }
+ for(let i=0;i<3500;i++){
+  const x=rnd()*128|0,y=rnd()*128|0;
+  rect(x,y,1,1+(rnd()*2|0),rgb([152,151,51],range(.43,1.36)));
+ }
+ g.save();g.beginPath();g.rect(128,0,128,128);g.clip();rect(128,0,128,128,'#363329');
+ for(let y=0;y<128;y+=8)for(let x=128+(y%16?-8:0);x<256;x+=16){
+  let c=pick([[140,132,115],[152,141,121],[118,115,102],[163,156,142],[122,117,109],[127,117,89]]),q=range(.65,1.25);
+  let w=rnd()<.4?8:16;
+  for(let xx=x;xx<x+16;xx+=w){
+   rect(xx,y+1,w-1,6,rgb(c,q));rect(xx+1,y,w-3,7,rgb(c,q));rect(xx+1,y+6,w-2,1,rgb(c,q*.71));rect(xx+1,y+1,w-3,1,rgb(c,q*1.19));
+   for(let i=0;i<13;i++)rect(xx+(rnd()*(w-2)|0),y+1+(rnd()*5|0),1+(rnd()*3|0),1,rgb(c,q*range(.63,1.34)));
+  }
+ }
+ g.restore();
+ rect(0,128,128,128,'#935e38');
+ for(let x=0;x<128;x++){
+  const a=pick([[149,111,79],[144,104,68],[158,129,92],[117,80,55]]),m=range(.84,1.06);
+  for(let y=128;y<256;y+=8)rect(x,y,1,8,rgb(a,m*range(.92,1.06)));
+  for(let q=0;q<6;q++)rect(x,128+(rnd()*124|0),1,2+(rnd()*9|0),rgb(a,m*range(.52,1.25)));
+ }
+ rect(128,128,128,128,'#57584a');
+ for(let i=0;i<3000;i++){
+  let x=128+(rnd()*128|0),y=128+(rnd()*128|0);
+  let a=pick([[114,106,83],[110,113,103],[91,92,72],[143,132,89]]),q=range(.51,1.42);
+  rect(x,y,1+(rnd()*9|0),3+(rnd()*6|0),rgb(a,q));rect(x,y,3,1,rgb(a,q*1.27));
+ }
+ return b
+}
+let geo=[];
+const white=[1,1,1],mul=(c,f)=>c.map(k=>k*f);
+function quad(a,b,c,d,normal,color,id=3,uv=[0,0,1,1]){
+ const [x,y,r,s]=uv;
+ for(const [p,u,w] of [[a,x,s],[b,r,s],[c,r,y],[a,x,s],[c,r,y],[d,x,y]])geo.push(...p,...normal,u,w,id,...color)
+}
+function box(x,y,z,w,h,d,col,id=2){
+ const l=x-w/2,r=x+w/2,b=y-h/2,t=y+h/2,f=z+d/2,k=z-d/2;
+ const u=[0,0,Math.max(.085,w*.37),Math.max(.12,d*.37)],v=[0,0,w*.41,h*.41];
+ quad([l,t,f],[r,t,f],[r,t,k],[l,t,k],[0,1,0],col,id,u);
+ quad([l,b,f],[r,b,f],[r,t,f],[l,t,f],[0,0,1],col,id,v);
+ quad([r,b,k],[l,b,k],[l,t,k],[r,t,k],[0,0,-1],col,id,v);
+ for(let [x0,sg] of [[l,-1],[r,1]])quad([x0,b,f],[x0,b,k],[x0,t,k],[x0,t,f],[sg,0,0],mul(col,.83),id,[0,0,d*.4,h*.41]);
+}
+function beam(p,q,width,col,id=2){
+ const d=q.map((v,i)=>v-p[i]),m=Math.hypot(...d),a=d.map(v=>v/m);
+ const u=Math.abs(a[2])>.999?[1,0,0]:[-a[1],a[0],0].map(v=>v/Math.hypot(a[0],a[1]));
+ const b=[-a[2]*u[1],a[2]*u[0],a[0]*u[1]-a[1]*u[0]];
+ const F=(s,t,o)=>o.map((v,i)=>v+width*.5*(s*u[i]+t*b[i]));
+ for(let s of [-1,1]){
+  quad(F(s,-1,p),F(s,1,p),F(s,1,q),F(s,-1,q),mul(u,s),col,id,[0,0,width*.5,m*.35]);
+  quad(F(-1,s,p),F(1,s,p),F(1,s,q),F(-1,s,q),mul(b,s),mul(col,.85),id,[0,0,width*.5,m*.35]);
+ }
+}
+function card(x,y,z,w,h,id,color,uv=[0,0,1,1],wind=0){
+ const l=x-w*.5,r=x+w*.5;
+ quad([l,y,z],[r,y,z],[r,y+h,z],[l,y+h,z],[0,1,wind],color,id,uv)
+}
+const plantRects=[[0,10,512,552],[584,5,976,554],[1080,0,1504,555],[4,681,510,990],[536,674,986,995],[1014,696,1536,1002]];
+const houseRects=[[54,18,743,574],[924,0,1275,581],[65,590,682,1073],[748,579,1416,1077]];
+const plants=[],architecture=[],castShadows=[],lanterns=[];
+function shadow(x,y,z,w,d,a=.61,id=8){
+ quad([x-w,y,z+d],[x+w,y,z+d],[x+w,y,z-d],[x-w,y,z-d],[0,1,0],[a,a,a],id,[-1,-1,1,1])
+}
+function plant(k,x,z,h,y=0,tone=1){
+ const [u,v,r,s]=plantRects[k],w=(r-u)/(s-v)*h,flip=rnd()>.5;
+ const color=mul([range(.88,1.10),range(.88,1.03),range(.78,1.05)],tone);
+ plants.push([x,y-.045,z,w,h+.045,k>2?14:5,color,[(flip?r:u)/1536,v/1024,(flip?u:r)/1536,s/1024],k>2?.43:.16]);
+ if(h>.69&&z>-14)castShadows.push([x,y+.021,z,w*.49,Math.min(w*.26,1.6),.6]);
+}
+function house(k,x,z,h,y=0,q=1){
+ const [u,v,r,s]=houseRects[k],w=(r-u)/(s-v)*h;
+ architecture.push([x,y-.085,z,w,h+.08,6,mul([.94,.94,.92],q),[u/1448,v/1086,r/1448,s/1086]]);
+ castShadows.push([x,y+.016,z,w*.555,1.18,.65])
+}
+function lamp(x,y,z,h){
+ box(x,y+h*.5,z,.136,h,.136,[.64,.62,.62]);box(x,y+h-.02,z,.32,.08,.30,[.24,.16,.11],3);
+ box(x,y+h+.137,z,.205,.286,.205,[2.1,1.3,.42],11);box(x,y+h+.305,z,.33,.10,.33,[.20,.15,.12],3);
+ box(x,y+h+.405,z,.16,.10,.16,[.57,.38,.19],3);
+ for(let s of [-1,1])box(x+.10*s,y+h+.13,z+.112,.022,.33,.028,[.23,.12,.07],3);
+ lanterns.push([x,y+h+.144,z+.16])
+}
+function fence(x1,x2,z0){
+ const steps=Math.round((x2-x1)/1.3);
+ for(let i=0;i<=steps;i++){
+  const x=mix(x1,x2,i/steps);box(x,.43,z0,.15,.9,.14,[.59,.55,.51]);
+  if(i!==steps)for(let y of [.36,.72])box(x+.5*(x2-x1)/steps,y,z0+.053,(x2-x1)/steps,.098,.085,[.85,.80,.7]);
+ }
+}
+const bank=z=>4.1+Math.min(2.1,Math.max(0,(Math.abs(z)-1.52)*.35))+.26*Math.sin(z*1.07)+.14*Math.cos(1.8*z);
+const edge=(z,s)=>s*bank(z)+(z< -2?.72*Math.sin((z+2)*.41):0);
+const deck=x=>.076+Math.max(0,.23*(1-(x/4.5)**2));
+function makeMap(){
+ // River bed, terraced banks, rock faces and cobble road.
+ for(let s of [-1,1]){
+  for(let i=-30;i<29;i++){
+   let z=i*.5,k=z+.5,a=edge(z,s),b=edge(k,s),x=58*s;
+   quad([a,0,z],[x,0,z],[x,0,k],[b,0,k],[0,1,0],white,0);
+   quad([a,-2,z],[b,-2,k],[b,0,k],[a,0,z],[-s,.1,0],white,9,[i*.132,0,(i+1)*.132,.64]);
+   if(Math.abs(z)>1.43){
+    const hh=range(.4,1.35);
+    box(a+s*.017,-hh/2-.05,z,.38,hh,.64,[.9,.95,.82],1);
+    box(a+s*.02,-.095,z,.42,.18,.60,[.72,.8,.6],0);
+    if(rnd()<.53)plant(3,a+s*.3,z,range(.41,.88),.03);
+    if(rnd()<.4)plant(5,a-s*.38,z,range(.43,1.33),-1.66,.7)
+   }
+  }
+ }
+ quad([-55,0,-15],[55,0,-15],[55,0,-74],[-55,0,-74],[0,1,0],white,0);
+ quad([-24,-2,-15],[24,-2,-15],[24,0,-15],[-24,0,-15],[0,0,1],white,1,[0,0,12,.7]);
+ for(let i=-11;i<11;i++){
+  let z=-15+rnd(),x=i*1.4;
+  plant(5,x,z,range(.65,1.55),-.21);
+  plant(3,x,-15.2,range(.54,.97));
+ }
+ const ground=mesh();
+ quad([-13,-1.7,16],[13,-1.7,16],[13,-1.7,-16],[-13,-1.7,-16],[0,1,0],white,4);
+ const water=mesh();
+ // Individual bridge boards with through bolts, beams, braces and ropes.
+ for(let i=0;i<32;i++){
+  const x=(i-15.5)*.28125,h=deck(x);
+  box(x,h-.082,0,.248,.16,range(2.36,2.51),mul([.88,.85,.77],range(.75,1.15)));
+  box(x-.105,h+.003,0,.026,.012,2.37,[.71,.55,.375],3);for(let s of [-1,1])box(x,h+.008,s*.945,.065,.041,.065,[.28,.22,.18],3);
+ }
+ for(let s of [-1,1]){
+  box(0,-.17,s*.9,8.94,.22,.244,[.63,.54,.48]);
+  for(let x of [-4.2,-3.7,3.7,4.2]){
+   box(x,-.28,s*1.067,.21,2.66,.228,[.84,.8,.76]);
+   for(let y of [.82,.91,.36])box(x,y,s*1.067,.229,.051,.24,[.34,.26,.18],3);
+  }
+  for(let side of [-1,1]){
+   beam([4.2*side,-1.1,s*1.06],[2.55*side,-.18,s*1.06],.189,[.83,.84,.88]);
+   beam([4.12*side,.89,s*1.14],[5.13*side,.07,s*1.14],.13,[.91,.86,.82]);
+  }
+  for(let sg of [-1,1]){
+   beam([sg*3.71,.96,s*1.095],[sg*2.89,.035,s*1.095],.12,[.65,.61,.62]);
+   beam([sg*4.27,-.01,s*1.095],[sg*3.72,.99,s*1.095],.09,[.54,.50,.53]);
+   for(let y of [.65,.71,.77,.82,.88])box(sg*3.72,y,s*1.068,.24,.039,.26,[.49,.32,.17],3)
+  }
+  for(let i=0;i<25;i++){
+   const anchor=j=>[mix(-3.7,3.7,j/25),.73-Math.sin(j*pi/25)*(s>0?.53:.36),s*1.134];
+   beam(anchor(i),anchor(i+1),.043,[.8,.59,.32],3);
+  }
+ }
+ lamp(-4.34,deck(4.3),1.14,1.51);lamp(4.34,deck(4.3),-1.13,1.51);
+ const bridge=mesh();
+ house(0,8.93,-5.34,5.42);house(1,15.95,-6.54,8.38);house(2,-15.2,-6.53,5.62);
+ house(3,-2.4,-16.63,4.45,.03,.91);house(2,4,-17.6,3.7);
+ house(2,-9.8,-15.8,4.76,0,.78);house(1,-5.9,-22.4,7.8,0,.88);house(0,1.3,-24,5.23);house(2,8,-22,4.7);
+ house(2,23.4,-6.3,4.82,0,.85);house(2,-24,-3.87,5.36);
+ fence(10.4,14.1,-2.25);fence(-17.1,-15.28,-2.35);fence(-12.88,-10.6,-2.35);fence(8,14.6,3.73);fence(-15.3,-9.4,3.67);
+ lamp(9.48,0,-4.52,1.42);lamp(-13.84,0,-5.6,1.54);lamp(15.45,0,-4.13,1.58);
+ const memo=seed;
+ for(let i=0;i<24;i++){
+  const x=range(-6.4,6.4),z=range(-14.7,-12.8);
+  plant(5,x,z,range(1.17,2.02),-1.86,range(.66,.95));
+  if(i%3===0)plant(4,x,-14.27,range(.67,1.54),-.48,.77)
+ }
+ for(let i=0;i<26;i++){
+  let z=range(-11,-4),s=pick([1,-1]);plant(5,s*range(4.3,6.15),z,range(.53,1.65),-1.73,range(.66,.93))
+ }
+ for(let s of [-1,1])for(let i=0;i<10;i++)plant(5,s*range(4.05,5.33),range(2.2,5.5),range(.69,1.82),-1.74,.68);
+ for(let i=0;i<11;i++){let z=range(-12.3,-9.7),x=range(-5.7,-3.7);plant(3,x,z,range(.52,1.2),-1.76,.69)}
+ for(let x of [-3.44,-.4]){
+  box(x,-1.02,-11,.181,1.7,.19,[.67,.59,.56]);
+  box(x,-1.02,-13,.181,1.7,.19,[.67,.59,.56]);
+ }
+ for(let j=0;j<20;j++)box(-1.86,-.26,-11.12-j*.21,3.57,.12,.19,[.64,.67,.72]);
+ for(let s of [-1,1]){
+  for(let i=0;i<50;i++){
+   const x=s*range(4.5,19),z=range(.7,1.53)*pick([1,-1]);
+   if(z<0&&(Math.abs(x-8)<1||Math.abs(x+14)<1))continue;
+   plant(3,x,z,range(.12,.44),.008,.84)
+  }
+ }
+ for(let [x,z,h] of [[-3.4,-11,.4],[-.4,-11,.45],[-3.4,-13.4,.65],[-.4,-13.4,.72]])box(x,-.26+h/2,z,.19,h,.19,[.65,.57,.48]);
+ for(let x of [-4.29,4.29]){
+  for(let z of [-1.064,1.064]){
+   box(x,.92,z,.255,.07,.261,[.15,.12,.1],3);
+   for(let sign of [-1,1])box(x+.074*sign,.92,z+.14,.033,.035,.035,[.71,.64,.51],3)
+  }
+ }
+ seed=memo;
+ const fixtures=mesh();architecture.forEach(a=>card(...a));const buildings=mesh();
+ // Local and distant tree lines. Keep the sight line to the inn and to the river clear.
+ for(let i=0;i<218;i++){
+  let x=range(-46,46),z=range(-54,-24);
+  plant(pick([0,1,1,1,1,1,2]),x,z,range(4.1,10.55)+Math.sin(x*.34)*1.5,0,.71);
+ }
+ for(let s of [-1,1]){
+  for(let i=0;i<52;i++)plant(pick([1,1,0,2,1]),range(7.9,32)*s,range(-19,-10.5),range(4,9.4),0,.75);
+  for(let i=0;i<18;i++)plant(pick([0,1,2]),range(19,31)*s,range(8.4,12.4),range(2.3,3.45),0,.39);
+  for(let i=0;i<162;i++){
+   let x=range(4.8,23.5)*s,z=range(-11.2,11.4);
+   if(Math.abs(z)<1.64||Math.abs(x)<bank(z)+.18||(z<0&&((Math.abs(x-8.3)<1.31)||(Math.abs(x+14.1)<.94)||Math.abs(x-16)<1.14)))continue;
+   plant(pick([3,3,3,3,3,4,4,5]),x,z,range(.22,.96),0,z>4?.77:1);
+  }
+ }
+ for(const [k,x,z,h,q] of [[0,-8.81,-4.75,7.63,.89],[1,-11.62,-5.52,6.3,.8],[2,-7.22,-7,5.15,.9],[1,6.81,-10,6.71,.7],[2,12.32,-3.38,5.98,.82],[1,13.63,-5.6,5.12,.7],[0,-13.06,8.75,3.02,.44],[1,11.74,9.7,3.4,.49],[0,15.4,8.3,3.4,.4],[2,-10.93,8.62,3.3,.58],[1,-17.04,8.5,3.3,.4],[0,7.24,10.2,4.6,.53],[0,-6.66,10.67,4.92,.48],[5,-5.65,3.23,1.15,.95],[4,-7.23,1.9,.88,1],[3,-4.91,-1.63,.82,1],[5,6.48,-3.55,1,1],[4,5.27,1.94,.8,1],[5,6.5,3.11,1.45,1],[2,-18.63,-3.5,6.2,.95]])plant(k,x,z,h,0,q);
+ for(let i=0;i<3450;i++){
+  const x=range(-19,19),z=range(-10,8);
+  if(Math.abs(z)<1.2+rnd()*.4||Math.abs(x)<bank(z)+.23||(z<0&&(Math.abs(x-8.4)<1.15||Math.abs(x+14)<1.1||Math.abs(x-16)<1)))continue;
+  let h=range(.06,.29);plant(3,x,z,h,.025,range(.75,1.28));
+  if(rnd()>.92)card(x,h*.86,z,.066,.072,3,pick([[1.49,1.33,.96],[1,.54,.16],[1.1,.8,.03]]))
+ }
+ plant(1,19.63,-3.83,7.48,0,.6);plant(2,21.62,-3.26,5.1,0,.74);
+ plant(4,5.45,2.31,.81,.025);plant(4,-5.11,1.93,.62,.025);
+ plant(4,9.94,-3.4,.96,.021);plant(3,-6.42,-2.4,.7,.047);
+ for(let i=0;i<35;i++){
+  let x=pick([-1,1])*range(4.7,18.5),z=range(1.57,3.9)*pick([-1,1]);if(z<0&&Math.abs(x-8.25)<1.5)continue;
+  let col=pick([[1.23,.95,.67],[1.14,.31,.094],[1.24,.82,.17],[.79,.68,1.1]]);
+  for(let j=0;j<12;j++){
+   const xx=x+range(-.38,.38),zz=z+range(-.21,.21),yy=range(.16,.46);
+   card(xx,.01,zz,.034,yy,3,[.32,.43,.068]);
+   card(xx,yy,zz,.067,.055,3,col);
+  }
+ }
+ plants.forEach(a=>card(...a));const vegetation=mesh();
+ castShadows.forEach(a=>shadow(...a));const ao=mesh();
+ return {ground,water,bridge,buildings,fixtures,vegetation,ao}
+}
