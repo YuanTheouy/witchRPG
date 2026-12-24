@@ -221,9 +221,11 @@ can.addEventListener('pointerdown',e=>{
  }
  // Project clicks on a facade back onto its doorstep.
  for(const [hx,hz,w,h,dx,dz] of entrances){
-  const at=(hz-cz)*rightX-(hx-cx)*rightZ;
-  const height=eye+(a*(reach-rise*at)+tilt*at)/(rise+a*tilt);
-  const offset=sx*lens*(reach-rise*at-tilt*(height-eye))/reach-((hx-cx)*rightX+(hz-cz)*rightZ);
+  // The building front follows the street, not the plane of the camera.
+  const [topX,topZ]=onPlane(h);
+  const f=(hz-z)/(topZ-z);
+  const height=f*h;
+  const offset=mix(x,topX,f)-hx;
   if(height>0&&height<h&&Math.abs(offset)<w){x=dx;z=dz;break}
  }
  goTo(x,z);hideHint();can.focus()

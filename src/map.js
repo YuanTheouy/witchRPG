@@ -65,26 +65,23 @@ function card(x,y,z,w,h,id,color,uv=[0,0,1,1],wind=0){
  quad([x-dx,y,z-dz],[x+dx,y,z+dz],[x+dx,y+h,z+dz],[x-dx,y+h,z-dz],[0,1,wind],color,id,uv)
 }
 const plantRects=[[0,10,512,552],[584,5,976,554],[1080,0,1504,555],[4,681,510,990],[536,674,986,995],[1014,696,1536,1002]];
-const houseRects=[[54,18,743,574],[924,0,1275,581],[65,590,682,1073],[748,579,1416,1077]];
-const plants=[],architecture=[],castShadows=[],lanterns=[];
+const trees=[],plants=[],architecture=[],castShadows=[],lanterns=[];
 function shadow(x,y,z,w,d,a=.61,id=8){
  quad([x-w,y,z+d],[x+w,y,z+d],[x+w,y,z-d],[x-w,y,z-d],[0,1,0],[a,a,a],id,[-1,-1,1,1])
 }
 function plant(k,x,z,h,y=0,tone=1){
  const [u,v,r,s]=plantRects[k],w=(r-u)/(s-v)*h,flip=rnd()>.5;
  const color=mul([range(.94,1.03),range(.94,1.03),range(.92,1.08)],tone);
- plants.push([x,y-.024-h*.068,z,w,h*1.068+.024,k>2?14:5,color,[(flip?r:u)/1536,v/1024,(flip?u:r)/1536,s/1024],k>2?.44:.16]);
+ if(k<3)trees.push([k,x,z,h,y,tone]);
+ else plants.push([x,y-.024-h*.068,z,w,h*1.068+.024,14,color,[(flip?r:u)/1536,v/1024,(flip?u:r)/1536,s/1024],.44]);
  if(h>.44&&z>-19)castShadows.push([x,y+.022,z,w*.54,Math.min(w*.235,1.35),.46]);
 }
 const entrances=[];
 function house(k,x,z,h,y=0,q=1,door=null){
- const [u,v,r,s]=houseRects[k],w=(r-u)/(s-v)*h;
- if(door)entrances.push([x,z,w*.44,h,...door]);
- architecture.push([x,y-h*.065,z,w,h*1.065,6,mul([.94,.94,.92],q),[u/1448,v/1086,r/1448,s/1086]]);
- for(let i=-2;i<=2;i++){
-  const a=i*w*.15;
-  castShadows.push([x+rightX*a,y+.018,z+rightZ*a,w*.213,.54,z<-10?.15:.38])
- }
+ const w=k===1?3.18*h/8.38:k===0?5.22*h/5.42:4.85*h/5.62;
+ if(door)entrances.push([x,z,w*.5,h,...door]);
+ architecture.push([k,x,z,h,y,q]);
+ for(let i=-2;i<=2;i++)castShadows.push([x+i*w*.155,y+.018,z-.12,w*.258,.606,.427]);
 }
 function lamp(x,y,z,h){
  box(x,y+h*.5,z,.136,h,.136,[.64,.62,.62]);box(x,y+h-.02,z,.32,.08,.30,[.24,.16,.11],3);
@@ -157,9 +154,9 @@ function makeMap(){
  }
  lamp(-4.34,deck(4.3),1.14,1.51);lamp(4.34,deck(4.3),-1.13,1.51);
  const bridge=mesh();
- house(0,8.93,-5.34,5.42,0,1,[8.15,-3.8]);
- house(1,15.95,-6.54,8.38,0,1,[16,-4]);
- house(2,-15.2,-6.53,5.62,0,1,[-14,-4]);
+ house(0,8.80,-5.16,4.83,0,1,[8.15,-3.8]);
+ house(1,15.95,-6.54,7.79,0,1,[16,-4]);
+ house(2,-15.2,-6.53,5.15,0,1,[-14,-4]);
  house(3,-2.4,-16.63,4.45,.03,.91);house(2,4,-17.6,3.7);
  house(2,-9.8,-15.8,4.76,0,.78);house(1,-5.9,-22.4,7.8,0,.88);house(0,1.3,-24,5.23);house(2,8,-22,4.7);
  house(2,23.4,-6.3,4.82,0,.85);house(2,-24,-3.87,5.36);
@@ -196,7 +193,7 @@ function makeMap(){
   }
  }
  seed=memo;
- const fixtures=mesh();architecture.forEach(a=>card(...a));const buildings=mesh();
+ const fixtures=mesh();architecture.forEach(a=>building(...a));const buildings=mesh();
  // Local and distant tree lines. Keep the sight line to the inn and to the river clear.
  for(let i=0;i<218;i++){
   let x=range(-46,46),z=range(-54,-24);
@@ -211,7 +208,7 @@ function makeMap(){
    plant(pick([3,3,3,3,3,4,4,5]),x,z,range(.22,.96),0,z>4?.77:1);
   }
  }
- for(const [k,x,z,h,q] of [[0,-8.05,-3.87,7.34,1],[1,-11.62,-5.52,6.3,.8],[2,-7.22,-7,5.15,.9],[1,6.81,-10,6.71,.7],[2,12.63,-4.31,5.56,.98],[1,13.63,-5.6,5.12,.7],[0,-13.06,8.75,3.02,.44],[1,11.74,9.7,3.4,.49],[0,15.4,8.3,3.4,.4],[2,-10.93,8.62,3.3,.58],[1,-17.04,8.5,3.3,.4],[0,7.24,10.2,4.6,.53],[0,-6.66,10.67,4.92,.48],[5,-5.65,3.23,1.15,.95],[4,-7.23,1.9,.88,1],[3,-4.91,-1.63,.82,1],[5,6.04,-3.38,.63,.9],[4,5.27,1.94,.8,1],[5,6.5,3.11,1.45,1],[2,-18.63,-3.5,6.2,.95]])plant(k,x,z,h,0,q);
+ for(const [k,x,z,h,q] of [[0,-8.05,-3.87,7.13,1],[1,-11.62,-5.52,6.3,.8],[2,-7.22,-7,5.15,.9],[1,6.81,-10,6.71,.7],[2,12.63,-4.31,5.56,.98],[1,13.63,-5.6,5.12,.7],[0,-13.06,8.75,3.02,.44],[1,11.74,9.7,3.4,.49],[0,15.4,8.3,3.4,.4],[2,-10.93,8.62,3.3,.58],[1,-17.04,8.5,3.3,.4],[0,7.24,10.2,4.6,.53],[0,-6.66,10.67,4.92,.48],[5,-5.65,3.23,1.15,.95],[4,-7.23,1.9,.88,1],[3,-4.91,-1.63,.82,1],[5,6.04,-3.38,.63,.9],[4,5.27,1.94,.8,1],[5,6.5,3.11,1.45,1],[2,-18.63,-3.5,6.2,.95]])plant(k,x,z,h,0,q);
  for(let i=0;i<610;i++){
   const x=range(-19,19),z=range(-10,8);
   if(Math.abs(z)<1.2+rnd()*.4||Math.abs(x)<bank(z)+.23||(z<0&&(Math.abs(x-8.4)<1.15||Math.abs(x+14)<1.1||Math.abs(x-16)<1)))continue;
@@ -248,6 +245,10 @@ function makeMap(){
  for(let [x,z,h,k] of [[-1.1,-20.2,6.6,1],[1.25,-19.9,4.9,0],[6.27,-17.9,6.9,1],[3.65,-16.14,1,4],[20.15,-6.91,5.4,0],[23.41,-2.89,5.7,1],[26,-6.92,7.9,1],[20.59,5.14,3.87,0],[-21.14,4.83,4.12,1]]){
   plant(k,x,z,h,0,.8)
  }
+ for(const [x,z,h,k] of [[6.71,-4.94,.61,4],[7.2,-4.86,.31,3],[10.51,-4.86,.52,4],[11.11,-4.99,.56,3],[-8.91,-3.5,.62,4],[-7.56,-3.11,.49,3],[-8.44,-3.06,.26,3],[12.31,-3.83,.52,3],[13.04,-4.03,.66,4],[19.14,-3.65,.64,3]]){
+  plant(k,x,z,h,.013,.916)
+ }
+ trees.forEach(a=>woodyPlant(...a));
  plants.forEach(a=>card(...a));const vegetation=mesh();
  castShadows.forEach(a=>shadow(...a));const ao=mesh();
  return {ground,water,bridge,buildings,fixtures,vegetation,ao}

@@ -6,6 +6,7 @@ uniform highp int pass;
 uniform vec2 right,angle;
 uniform float reach,rain;
 float along(vec3 a){return dot(a.xz,vec2(-right.y,right.x));}
+const int ROOF=15,STONE=16,BARK=17,LEAF=18,TWIG=19,TIMBER=20;
 const vec3 light=vec3(-.68,.77,-.57);
 vec3 sunDir(){return normalize(mix(light,vec3(.54,.74,-.82),eve));}
 vec3 shadowCoord(vec3 p){
@@ -32,7 +33,10 @@ flat out highp int id;
 `+sharedGL+`
 void main(){
  id=int(uvKind.z+.1);n=norm;v=pos;c=tint;uv=uvKind.xy;
- if((id==5||id==14)&&layer>2.5) v.x+=(.085+.16*rain)*sin(1.7*t+pos.x+.44*pos.z)*max(0.,norm.z);
+ if(id==14&&layer>2.5)v.x+=(.085+.16*rain)*sin(1.7*t+pos.x+.44*pos.z)*max(0.,norm.z);
+ if((id==LEAF||id==TWIG)&&layer>2.5){
+  v.x+=(.023+.05*rain)*sin(1.32*t+.93*pos.x+.55*pos.z)*min(1.,pos.y*.24);
+ }
  vec3 p=v;
  if(pass==1){gl_Position=vec4(shadowCoord(p),1.0);}
  else {if(pass==2)p.y=-3.4-p.y;gl_Position=project(p);}
@@ -65,23 +69,13 @@ vec3 lamp(vec3 a,float fall,float gain){
 }
 // Pixel ramps are applied to mip-filtered atlas samples. Fine contrast lives on edges.
 float value(vec3 x){return dot(x,vec3(.27,.61,.12));}
-vec3 leafInk(vec3 a,vec2 cell,bool low){
- float y=value(a);
- float olive=clamp((a.g-a.b)*3.3,0.,1.);
- float brown=smoothstep(.012,.15,a.r-a.g);
- float leaf=clamp(olive+(a.g-a.r)*5.5+.32,0.,1.);
- float tone=floor(clamp(y*1.15,.0,.999)*6.)/5.;
+vec3 groundCover(vec3 a){
+ float tone=floor(clamp(value(a)*1.15,0.,.999)*6.)/5.;
  vec3 green=mix(vec3(.123,.233,.237),vec3(.393,.577,.387),min(tone*1.52,1.));
  green=mix(green,vec3(.778,.836,.43),max(0.,tone*1.85-.85));
- vec3 rust=mix(vec3(.396,.202,.219),vec3(1.,.747,.299),tone);
- vec3 bark=mix(vec3(.177,.16,.198),vec3(.83,.723,.521),tone);
- vec3 ink=mix(bark,mix(green,rust,brown),leaf);
- if(cell.x>.69&&cell.y<.54)ink=mix(bark,rust,smoothstep(.035,.176,a.g-a.b));
- if(low){
-  vec3 stone=mix(vec3(.245,.32,.332),vec3(.76,.777,.655),tone);
-  ink=mix(stone,green,smoothstep(.012,.11,a.g-a.b));
-  if(a.r-a.g>.09||a.b-a.g>.06)ink=mix(ink,a,.68);
- }
+ vec3 stone=mix(vec3(.245,.32,.332),vec3(.76,.777,.655),tone);
+ vec3 ink=mix(stone,green,smoothstep(.012,.11,a.g-a.b));
+ if(a.r-a.g>.09||a.b-a.g>.06)ink=mix(ink,a,.68);
  return ink;
 }
 vec3 facade(vec3 a){
@@ -153,26 +147,69 @@ float pane(vec2 p,vec2 center,vec2 size){
 vec3 tex(int index,vec2 a){return texture(mat,(vec2(mod(float(index),2.),floor(float(index)/2.))+fract(a))*.5).rgb;}
 void main(){
  vec3 base=c;
- if(id==5||id==6||id==7||id==14){
+ if(id==6||id==7||id==14){
  vec2 grid=id==6?vec2(550.,413.):vec2(476.,318.);
  vec2 cell=(floor(uv*grid)+.5)/grid;
  vec4 s;
  if(id==6)s=textureLod(houses,cell,1.94);
  else if(id==7)s=texture(ppl,uv);
- else s=textureLod(plants,cell,id==14?3.6:2.77);
- if(s.a<(id==5||id==14?.43:.45))discard;
+ else s=textureLod(plants,cell,3.6);
+ if(s.a<(id==14?.43:.45))discard;
  if(id==7)base*=s.rgb;
  else{
   vec3 pigment=s.rgb/max(.55,s.a);
   if(id==6)base*=facade(pigment);
-  else base*=leafInk(pigment,cell,id==14)*mix(.65,1.,smoothstep(.42,.89,s.a));
+  else base*=groundCover(pigment)*mix(.65,1.,smoothstep(.42,.89,s.a));
  }
+ }
+ if(id==TWIG){
+  vec2 texel=floor(uv*5.)*.2;
+  if(dot(texel,texel)>.473+.604*h(texel+floor(v.xz*7.)))discard;
  }
  if(pass==1){if(id==4||id==8||id==10||id==12||id==13)discard;col=vec4(1.);return;}
  if(pass==2&&v.y< -1.69)discard;
  vec3 nor=normalize(n);
- if(id==0){
- base*=paving(v.xz);
+ if(id==LEAF||id==TWIG){
+  vec3 p=floor(v*21.)/21.;
+  vec2 u=p.xz+vec2(.48,-.77)*p.y;
+  float small=noise(u*8.7);
+  float clump=noise(u*3.25);
+  float f=.47*small+.53*clump;
+  float edge=dot(nor,normalize(vec3(-.475,.665,.88)));
+  float q=floor(clamp(.49+.356*edge+.839*(f-.5),0.,.998)*5.)*.25;
+  vec3 deep=vec3(.143,.232,.238);
+  if(base.r>base.g)deep=vec3(.35,.195,.214);
+  base=mix(deep,base,smoothstep(.0,.86,q));
+  base+=vec3(.182,.166,.068)*step(.93,q)*(.45+.55*step(.42,small));
+  base+=vec3(.113,.086,.037)*step(.73,f);
+ }else if(id==BARK){
+  vec2 bark=floor(vec2(v.x+.47*v.z,v.y)*24.)/24.;
+  float stripe=noise(vec2(bark.x*15.+sin(bark.y*2.),bark.y*1.74));
+  base*=.69+.18*floor(stripe*4.);
+ }else if(id==ROOF){
+  vec2 p=floor(uv*26.)/26.;
+  vec2 row=p*vec2(4.11,4.36);
+  row.x+=.5*mod(floor(row.y),2.);
+  vec2 f=fract(row);
+  float hue=h(floor(row));
+  base*=.78+.318*hue+.095*h(p)+.076*noise(p*2.7);
+  if(f.x<.102)base*=.81;
+  if(f.y<.151)base*=.635;
+  if(f.y>.793)base+=vec3(.092,.059,.034);
+  if(hue<.035)base*=vec3(.79,.898,.83);
+ }else if(id==STONE){
+  vec3 p=floor(v*21.)/21.;
+  vec2 u=abs(nor.y)>.5?p.xz:vec2(p.x+p.z,p.y);
+  vec2 grid=u*vec2(2.36,4.04);
+  grid.x+=.5*mod(floor(grid.y),2.);
+  vec2 f=fract(grid);
+  base*=.78+.34*h(floor(grid))+.049*h(u);
+  if(f.x<.086||f.y<.14)base*=.64;
+  if(f.y>.83)base+=.05;
+ }else if(id==TIMBER){
+  base*=.91+.146*h(floor(v.xz*12.+v.y*3.));
+ }else if(id==0){
+  base*=paving(v.xz);
  }else if(id==1||id==9){
   vec3 rock=tex(id==1?1:3,uv);
   base*=mix(vec3(.235,.255,.26),vec3(.64,.604,.50),floor(value(rock)*5.)*.22);
@@ -230,10 +267,15 @@ void main(){
  vec3 sun=sunDir();
  float diffuse=max(0.,dot(nor,sun));
  float backscatter=0.;
- if(id==6||id==7||id==5||id==14){
-    diffuse=id==6?.55:.73;
+ if(id==6||id==7||id==14){
+    diffuse=id==6?.51+.35*diffuse:.73;
+    if(id==6)shade=.40+.60*shade;
     if(id==7){shade=mix(.76,1.,shade);diffuse=.79;}
-    if(id==5||id==14){backscatter=.18*max(0.,base.g-base.b);shade=.32+.68*shade;}
+    if(id==14){backscatter=.18*max(0.,base.g-base.b);shade=.32+.68*shade;}
+ }
+ if(id==LEAF||id==TWIG){
+  diffuse=.234+.513*diffuse;
+  shade=.34+.66*shade;
  }
  float lampLevel=max(eve,.62*rain);
  vec3 amb=mix(vec3(.543,.638,.761),vec3(.319,.386,.61),eve);
@@ -246,7 +288,7 @@ void main(){
  vec3 lighting=amb+(.087+diffuse)*direct*shade+backscatter*.5;
  lighting=mix(lighting,lighting*vec3(.66,.78,.879)+vec3(.04,.05,.065)*(1.-eve),rain);
  lighting+= (.022+lampLevel*.74)*(lamp(vec3(-4.35,1.55,1.13),1.35,.95)+lamp(vec3(4.35,1.55,-1.12),1.35,.95)+lamp(vec3(9.39,1.4,-4.62),.72,1.)+lamp(vec3(-13.84,1.7,-5.6),1.5,1.3)+lamp(vec3(15.5,1.55,-3.9),1.,1.12));
- if(id==0||id==1||id==5||id==14){
+ if(id==0||id==1||id==14||id==LEAF||id==TWIG||id==BARK){
  float edge=smoothstep(1.95,5.9,v.z);lighting*=mix(vec3(1.),vec3(.59,.65,.77),edge);
  }
  vec3 tint=base*lighting;

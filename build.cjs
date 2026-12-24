@@ -11,6 +11,7 @@ const parts = {
   SPRITE: 'sprites.js',
   SHADERS: 'shaders.js',
   BUILD: 'map.js',
+  SCENERY: 'scenery.js',
   ENGINE: 'engine.js',
 };
 const atlases = {
