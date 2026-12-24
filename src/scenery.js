@@ -6,26 +6,26 @@ const plus=(a,b,k=1)=>a.map((n,i)=>n+b[i]*k);
 function tri(a,b,c,n,tint,id){
  for(const p of [a,b,c])geo.push(...p,...n,0,0,id,...tint)
 }
-function building(kind,x,z,height,y,tone){
+function building(kind,x,z,height,y,tone,redTile=false){
  const inn=kind===0, tower=kind===1, mill=kind===3;
  const scale=height/(tower?8.38:inn?5.42:5.62);
  const point=(a,b,c)=>[x+a*scale,y+b*scale,z+c*scale];
  const paint=c=>mul(c,tone);
  const oak=[.35,.234,.192],trim=[.533,.339,.217],lime=[.92,.806,.626],stone=[.63,.60,.556];
- const tile=tower?[.284,.367,.466]:kind===2?[.493,.393,.30]:[.702,.313,.213];
+ const tile=tower?[.284,.367,.466]:kind===2&&!redTile?[.493,.393,.30]:[.702,.313,.213];
  const block=(a,b,c,w,h,d,color=oak,id=TIMBER)=>box(...point(a,b,c),w*scale,h*scale,d*scale,paint(color),id);
  const bar=(a,b,w=.105,col=oak)=>beam(point(...a),point(...b),w*scale,paint(col),TIMBER);
  // Atlas cutouts are bounded by the wood frame. No silhouette, sky or roof
  // pixels from the front view are mapped onto the projecting side walls.
- function panel(a,b,c,d,rect,side=false){
+ function panel(a,b,c,d,rect,face=0){
   const uv=rect.map((n,i)=>n/(i%2?1086:1448));
-  quad(...[a,b,c,d].map(v=>point(...v)),side?[-1,0,0]:[0,0,1],paint(white),6,uv)
+  quad(...[a,b,c,d].map(v=>point(...v)),face?[face,0,0]:[0,0,1],paint(white),6,uv)
  }
  function front(a,b,w,h,f,rect){
   panel([a-w/2,b,f],[a+w/2,b,f],[a+w/2,b+h,f],[a-w/2,b+h,f],rect)
  }
  function side(f,b,w,h,a,rect){
-  panel([a,b,f-w/2],[a,b,f+w/2],[a,b+h,f+w/2],[a,b+h,f-w/2],rect,true)
+  panel([a,b,f-w/2],[a,b,f+w/2],[a,b+h,f+w/2],[a,b+h,f-w/2],rect,Math.sign(a))
  }
  // Continuous ridges, two steep planes and a closed gable at either end.
  function roof(cx,cz,span,depth,eaves,top,cross=false){
@@ -88,15 +88,17 @@ function building(kind,x,z,height,y,tone){
     block((a+edge)*.5,b,.092,Math.abs(edge-a),.098,.12)
    }else if(s===1&&(b!==wall*.593||inn))block(0,b,.085,width+.17,.119,.151)
   }
-  const f=depth*(s<0?-.73:-.255);
-  for(const b of inn?[.86,2.03]:[.95]){
-   side(f,b,.68,.663,-half-.086,windowRect);
-   block(-half-.15,b-.01,f,.29,.097,.79,trim);
-   block(-half-.109,b+.68,f,.2,.08,.82);
-   for(const sign of [-1,1])block(-half-.12,b+.32,f+sign*.355,.12,.713,.077)
+  // Either gable can come into view as the camera passes the front door.
+  for(const offset of [-.73,-.255]){
+   const f=depth*offset;
+   for(const b of inn?[.86,2.03]:[.95]){
+    side(f,b,.68,.663,s*(half+.086),windowRect);
+    block(s*(half+.15),b-.01,f,.29,.097,.79,trim);
+    block(s*(half+.109),b+.68,f,.2,.08,.82);
+    for(const sign of [-1,1])block(s*(half+.12),b+.32,f+sign*.355,.12,.713,.077)
+   }
+   for(const k of [-1,1])bar([s*(half+.04),wall-.12,f+k*.6],[s*(half+.04),wall-.62,f+k*.18],.10);
   }
-  bar([-half-.04,wall-.12,f-.6],[-half-.04,wall-.62,f-.18],.10);
-  bar([-half-.04,wall-.12,f+.6],[-half-.04,wall-.62,f+.18],.10)
  }
  roof(0,-depth/2,width+.56,depth+.64,wall,peak);
 
@@ -156,6 +158,17 @@ function building(kind,x,z,height,y,tone){
  block(stack,peak+.37,-depth*.419,.48,.04,.48,[.18,.139,.14],3)
 }
 
+// Rotate the local building once, including the surface normals. The two
+// cottages face along the street and stand outside the walking area.
+function cornerHouse(side,x,z,h){
+ const start=geo.length;
+ building(2,0,0,h,0,.85,true);
+ for(let i=start;i<geo.length;i+=12){
+  const a=geo[i],c=geo[i+2],nx=geo[i+3],nz=geo[i+5];
+  geo[i]=x-side*c;geo[i+2]=z+side*a;
+  geo[i+3]=-side*nz;geo[i+5]=side*nx;
+ }
+}
 // Separate stream for foliage so tree detail never moves a lamp or a board.
 function woodyPlant(kind,x,z,height,y,tone){
  const pine=kind===1, gold=kind===2;

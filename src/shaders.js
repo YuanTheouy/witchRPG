@@ -33,7 +33,11 @@ flat out highp int id;
 `+sharedGL+`
 void main(){
  id=int(uvKind.z+.1);n=norm;v=pos;c=tint;uv=uvKind.xy;
- if(id==14&&layer>2.5)v.x+=(.085+.16*rain)*sin(1.7*t+pos.x+.44*pos.z)*max(0.,norm.z);
+ if(id==14){
+  v.xz+=right*norm.x;
+  n.x=0.;
+  if(layer>2.5)v.x+=(.085+.16*rain)*sin(1.7*t+pos.x+.44*pos.z)*max(0.,norm.z);
+ }
  if((id==LEAF||id==TWIG)&&layer>2.5){
   v.x+=(.023+.05*rain)*sin(1.32*t+.93*pos.x+.55*pos.z)*min(1.,pos.y*.24);
  }
@@ -51,6 +55,7 @@ flat in highp int id;
 out vec4 col;
 uniform sampler2D plants,houses,ppl,reflected,mat;
 uniform sampler2DShadow shad;
+uniform vec3 party[3];
 `+sharedGL+`
 float h(vec2 a){
  vec3 p=fract(vec3(a.xyx)*vec3(.1031,.11369,.13787));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);
@@ -263,7 +268,15 @@ void main(){
   w=mix(w,vec3(.924,.96,.833),min(1.,foam*(.53+.31*shade))*(1.-.7*eve));
   col=vec4(w,1.);return;
  }
- if(!lit){col=vec4(base,1.);return;}
+ float opacity=1.;
+ if(pass==4){
+  for(int i=0;i<3;i++){
+   vec4 p=project(party[i]);
+   vec2 offset=(gl_FragCoord.xy-(p.xy/p.w*.5+.5)*res)*lens*p.w/(reach*res.y);
+   opacity=min(opacity,smoothstep(.81,1.62,length(offset*vec2(1.12,.9))));
+  }
+ }
+ if(!lit){col=vec4(base,opacity);return;}
  vec3 sun=sunDir();
  float diffuse=max(0.,dot(nor,sun));
  float backscatter=0.;
@@ -323,7 +336,7 @@ void main(){
  float fog=1.-exp(-max(0.,z-3.25)*(.034+.024*rain)-.055*max(0.,z-9.));
  vec3 fogC=mix(mix(vec3(.785,.866,.783),vec3(.614,.739,.774),rain),vec3(.205,.316,.54),eve);
  tint=mix(tint,fogC,fog);
- col=vec4(tint,1.);
+ col=vec4(tint,opacity);
 }
 `;
 const postV=`#version 300 es

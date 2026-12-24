@@ -1,7 +1,20 @@
 const G=gl;
 // Camera basis shared by the shaders, the upright cutouts and ground picking.
-const yaw=-.495, pitch=.60, reach=66, lead=3.06, eye=.28, wideLens=15.34;
-const rightX=Math.cos(yaw), rightZ=-Math.sin(yaw), tilt=Math.sin(pitch), rise=Math.cos(pitch);
+const wideLens=15.34;
+const overview={yaw:-.495,pitch:.60,reach:66,lead:3.06,eye:.28,scale:1};
+const street={yaw:0,pitch:.388,reach:19.25,lead:3.18,eye:.39,scale:.828};
+let streetView=true, blend=1;
+let rightX,rightZ,tilt,rise,reach,lead,eye,scale;
+function setCamera(f){
+ const yaw=mix(overview.yaw,street.yaw,f),pitch=mix(overview.pitch,street.pitch,f);
+ rightX=Math.cos(yaw);rightZ=-Math.sin(yaw);
+ tilt=Math.sin(pitch);rise=Math.cos(pitch);
+ // Interpolate perspective strength rather than camera distance.
+ reach=1/mix(1/overview.reach,1/street.reach,f);
+ lead=mix(overview.lead,street.lead,f);
+ eye=mix(overview.eye,street.eye,f);
+ scale=mix(overview.scale,street.scale,f);
+}
 function cameraCenter(){
  return [lookX+rightZ*lead,lookZ-rightX*lead];
 }
@@ -100,7 +113,13 @@ function advance(){
   }else if(!p.moving&&Math.abs(f.x-p.x)<1.58)f.dir=i===0?3:1;
  }
  const q=1-Math.exp(-dt*5.7);
- lookX=mix(lookX,p.x*.96,q);lookZ=mix(lookZ,p.z*.62,q);
+ const change=clamp((streetView?1:0)-blend,-dt*1.55,dt*1.55);
+ if(change){
+  blend+=change;
+  setCamera(blend*blend*(3-2*blend));
+ }
+ lookX=mix(lookX,p.x*mix(.96,1,blend),q);
+ lookZ=mix(lookZ,p.z*mix(.62,.87,blend),q);
  rain=mix(rain,rainy?1:0,1-Math.exp(-dt*1.9));
  lens=mix(lens,tgtLens,q);eve=mix(eve,blue?1:0,1-Math.exp(-dt*3.3));
  let text=p.x< -11?'松林驿道':p.x< -4.6?'西堤':p.x<4.6?'西桥':p.x<12?'旅店前街':'北门巷';
@@ -156,7 +175,7 @@ function params(p,b,pass){
  G.uniform2f(loc(p,'right'),rightX,rightZ);
  G.uniform2f(loc(p,'angle'),tilt,rise);
  G.uniform1i(loc(p,'pass'),pass);
- for(let [k,v] of Object.entries({t:time,eve,layer,lens,rain,reach,foc:reach-((player.z-cz)*rightX-(player.x-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
+ for(let [k,v] of Object.entries({t:time,eve,layer,lens:lens*scale,rain,reach,foc:reach-((player.z-cz)*rightX-(player.x-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
  if(p===scene){
   bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);bind(p,'ppl',3,texSprites);
   bind(p,'shad',4,pass===1?dummyDepth:depth.d);bind(p,'reflected',5,pass===0?reflection.color:texMat);
@@ -166,18 +185,34 @@ function props(){
  draw(world.ground);draw(world.bridge);
  if(layer>1.5){draw(world.buildings);draw(world.fixtures);draw(world.vegetation);draw(actors)}
 }
+// Only soften the area of the near roof that would hide a party member.
+function drawCorners(){
+ if(layer===1)return;
+ // Keep the nearest surface so rear walls don't shine through the tiles.
+ G.colorMask(false,false,false,false);draw(world.corners);
+ G.colorMask(true,true,true,true);G.depthFunc(G.EQUAL);
+ G.uniform1i(loc(scene,'pass'),4);
+ for(const [i,p] of [player,townies[0],townies[1]].entries()){
+  G.uniform3f(loc(scene,'party['+i+']'),p.x,foot(p.x,p.z)+heights[p.style]*.51,p.z);
+ }
+ G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);draw(world.corners);
+ G.disable(G.BLEND);G.depthFunc(G.LESS)
+}
 function render(){
  animate();G.enable(G.DEPTH_TEST);G.depthMask(true);G.disable(G.BLEND);
  G.clearColor(mix(.84,.17,eve),mix(.88,.26,eve),mix(.92,.41,eve),1);
  if(layer===3){
  params(scene,depth,1);G.clear(G.DEPTH_BUFFER_BIT);props();
+ draw(world.corners);
  params(scene,reflection,2);G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);props();
+ draw(world.corners);
  }
  params(scene,targets,0);G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);props();draw(world.water);
  G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
  if(layer===3)draw(world.ao);if(layer>1)draw(shadows);
  G.blendFunc(G.SRC_ALPHA,G.ONE);if(layer===3)draw(sparks);
- G.disable(G.BLEND);G.disable(G.DEPTH_TEST);params(post,null,3);
+ G.disable(G.BLEND);G.depthMask(true);drawCorners();
+ G.disable(G.DEPTH_TEST);params(post,null,3);
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
  G.bindVertexArray(null);G.drawArrays(G.TRIANGLES,0,3);
 }
@@ -199,6 +234,12 @@ function switchRain(){
  setLayer(3)
 }
 $('weather').onclick=switchRain;
+function switchCamera(){
+ streetView=!streetView;
+ $('camera').lastElementChild.textContent=streetView?'街景':'俯瞰';
+ hideHint()
+}
+$('camera').onclick=switchCamera;
 function near(){tgtLens=tgtLens<12?wideLens:9.33;hideHint()}
 function hud(){document.body.classList.toggle('hide');hideHint()}
 function full(){if(document.fullscreenElement)document.exitFullscreen();else if(document.fullscreenEnabled)document.documentElement.requestFullscreen()}
@@ -207,11 +248,11 @@ if(document.fullscreenEnabled)$('full').onclick=full;else $('full').hidden=true;
 $('bar').addEventListener('click',e=>{if(e.detail>0)e.target.closest('button')?.blur()});
 can.addEventListener('pointerdown',e=>{
  const r=can.getBoundingClientRect(),sx=((e.clientX-r.left)/r.width-.5)*r.width/r.height,sy=.5-(e.clientY-r.top)/r.height;
- const [cx,cz]=cameraCenter(),a=sy*lens/reach;
+ const [cx,cz]=cameraCenter(),viewSize=lens*scale,a=sy*viewSize/reach;
  function onPlane(y){
   const dy=y-eye;
   const along=(dy*rise-a*(reach-dy*tilt))/(tilt-rise*a);
-  const across=sx*lens*(reach-dy*tilt-rise*along)/reach;
+  const across=sx*viewSize*(reach-dy*tilt-rise*along)/reach;
   return [cx+across*rightX-along*rightZ,cz+across*rightZ+along*rightX];
  }
  let [x,z]=onPlane(0);
@@ -236,7 +277,7 @@ window.addEventListener('keydown',e=>{
  if(e.code==='Space'&&document.activeElement.tagName==='BUTTON')return;
  if(e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW','ShiftLeft'].includes(e.code)){movingKeys.add(e.code);hideHint();e.preventDefault();return}
  if(e.repeat)return;
- let fn={Space:near,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{aim=null;player.x=player.z=0;player.dir=0;tgtLens=wideLens}}[e.code];
+ let fn={Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{aim=null;player.x=player.z=0;player.dir=0;tgtLens=wideLens}}[e.code];
  if(fn){fn();e.preventDefault()}
 });
 window.addEventListener('keyup',e=>movingKeys.delete(e.code));window.addEventListener('blur',()=>movingKeys.clear());
@@ -253,6 +294,6 @@ Promise.all([bld.decode(),tree.decode()]).then(()=>{
  }
  texPlants=scenery(tree);texHouses=scenery(bld);texMat=tex(makeMaterial());texSprites=tex(atlas());
  dummyDepth=tex(null,1,1,true,true);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);
- depth=fb(2048,2048,true);world=makeMap();dimensions();addEventListener('resize',dimensions);
+ depth=fb(2048,2048,true);setCamera(0);world=makeMap();setCamera(blend);dimensions();addEventListener('resize',dimensions);
  render();$('msg').style.display='none';window.ready=true;setTimeout(hideHint,4600);requestAnimationFrame(frame)
 }).catch(e=>{console.error(e);$('msg').textContent=e.message});
