@@ -59,7 +59,7 @@ uniform sampler2D plants,houses,ppl,reflected,mat;
 uniform sampler2DShadow shad;
 uniform vec3 party[3];
 uniform sampler2D surface;
-uniform bool customMap;
+uniform bool customMap,scatter,softPaths;
 uniform vec3 keyColor;
 uniform int lightCount;
 uniform vec3 streetLamps[12];
@@ -96,6 +96,22 @@ vec3 facade(vec3 a){
  vec3 paint=vec3(.127,.133,.161)+a*vec3(.96,.92,.81)+(tone-lum)*.7;
  return paint;
 }
+// Four nearest cell centres. Only newly painted verges opt in to this filter.
+float verge(vec2 p,float d,float original){
+ vec2 q=(p+vec2(24.,12.))*2.-.5;
+ vec2 f=fract(q);
+ float strength=0.,lane=0.;
+ for(int i=0;i<4;i++){
+  vec2 offset=vec2(i%2,i/2);
+  vec2 tile=texture(surface,(floor(q)+offset+.5)/vec2(96.,48.)).rg;
+  vec2 weight=mix(1.-f,f,offset);
+  float w=weight.x*weight.y;
+  strength+=w*tile.g;
+  lane+=w*(tile.r>.76?0.:tile.r>.25?1.:1.-smoothstep(.66,1.18,original));
+ }
+ if(strength<.001)return d;
+ return mix(d,1.82-1.78*lane,smoothstep(.0,.27,strength));
+}
 // Chip the corners and break up the rhythm of the path as it runs into the grass.
 vec3 paving(vec2 p){
  vec2 u=floor(p*22.)/22.;
@@ -105,8 +121,10 @@ vec3 paving(vec2 p){
   vec2 cell=(p+vec2(24.,12.))/vec2(48.,24.);
   float tile=texture(surface,clamp(cell,0.,1.)).r;
   if(all(greaterThanEqual(cell,vec2(0.)))&&all(lessThan(cell,vec2(1.)))){
+   float original=d;
    if(tile>.76)d=10.;
    else if(tile>.25)d=0.;
+   if(softPaths)d=verge(u,d,original);
   }
  }else for(int i=0;i<3;i++){
   float x=i==0?8.42:i==1?-14.:16.;
@@ -164,8 +182,41 @@ float pane(vec2 p,vec2 center,vec2 size){
  return min(u.x,u.y)<2.4?.11:1.;
 }
 vec3 tex(int index,vec2 a){return texture(mat,(vec2(mod(float(index),2.),floor(float(index)/2.))+fract(a))*.5).rgb;}
+// World-space stone courses continue across a stroke, including chunk edges.
+// The mask chooses the dressed coping or a small return at an inside corner.
+vec3 court(int mask){
+ vec2 p=floor(v.xz*32.)/32.;
+ float grain=h(p),lichen=noise(p*1.47);
+ vec4 sides=vec4(uv.y,1.-uv.x,1.-uv.y,uv.x);
+ float edge=2.;
+ for(int k=0;k<4;k++){
+  if((mask&(1<<k))!=0)edge=min(edge,sides[k]);
+  if((mask&(16<<k))!=0)edge=min(edge,max(sides[k],sides[(k+1)%4]));
+ }
+ vec2 row=p*vec2(1.3333333,2.);
+ row.x+=.5*mod(floor(row.y),2.);
+ vec2 f=fract(row);
+ float tone=h(floor(row));
+ float joint=min(min(f.x*1.47,f.y),min((1.-f.x)*1.47,1.-f.y));
+ vec3 rock=mix(vec3(.503,.505,.502),vec3(.713,.687,.608),tone);
+ rock+=(lichen-.52)*.089+(grain-.5)*.076;
+ if(joint<.064)rock*=.705;
+ else if(joint<.103)rock*=f.y>.8?.91:1.073;
+ if(lichen+.21*grain>.898&&joint<.16)rock=mix(rock,vec3(.424,.515,.276),.53);
+ float rim=edge+.042*(grain-.5);
+ if(rim<.365){
+  float split=min(min(sides.x,sides.y),min(sides.z,sides.w));
+  rock=mix(vec3(.686,.643,.544),vec3(.928,.863,.743),.51*h(floor(v.xz*2.))+.32*lichen+.17*grain);
+  if(rim>.29)rock*=.65;
+  else if(rim>.237)rock*=.86;
+  else if(rim<.066)rock+=.103;
+  else if(split<.034&&edge>.035)rock*=.72;
+ }
+ return rock;
+}
 void main(){
  vec3 base=c;
+ if(scatter&&(id==3||id==14)&&texture(surface,(v.xz+vec2(24.,12.))/vec2(48.,24.)).b>.5)discard;
  if(id==6||id==7||id==14){
  vec2 grid=id==6?vec2(550.,413.):vec2(476.,318.);
  vec2 cell=(floor(uv*grid)+.5)/grid;
@@ -217,6 +268,27 @@ void main(){
   if(f.y<.151)base*=.635;
   if(f.y>.793)base+=vec3(.092,.059,.034);
   if(hue<.035)base*=vec3(.79,.898,.83);
+ }else if(id==21){
+  base=court(int(c.r+.5));
+ }else if(id==22||id==23){
+  vec3 p=floor(v*32.)/32.;
+  vec2 face=abs(nor.y)>.5?p.xz:vec2(p.x+p.z,p.y);
+  float grain=h(face);
+  if(id==22){
+   vec2 row=face*vec2(1.77778,4.);
+   row.x+=.5*mod(floor(row.y),2.);
+   vec2 f=fract(row);
+   base*=.83+.32*h(floor(row))+.085*grain;
+   if(f.x<.057||f.y<.105)base*=.566;
+   else if(f.y>.82)base+=.098;
+   else if(f.x>.93||f.y<.24)base*=.83;
+   base*=.64+.36*smoothstep(.16,.55,p.y);
+   if(noise(face*2.5)+.21*grain-.27*p.y>.768)base*=vec3(.694,.837,.493);
+  }else{
+   float phase=p.x+p.z;
+   base*=.83+.235*h(floor(face*2.))+.09*grain;
+   if(abs(nor.y)<.5&&fract(phase*2.)<.055)base*=.664;
+  }
  }else if(id==STONE){
   vec3 p=floor(v*21.)/21.;
   vec2 u=abs(nor.y)>.5?p.xz:vec2(p.x+p.z,p.y);
@@ -326,7 +398,7 @@ void main(){
  vec3 tint=base*lighting;
  if(id==7)tint=base*(mix(vec3(.97,.92,.91),vec3(.65,.681,.94),eve)+.068*shade);
  if(id==11)tint=mix(vec3(.975,.855,.557),c,lampLevel);
- if(id==0&&rain>.01){
+ if((id==0||id==21)&&rain>.01){
   vec2 puddle=floor(v.xz*19.)/19.;
   float wet=smoothstep(.68,.745,noise(puddle*.85)+.12*noise(puddle*2.8));
   tint=mix(tint,vec3(.59,.736,.77)*(1.-.59*eve),.36*wet*rain);

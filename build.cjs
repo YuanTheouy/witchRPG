@@ -12,6 +12,7 @@ const parts = {
   SHADERS: 'shaders.js',
   BUILD: 'map.js',
   SCENERY: 'scenery.js',
+  TERRAIN: 'terrain.js',
   LAYOUT: 'layout.js',
   ENGINE: 'engine.js',
 };

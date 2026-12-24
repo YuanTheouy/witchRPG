@@ -69,7 +69,7 @@ const townies=[
 const heights=[1.59,1.44,1.28,1.39,1.52,1.35];
 let lookX=0,lookZ=0,lens=wideLens,tgtLens=wideLens,layer=3,eve=0,blue=false,time=0,dt=0,mtime=0,aim=null,pause=false;
 const movingKeys=new Set;
-function foot(x,z){return Math.abs(x)<=4.52&&Math.abs(z)<=1.28?deck(x)+.03:.02}
+function foot(x,z){return Math.abs(x)<=4.52&&Math.abs(z)<=1.28?deck(x)+.03:.02+heightAt(x,z)}
 function valid(x,z){
  if(sceneData)return walkable(x,z);
  if(x< -18.65||x>18.65||z>3.13||z< -4.28)return false;
@@ -95,9 +95,10 @@ function advance(){
  let d=Math.hypot(dx,dz);
  if(d>.001){
  let m=Math.min(d,spd)/d,xx=p.x+dx*m,zz=p.z+dz*m;
- if(valid(xx,zz)){p.x=xx;p.z=zz;p.moving=true}
- else if(valid(xx,p.z)&&Math.abs(dx)>.001){p.x=xx;p.moving=true}
- else if(valid(p.x,zz)&&Math.abs(dz)>.001){p.z=zz;p.moving=true}
+ const step=(x,z)=>sceneData?clearLine(p.x,p.z,x,z):valid(x,z);
+ if(step(xx,zz)){p.x=xx;p.z=zz;p.moving=true}
+ else if(step(xx,p.z)&&Math.abs(dx)>.001){p.x=xx;p.moving=true}
+ else if(step(p.x,zz)&&Math.abs(dz)>.001){p.z=zz;p.moving=true}
  else aim=null;
  if(p.moving){
  p.dir=Math.abs(dx)>Math.abs(dz)?dx>0?1:3:dz>0?0:2;p.step+=Math.min(d,spd)/.265;
@@ -107,8 +108,9 @@ function advance(){
  for(let i=0;i<2;i++){
   let f=townies[i],side=i===0?1:-1;
   let tx=clamp(p.x+1.5*side,-19,19),tz=Math.abs(tx)<6?.1*side:clamp(p.z*.62+.21*side,-1.22,1.44);
+  if(blocks.size)[tx,tz]=followTarget(f,i,tx,tz);
   let a=tx-f.x,b=tz-f.z,r=Math.hypot(a,b);
-  f.moving=r>.024;
+  f.moving=r>(blocks.size ? .001 : .024);
   if(f.moving){
    let d=Math.min(r,(2.45+r*4.8)*dt);
    f.x+=d*a/r;f.z+=d*b/r;f.dir=Math.abs(a)>.75*Math.abs(b)?a>0?1:3:b>0?0:2;f.step+=d/.259
@@ -186,7 +188,12 @@ function params(p,b,pass){
 }
 function props(){
  draw(world.ground);draw(world.bridge);
- if(layer>1.5){draw(world.buildings);draw(world.fixtures);draw(world.vegetation);draw(actors);drawLayout(false)}
+ for(const m of blocks.values())draw(m);
+ if(layer>1.5){draw(world.buildings);draw(world.fixtures);
+  if(blocks.size)G.uniform1i(loc(scene,'scatter'),1);
+  draw(world.vegetation);
+  if(blocks.size)G.uniform1i(loc(scene,'scatter'),0);
+  draw(actors);drawLayout(false)}
 }
 // Only soften the area of the near roof that would hide a party member.
 function drawCorners(){
@@ -266,7 +273,8 @@ can.addEventListener('pointerdown',e=>{
  }
  // Project clicks on a facade back onto its doorstep.
  if(sceneData){
-  const door=doorTarget([x,z],onPlane(1));if(door)[x,z]=door
+  const hit=onTerrain(onPlane),door=doorTarget([x,z],onPlane(1));
+  if(door||hit)[x,z]=door||hit
  }
  for(const [hx,hz,w,h,dx,dz] of entrances){
   // The building front follows the street, not the plane of the camera.

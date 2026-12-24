@@ -17,7 +17,7 @@ function initialMap(){
   const z=Math.floor(i/96)*.5-11.75;
   if(z<0&&z>=-6.5&&Math.abs(i%96*.5-23.75-x)<1)tiles[i]=1
  }
- return {version:1,name:'北方小城 · 西桥',objects,tiles,walls:{},start:{x:0,z:0},dusk:false,rain:false}
+ return {version:1,name:'北方小城 · 西桥',objects,tiles,walls:{},terraces:{},stairs:{},start:{x:0,z:0},dusk:false,rain:false}
 }
 let view={x:3,z:-1.1,lens:18,mode:0},picking;
 function orient(yaw,pitch){
@@ -35,10 +35,11 @@ function projectPoint(x,z,y=0){
  const k=innerHeight*reach/lens/(reach-dy*tilt-f*rise);
  return [innerWidth*.5+k*across,innerHeight*.5-k*(dy*rise-f*tilt)]
 }
-function unproject(x,y){
+function unproject(x,y,h=0){
+ const dy=eye-h;
  const a=(innerHeight*.5-y)*lens/innerHeight/reach;
- const f=(-eye*rise-a*(reach+eye*tilt))/(tilt-rise*a);
- const u=(x-innerWidth*.5)*lens/innerHeight*(reach+eye*tilt-f*rise)/reach;
+ const f=(-dy*rise-a*(reach+dy*tilt))/(tilt-rise*a);
+ const u=(x-innerWidth*.5)*lens/innerHeight*(reach+dy*tilt-f*rise)/reach;
  return [lookX+u*rightX-f*rightZ,lookZ+u*rightZ+f*rightX]
 }
 // Cache the candidate mesh while the pointer moves. No preview is serialized.
@@ -49,9 +50,9 @@ function preview(o){
   ghost=null;
   return
  }
- const key=o.kind+'-'+o.yaw;
+ const lift=heightAt(o.x,o.z),key=o.kind+'-'+o.yaw+(lift?'@'+lift:'');
  if(ghost?.key!==key){
-  const mesh=model({...o,x:0,z:0},ghost?.mesh);
+  const mesh=model({...o,x:0,z:0},ghost?.mesh,lift);
   ghost={key,mesh}
  }
  ghost.x=o.x;ghost.z=o.z
@@ -102,7 +103,7 @@ function environment(){
  document.querySelector('#loc b').textContent=sceneData.name
 }
 function display(level,paint=true){
- sceneData=level;syncLayout();if(paint)paintSurface();
+ sceneData=level;if(paint)syncTerrain();syncLayout();if(paint)paintSurface();
  environment();resetSpawn()
 }
 function play(on){
@@ -130,7 +131,10 @@ addEventListener('keydown',e=>{
 addEventListener('scene-ready',()=>{
  play(false);
  const thumbs=thumbnails();
- window.studio={view,kit,preview,thumbs,initialMap,display,projectPoint,unproject,pickAt,walkable,shape,edge,play,
+ window.studio={view,kit,terraceH,heightAt,buildable,tileKey,suggestFlight,resolveFlights,
+  target(x,y){return onTerrain(h=>unproject(x,y,h))||unproject(x,y)},
+  sculpt(){syncTerrain();syncLayout();paintSurface()},
+  stairAt(x,z){return slopes.get(tileKey(x,z))?.key},preview,thumbs,initialMap,display,projectPoint,unproject,pickAt,walkable,shape,edge,play,
   reposition(){viewCamera()},paint:paintSurface,environment,resetSpawn,
   get level(){return sceneData},get player(){return player},get error(){return G.getError()}
  };

@@ -38,7 +38,7 @@ const nx=x=>clip(x,-22,22),nz=z=>clip(z,-11,11);
 function normalise(m){
  const fail=()=>{throw Error('请选择西桥工坊导出的有效地图文件')};
  const finite=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;
- if(m?.version!==1||!Array.isArray(m.objects)||m.objects.length>144||typeof m.name!=='string'||!m.name.trim()||m.name.length>32)fail();
+ if(![1,2].includes(m?.version)||!Array.isArray(m.objects)||m.objects.length>144||typeof m.name!=='string'||!m.name.trim()||m.name.length>32)fail();
  const ids=new Set();
  const objects=m.objects.map(o=>{
   if(!o||!Object.hasOwn(items,o.kind)||!Number.isSafeInteger(o.id)||o.id<1||o.id>1e8||ids.has(o.id)||!finite(o.x,-22,22)||!finite(o.z,-11,11)||!finite(o.size,.7,12)||!finite(o.yaw,0,360)||!finite(o.tone??1,.1,1.5))fail();
@@ -46,17 +46,40 @@ function normalise(m){
   return {id:o.id,kind:o.kind,x:o.x,z:o.z,size:o.size,yaw:o.yaw,block:!!o.block,tiles:!!o.tiles,tone:o.tone??1}
  });
  if(objects.filter(o=>o.kind==='lamp').length>12)fail();
- const cells=(d,wall)=>{
+ const cells=(d,low,high,relief=false)=>{
   if(!d||typeof d!=='object'||Array.isArray(d))fail();
   let out={};for(const [k,v] of Object.entries(d)){
-   if(!/^(0|[1-9]\d*)$/.test(k)||+k>=4608||(v!==1&&(wall||v!==2)))fail();
+   if(!/^(0|[1-9]\d*)$/.test(k)||+k>=4608||!Number.isInteger(v)||!finite(v,low,high)||(relief&&!api.buildable(+k)))fail();
    out[k]=v
   }
   return out
  };
  if(!finite(m.start?.x,-20.5,20.5)||!finite(m.start?.z,-8.5,8.5))fail();
- return {version:1,name:m.name.trim(),objects,tiles:cells(m.tiles,false),walls:cells(m.walls,true),
- start:{x:m.start.x,z:m.start.z},dusk:!!m.dusk,rain:!!m.rain}
+ const level={version:m.version,name:m.name.trim(),objects,tiles:cells(m.tiles,1,4),walls:cells(m.walls,1,1),
+ terraces:cells(m.terraces??{},1,1,true),stairs:cells(m.stairs??{},0,3,true),
+ start:{x:m.start.x,z:m.start.z},dusk:!!m.dusk,rain:!!m.rain};
+ api.resolveFlights(level,true);
+ return level
+}
+function courtyard(){
+ const m=api.initialMap();
+ m.name='西桥 · 石阶庭院';m.version=2;m.start={x:8.75,z:1.25};m.dusk=true;
+ function fill(l,t,r,b){
+  for(let x=l+.25;x<r;x+=.5)for(let z=t+.25;z<b;z+=.5){
+   const i=api.tileKey(x,z);
+   if(api.buildable(i))m.terraces[i]=1
+  }
+ }
+ fill(6,-9,11.5,-3.5);fill(6.5,-3.5,10.5,-3);
+ fill(7,-3,9.5,-2.5);fill(11.5,-6,12.5,-4);
+ m.stairs[api.tileKey(8.25,-2.75)]=2;
+ const add=(kind,x,z,size,yaw=0)=>m.objects.push({kind,x,z,size,yaw,id:1+m.objects.length,block:kind==='fence',tone:1,tiles:false});
+ add('lamp',6.72,-3.24,1.37);
+ add('fence',10.43,-3.78,1.82);
+ add('fence',6.27,-4.76,1.87,90);
+ for(const [x,z,h] of [[6.43,-3.94,.94],[6.94,-3.34,.70],[9.42,-3.34,.74],[10.24,-4.3,1.18],[10.8,-4.04,.81],[11.34,-4.3,.72],[6.14,-2.84,1.13],[6.68,-2.06,.74],[9.77,-2.28,.76],[10.34,-2.87,.9]])add('bush',x,z,h);
+ for(const [x,z,h] of [[6.83,-4.4,.78],[6.6,-3.57,.71],[9.88,-3.22,.72],[10.5,-4.03,.86],[6.29,-2.33,.9],[7.13,-1.6,.70],[9.46,-1.75,.72]])add('flower',x,z,h);
+ return normalise(m)
 }
 function saved(){
  try{
@@ -124,21 +147,25 @@ function library(){
  else M.objects.forEach(o=>add(o.kind,o.id));
  if(!area.children.length)area.innerHTML='<small>没有匹配项</small>'
 }
+const sculpting=()=>['raise','stairs','lower'].includes(brush);
 function inspector(){
  const o=selected(),p=$('properties'),tips=$('tips');
  const bind=(id,fn)=>$(id).onclick=fn;
  let help=[['拖动物件','左键'],['平移地图','右键拖动'],['调整缩放','滚轮'],['聚焦所选','F']];
  if(tool==='brush'){
-  p.innerHTML='<h3>地表笔刷</h3><div id="palette"></div><div class="row cap">笔刷半径 <b id="radius"></b></div><input type="range" min=".5" max="3" step=".5" id="width" aria-label="笔刷半径">';
-  for(const [key,label,color] of [['stone','石板路','#c9bc9d'],['grass','草地','#839d5a'],['erase','恢复原地面','#636c75'],['wall','禁止通行','#c47f76'],['unblock','清除禁行','#62bdbf']]){
+  p.innerHTML='<h3>地表笔刷</h3><div id="palette"></div><h3>石台与台阶</h3><div id="relief"></div><p id="brushHelp" class="muted"></p><div id="diameter"><div class="row cap">笔刷半径 <b id="radius"></b></div><input type="range" min="0" max="3" step=".5" id="width" aria-label="笔刷半径"></div>';
+  for(const [key,label,color] of [['stone','石板路','#c9bc9d'],['grass','草地','#839d5a'],['erase','恢复原地面','#636c75'],['wall','禁止通行','#c47f76'],['unblock','清除禁行','#62bdbf'],['raise','筑石台','#b9ad93'],['stairs','接石阶','#e5d4ad'],['lower','拆除石台与石阶','#68727a']]){
    const b=document.createElement('button');
    b.classList.toggle('sel',key===brush);
    b.innerHTML='<i class="swatch" style="background:'+color+'"></i>'+label;
-   b.onclick=()=>{brush=key;inspector();renderOverlay()};$('palette').append(b)
+   b.dataset.brush=key;
+   b.onclick=()=>{brush=key;inspector();renderOverlay()};$(['raise','stairs','lower'].includes(key)?'relief':'palette').append(b)
   }
-  $('width').value=radius;$('radius').textContent=radius;
-  $('width').oninput=()=>{radius=+$('width').value;$('radius').textContent=radius;renderOverlay()};
-  help=[['连续绘制','按住左键'],['调整笔刷','[  ]'],['退出笔刷','Esc']]
+  $('diameter').hidden=brush==='stairs';
+  $('brushHelp').textContent={raise:'相邻石台自动拼接。按住 Shift 拖出矩形，半径降到零可补单格。',stairs:'单击亮起的台沿接石阶。需留出三格宽、四格长的空地和一排落脚地。再点台阶可拆。',lower:'拆掉石阶的支撑格，整段石阶会一并移除。底下的路和草会保留。'}[brush]||'按住 Shift 拖出矩形。地表和禁行区各自独立。';
+  $('width').value=radius;$('radius').textContent=radius||'单格';
+  $('width').oninput=()=>{radius=+$('width').value;$('radius').textContent=radius||'单格';renderOverlay()};
+  help=brush==='stairs'?[['安装或拆除','左键'],['退出笔刷','Esc']]:[['画矩形','Shift 拖动'],['调整笔刷','[  ]'],['退出笔刷','Esc']]
  }else if(o||asset){
   const k=asset||o.kind,name=items[k][0];
   const top='<h3 class="row">'+(asset?'放置素材':'物件属性')+'<small>'+(asset?'待放置':'#'+String(o.id).padStart(3,'0'))+'</small></h3>'+
@@ -161,7 +188,7 @@ function inspector(){
      if(!Number.isFinite(v)){input.value=o[key];return}
      const old=o[key];
      o[key]=rnd(key==='x'?nx(v):key==='z'?nz(v):key==='size'?clip(v,.7,12):(v%360+360)%360);
-     if((key==='x'||key==='z')&&!land(o.x,o.z)){o[key]=old;toast('请把物件放在河岸的陆地上')}
+     if((key==='x'||key==='z')&&(!land(o.x,o.z)||api.stairAt(o.x,o.z)!==undefined)){o[key]=old;toast('请把物件放在平地或石台上')}
      input.value=o[key];apply()
     }
    }
@@ -187,7 +214,12 @@ function update(){
 }
 const project=(x,z,y=0)=>api.projectPoint(x,z,y);
 const point=e=>{const r=surface.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
-const ground=e=>api.unproject(...point(e));
+function ground(e){
+ const xy=point(e);
+ if(space||e.button===1||e.button===2||tool==='pan'||drag?.action==='pan'||tool==='brush'&&brush==='raise')return api.unproject(...xy);
+ if(drag)return api.unproject(...xy,drag.lift);
+ return api.target(...xy)
+}
 const coord=(v,key)=>(key==='x'?nx:nz)(snap?Math.round(v*2)/2:rnd(v));
 const land=(x,z)=>Math.abs(x)>4.7&&((x<api.edge(z,-1)-.22)||(x>api.edge(z,1)+.22));
 function corners(o){
@@ -197,7 +229,7 @@ function corners(o){
 // A top-down view can show only the edge of a plant card or the gap in a fence.
 function planPoints(){
  return M.objects.map(o=>{
-  const a=api.shape(o),[x,y]=project(a.x,a.z);
+  const a=api.shape(o),[x,y]=project(a.x,a.z,api.heightAt(o.x,o.z));
   return {id:o.id,x,y,small:['flower','rock','bush','lamp','fence'].includes(o.kind)}
  })
 }
@@ -213,7 +245,7 @@ function selectAt(x,y){
 function renderOverlay(){
  if(!api||playing)return;
  const draw=[],color='#93ffdc';
- const pts=p=>p.map(([x,z])=>project(x,z).map(rnd).join(',')).join(' ');
+ const pts=p=>p.map(([x,z,y=0])=>project(x,z,y).map(rnd).join(',')).join(' ');
  const poly=(p,style)=>draw.push('<polygon points="'+pts(p)+'" '+style+'/>');
  if(grid||tool==='brush'||view.mode===1){
   let d='';
@@ -225,7 +257,8 @@ function renderOverlay(){
   const cells=[];
   for(const idx in M.walls){
    const x=idx%96/2-24,z=Math.floor(idx/96)/2-12;
-   cells.push('M'+project(x,z)+'L'+project(x+.5,z)+'L'+project(x+.5,z+.5)+'L'+project(x,z+.5)+'Z')
+   const h=api.heightAt(x+.25,z+.25);
+   cells.push('M'+project(x,z,h)+'L'+project(x+.5,z,h)+'L'+project(x+.5,z+.5,h)+'L'+project(x,z+.5,h)+'Z')
   }
   draw.push('<path d="'+cells.join('')+'" fill="#ef615b88" stroke="#feabab" stroke-width=".55"/>')
  }
@@ -239,15 +272,15 @@ function renderOverlay(){
  if(!asset||!pointer)api.preview(null);
  if(o||asset&&pointer){
   const obj=o||{kind:asset,x:coord(pointer[0],'x'),z:coord(pointer[1],'z'),size:items[asset][1],yaw:stampAngle};
-  if(asset)api.preview(land(obj.x,obj.z)?obj:null);
-  const outline=corners(obj),shade=o||land(obj.x,obj.z)?color:'#ff9889';
+  if(asset)api.preview(land(obj.x,obj.z)&&api.stairAt(obj.x,obj.z)===undefined?obj:null);
+  const lift=api.heightAt(obj.x,obj.z),outline=corners(obj).map(p=>[...p,lift]),shade=o||land(obj.x,obj.z)&&api.stairAt(obj.x,obj.z)===undefined?color:'#ff9889';
   poly(outline,'fill="'+shade+'22" stroke="'+shade+'" stroke-width="1.65"');
   for(const pt of outline){
    const [x,y]=project(...pt);
    draw.push('<circle cx="'+x+'" cy="'+y+'" r="3.3" stroke="#1c3f38" stroke-width="1.1" fill="'+shade+'"/>')
   }
   const a=api.shape(obj),h=obj.kind==='fence'?.92:obj.size;
-  const [x,top]=project(a.x,a.z,view.mode?0:h),bottom=project(a.x,a.z)[1];
+  const [x,top]=project(a.x,a.z,lift+(view.mode?0:h)),bottom=project(a.x,a.z,lift)[1];
   const y=view.mode?Math.min(...outline.map(p=>project(...p)[1]))-29:top-32;
   const label=items[obj.kind][0],w=label.length*13+26;
   if(bottom>0&&top<surface.clientHeight&&x>-5&&x<surface.clientWidth){
@@ -255,13 +288,29 @@ function renderOverlay(){
   }
  }
  if(tool==='start'||grid||view.mode===1){
-  const [x,y]=project(M.start.x,M.start.z,.2);
+  const [x,y]=project(M.start.x,M.start.z,.2+api.heightAt(M.start.x,M.start.z));
   draw.push('<g transform="translate('+x+','+y+')" stroke="#fff2b6" stroke-width="2"><path d="M0 0v-30l18 6-18 7Z" fill="#e7ab61"/><ellipse rx="8" ry="4" fill="#eba65588"/></g>')
  }
  if(tool==='brush'&&pointer){
   const [x,z]=pointer;
   const tint={wall:'#ff8d7c',stone:'#ffe3ac',grass:'#acffbc'}[brush]||color;
-  poly(Array.from({length:32},(_,i)=>[x+Math.cos(Math.PI*i/16)*radius,z+Math.sin(Math.PI*i/16)*radius]),'stroke="'+tint+'" fill="'+tint+'44" stroke-width="1.6"')
+  const style='stroke="'+tint+'" fill="'+tint+'33" stroke-width="1.45"';
+  if(brush==='stairs'){
+   const f=api.suggestFlight(x,z),remove=api.stairAt(x,z)!==undefined;
+   if(!remove&&f){
+    const q=(u,d)=>[...f.point(u,d),api.terraceH*(1-d*.5)];
+    poly([q(-.75,0),q(.75,0),q(.75,2),q(-.75,2)],style);
+    for(let d=.25;d<2;d+=.25)draw.push('<path d="M'+project(...q(-.75,d))+'L'+project(...q(.75,d))+'" stroke="'+color+'" stroke-opacity=".8"/>')
+   }else{
+    const [u,v]=project(x,z,api.heightAt(x,z));
+    draw.push('<circle cx="'+u+'" cy="'+v+'" r="9" fill="#f08b7477" stroke="#ffac9b"/>')
+   }
+  }else if(drag?.rect||!radius||sculpting()){
+   eachCell(x,z,(i,u,v)=>{
+    const h=brush==='raise'?api.terraceH:api.heightAt(u,v);
+    poly([[u-.25,v-.25,h],[u+.25,v-.25,h],[u+.25,v+.25,h],[u-.25,v+.25,h]],'stroke="'+tint+'" stroke-opacity=".58" fill="'+tint+'33" stroke-width=".9"')
+   })
+  }else poly(Array.from({length:32},(_,i)=>[x+Math.cos(Math.PI*i/16)*radius,z+Math.sin(Math.PI*i/16)*radius,api.heightAt(x,z)]),style)
  }
  $('overlay').innerHTML=draw.join('')
 }
@@ -273,8 +322,12 @@ function mini(){
  const dot=(x,z,r,color)=>{g.fillStyle=color;g.beginPath();g.arc(x,z,r,0,Math.PI*2);g.fill()};
  g.fillStyle='#627058';g.fillRect(-24,-1,48,2);
  for(const [i,t] of Object.entries(M.tiles)){
-  g.fillStyle=t===1?'#93886d':'#354c45';g.fillRect(i%96*.5-24,Math.floor(i/96)*.5-12,.5,.5)
+  g.fillStyle=t%2?'#93886d':'#354c45';g.fillRect(i%96*.5-24,Math.floor(i/96)*.5-12,.5,.5)
  }
+ g.fillStyle='#ad9f81';
+ for(const i in M.terraces)g.fillRect(i%96*.5-24,Math.floor(i/96)*.5-12,.5,.5);
+ g.fillStyle='#ebd6a9';
+ for(const f of api.resolveFlights(M,true))for(const i of f.cells)g.fillRect(i%96*.5-24,Math.floor(i/96)*.5-12,.5,.5);
  for(let z=-11;z<11;z+=.15){
   const a=api.edge(z,-1),b=api.edge(z,1);
   g.fillStyle='#22404e';g.fillRect(a,z,b-a,.21)
@@ -307,6 +360,7 @@ function place(kind,x,z,repeat=false){
  if(!room(kind))return;
  x=coord(x,'x');z=coord(z,'z');
  if(!land(x,z))return toast('请把物件放在河岸的陆地上');
+ if(api.stairAt(x,z)!==undefined)return toast('请给石阶留出通道');
  const id=newId();
  M.objects.push({id,kind,x,z,size:items[kind][1],yaw:stampAngle,tiles:false,tone:1,block:!['lamp','flower','bush'].includes(kind)});
  if(!repeat){asset=null;tool='select';focusId=id}
@@ -323,25 +377,54 @@ function rotate(){
 function duplicate(){
  const o=selected();if(!o||!room(o.kind))return;
  const id=newId(),w=api.shape(o).w*2+.5;
- const x=[o.x+w,o.x-w,o.x+.75,o.x-.75].find(x=>land(x,o.z)&&Math.abs(x)<=22);
+ const x=[o.x+w,o.x-w,o.x+.75,o.x-.75].find(x=>land(x,o.z)&&Math.abs(x)<=22&&api.stairAt(x,o.z)===undefined);
  const copy={...o,id,x:rnd(x??o.x),z:nz(o.z+(x===undefined?1:0))};
+ if(!land(copy.x,copy.z)||api.stairAt(copy.x,copy.z)!==undefined)return toast('附近没有合适的落点，请先移动物件');
  M.objects.push(copy);focusId=id;apply();
- const [px,py]=project(copy.x,copy.z);if(px<0||px>surface.clientWidth||py<0||py>surface.clientHeight)focus(copy)
+ const [px,py]=project(copy.x,copy.z,api.heightAt(copy.x,copy.z));if(px<0||px>surface.clientWidth||py<0||py>surface.clientHeight)focus(copy)
 }
-function paintAt(x,z){
- const walls=brush==='wall'||brush==='unblock',data=walls?M.walls:M.tiles;
- for(let i=Math.max(0,Math.floor((x-radius+24)*2));i<=Math.min(95,Math.ceil((x+radius+24)*2));i++)
- for(let j=Math.max(0,Math.floor((z-radius+12)*2));j<=Math.min(47,Math.ceil((z+radius+12)*2));j++){
-  const u=i/2-23.75,v=j/2-11.75;
-  if(Math.hypot(u-x,v-z)>radius||Math.abs(u)>22||Math.abs(v)>11||(!walls&&!land(u,v)))continue;
-  const key=j*96+i;
-  if(brush==='erase'||brush==='unblock')delete data[key];else data[key]=brush==='grass'?2:1
+function eachCell(x,z,fn){
+ const walls=brush==='wall'||brush==='unblock';
+ const [a,b]=drag?.rect?drag.p:[x,z],r=drag?.rect?0:radius;
+ const left=Math.max(-22,Math.min(x,a)-r),right=Math.min(22,Math.max(x,a)+r);
+ const top=Math.max(-11,Math.min(z,b)-r),bottom=Math.min(11,Math.max(z,b)+r);
+ for(let i=Math.floor(2*left);i<=Math.floor(2*right);i++)
+ for(let j=Math.floor(2*top);j<=Math.floor(2*bottom);j++){
+  const u=i*.5+.25,v=j*.5+.25,key=api.tileKey(u,v);
+  if(r&&Math.hypot(u-x,v-z)>r||u>22||v>11)continue;
+  if(sculpting()?!api.buildable(key):!walls&&!land(u,v))continue;
+  fn(key,u,v)
  }
 }
-function stroke(p){
- const a=drag.last||p,n=Math.ceil(Math.hypot(a[0]-p[0],a[1]-p[1])/.28)||1;
+function paintAt(x,z){
+ eachCell(x,z,(key,u,v)=>{
+  switch(brush){
+   case 'wall':M.walls[key]=1;break;
+   case 'unblock':delete M.walls[key];break;
+   case 'erase':delete M.tiles[key];break;
+   case 'raise':M.version=2;M.terraces[key]=1;break;
+   case 'lower':delete M.terraces[key];delete M.stairs[api.stairAt(u,v)];break;
+   default:M.version=2;M.tiles[key]=brush==='grass'?4:3
+  }
+ })
+}
+function stairsAt(x,z){
+ const key=api.stairAt(x,z);
+ if(key!==undefined)delete M.stairs[key];
+ else{
+  const f=api.suggestFlight(x,z);
+  if(!f)return toast('请靠近石台外沿，给石阶留出三格宽的空地');
+  M.stairs[f.key]=f.dir;M.version=2
+ }
+ api.sculpt();commit()
+}
+function stroke(p,finish=false){
+ if(drag.rect&&!finish){renderOverlay();return}
+ const a=drag.last||p,n=drag.rect?1:Math.ceil(Math.hypot(a[0]-p[0],a[1]-p[1])/.21)||1;
  for(let j=1;j<=n;j++)paintAt(a[0]+(p[0]-a[0])*j/n,a[1]+(p[1]-a[1])*j/n);
- drag.last=p;api.paint();renderOverlay();mini()
+ drag.last=p;
+ if(sculpting())api.sculpt();else api.paint();
+ renderOverlay();mini()
 }
 function cancelDrag(){
  if(!drag)return;
@@ -353,6 +436,7 @@ function down(e){
  if(!api||playing||drag)return;
  surface.focus();const p=ground(e);pointer=p;
  let action=space||e.button===1||e.button===2?'pan':tool;
+ if(action==='brush'&&brush==='stairs')return stairsAt(...p);
  if(action==='place')return place(asset,...p,e.shiftKey);
  if(action==='start'){
   const x=coord(p[0],'x'),z=coord(p[1],'z');
@@ -363,7 +447,8 @@ function down(e){
   focusId=selectAt(...point(e));update();
   if(!focusId)return
  }
- const o=selected();drag={id:e.pointerId,action,p,screen:point(e),x:o?.x,z:o?.z};
+ const o=selected();drag={id:e.pointerId,action,p,screen:point(e),x:o?.x,z:o?.z,
+  rect:action==='brush'&&e.shiftKey,lift:action==='pan'||action==='brush'&&brush==='raise'?0:api.heightAt(...p)};
  surface.setPointerCapture(e.pointerId);
  if(action==='brush')stroke(p);
  if(action==='pan')surface.style.cursor='grabbing'
@@ -377,13 +462,13 @@ function move(e){
  if(drag.action==='brush')return stroke(p);
  const o=selected();if(!o||Math.hypot(...point(e).map((a,i)=>a-drag.screen[i]))<3)return;
  const x=coord(drag.x+p[0]-drag.p[0],'x'),z=coord(drag.z+p[1]-drag.p[1],'z');
- if(!land(x,z)||o.x===x&&o.z===z)return;
+ if(!land(x,z)||api.stairAt(x,z)!==undefined||o.x===x&&o.z===z)return;
  o.x=x;o.z=z;api.display(M,false);
  $('prop-x').value=x;$('prop-z').value=z;renderOverlay();mini()
 }
 function end(e){
  if(!drag)return;
- move(e);drag=null;surface.style.cursor=tool==='pan'||space?'grab':tool==='select'?'default':'crosshair';commit()
+ move(e);if(drag.rect)stroke(pointer,true);drag=null;surface.style.cursor=tool==='pan'||space?'grab':tool==='select'?'default':'crosshair';commit()
 }
 function enterPlay(on){
  if(!api||on===playing)return;
@@ -424,11 +509,11 @@ function shortcuts(e){
  if(o&&k.startsWith('Arrow')){
   e.preventDefault();const step=e.shiftKey?1:snap?.5:.1;
   const x=nx(rnd(o.x+step*((k==='ArrowRight')-(k==='ArrowLeft')))),z=nz(rnd(o.z+step*((k==='ArrowDown')-(k==='ArrowUp'))));
-  if(land(x,z)){o.x=x;o.z=z;apply()}return
+  if(land(x,z)&&api.stairAt(x,z)===undefined){o.x=x;o.z=z;apply()}return
  }
  if(e.repeat)return;
  const fn={Delete:removeSelected,Backspace:removeSelected,KeyR:rotate,KeyF:()=>focus(o),KeyG:()=>$('grid').click(),KeyS:()=>$('snap').click(),KeyB:()=>changeTool('brush'),KeyH:()=>changeTool('pan'),KeyV:()=>changeTool('select'),Digit0:home,
- BracketLeft:()=>{radius=Math.max(.5,radius-.5);inspector();renderOverlay()},BracketRight:()=>{radius=Math.min(3,radius+.5);inspector();renderOverlay()}}[k];
+ BracketLeft:()=>{radius=Math.max(0,radius-.5);inspector();renderOverlay()},BracketRight:()=>{radius=Math.min(3,radius+.5);inspector();renderOverlay()}}[k];
  if(fn){e.preventDefault();fn()}
 }
 function hideMenus(){for(const p of findAll('.popup'))p.hidden=true}
@@ -466,6 +551,10 @@ function init(){
   const m=e.target.closest('#more')?$('moreMenu'):e.target.closest('#exportMap')?$('exportMenu'):null;
   const open=m&&m.hidden;hideMenus();if(open)m.hidden=false
  });
+ $('court').onclick=()=>{
+  replaceMap(courtyard());focusId=null;
+  Object.assign(view,{x:8.5,z:-2.85,lens:12});camera();update();toast('已载入石阶庭院，撤销可回到上一张地图')
+ };
  $('fresh').onclick=()=>{const m=api.initialMap();m.objects=[];m.tiles={};m.name='未命名地图';replaceMap(m);toast('已清空可编辑物件，可撤销')};
  $('original').onclick=()=>{replaceMap(api.initialMap());toast('已恢复西桥样板，可撤销')};
  $('openMap').onclick=()=>$('file').click();$('file').onchange=e=>{importMap(e.target.files[0]);e.target.value=''};
