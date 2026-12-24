@@ -109,9 +109,10 @@ function display(level,paint=true){
 function play(on){
  preview(null);editing=!on;movingKeys.clear();aim=null;pause=false;layer=3;
  document.body.classList.toggle('hide',!on);$('resume').hidden=!on;hideHint();
+ if(on)lens=tgtLens=openingLens();
  resetSpawn();environment();
  if(on){
-  blend=1;streetView=true;setCamera(1);lens=tgtLens=wideLens;
+  blend=1;streetView=true;setCamera(1);
   lookX=player.x;lookZ=player.z*.87;
   $('camera').lastElementChild.textContent='街景';setLayer(3)
  }else viewCamera();
@@ -131,7 +132,7 @@ addEventListener('keydown',e=>{
 addEventListener('scene-ready',()=>{
  play(false);
  const thumbs=thumbnails();
- window.studio={view,kit,terraceH,heightAt,buildable,tileKey,suggestFlight,resolveFlights,
+ window.studio={view,kit,terraceH,maxTier,heightAt,buildable,tileKey,suggestFlight,resolveFlights,
   target(x,y){return onTerrain(h=>unproject(x,y,h))||unproject(x,y)},
   sculpt(){syncTerrain();syncLayout();paintSurface()},
   stairAt(x,z){return slopes.get(tileKey(x,z))?.key},preview,thumbs,initialMap,display,projectPoint,unproject,pickAt,walkable,shape,edge,play,

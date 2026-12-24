@@ -29,7 +29,8 @@ const sceneJSON=m=>JSON.stringify(m).replaceAll('<','\\u003c');
 const buildGame=data=>runtime.replace('/*NORTHBRIDGE*/null',()=>sceneJSON(data));
 let api,M,view,items,thumbs,focusId=1,tool='select',asset=null,catalog=true,cat=0,grid=false,snap=true;
 let playing=false,drag=null,space=false,pointer=null,timer,brush='stone',radius=1,stampAngle=0;
-let past=[],future=[],baseline;
+let past=[],future=[],baseline,tier=1;
+const tierColors=['#354c45','#ad9f81','#c79562','#e7bc70','#fff2b4'];
 const selected=()=>M.objects.find(o=>o.id===focusId);
 const category=k=>['inn','cottage','mill','tower'].includes(k)?1:['rock','lamp','fence'].includes(k)?3:2;
 const toast=msg=>{clearTimeout(timer);$('toast').textContent=msg;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,2800)};
@@ -38,7 +39,7 @@ const nx=x=>clip(x,-22,22),nz=z=>clip(z,-11,11);
 function normalise(m){
  const fail=()=>{throw Error('请选择西桥工坊导出的有效地图文件')};
  const finite=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;
- if(![1,2].includes(m?.version)||!Array.isArray(m.objects)||m.objects.length>144||typeof m.name!=='string'||!m.name.trim()||m.name.length>32)fail();
+ if(![1,2,3].includes(m?.version)||!Array.isArray(m.objects)||m.objects.length>144||typeof m.name!=='string'||!m.name.trim()||m.name.length>32)fail();
  const ids=new Set();
  const objects=m.objects.map(o=>{
   if(!o||!Object.hasOwn(items,o.kind)||!Number.isSafeInteger(o.id)||o.id<1||o.id>1e8||ids.has(o.id)||!finite(o.x,-22,22)||!finite(o.z,-11,11)||!finite(o.size,.7,12)||!finite(o.yaw,0,360)||!finite(o.tone??1,.1,1.5))fail();
@@ -56,7 +57,7 @@ function normalise(m){
  };
  if(!finite(m.start?.x,-20.5,20.5)||!finite(m.start?.z,-8.5,8.5))fail();
  const level={version:m.version,name:m.name.trim(),objects,tiles:cells(m.tiles,1,4),walls:cells(m.walls,1,1),
- terraces:cells(m.terraces??{},1,1,true),stairs:cells(m.stairs??{},0,3,true),
+ terraces:cells(m.terraces??{},1,m.version===3?api.maxTier:1,true),stairs:cells(m.stairs??{},0,3,true),
  start:{x:m.start.x,z:m.start.z},dusk:!!m.dusk,rain:!!m.rain};
  api.resolveFlights(level,true);
  return level
@@ -79,6 +80,43 @@ function courtyard(){
  add('fence',6.27,-4.76,1.87,90);
  for(const [x,z,h] of [[6.43,-3.94,.94],[6.94,-3.34,.70],[9.42,-3.34,.74],[10.24,-4.3,1.18],[10.8,-4.04,.81],[11.34,-4.3,.72],[6.14,-2.84,1.13],[6.68,-2.06,.74],[9.77,-2.28,.76],[10.34,-2.87,.9]])add('bush',x,z,h);
  for(const [x,z,h] of [[6.83,-4.4,.78],[6.6,-3.57,.71],[9.88,-3.22,.72],[10.5,-4.03,.86],[6.29,-2.33,.9],[7.13,-1.6,.70],[9.46,-1.75,.72]])add('flower',x,z,h);
+ return normalise(m)
+}
+// A second template made from the existing courtyard and North Gate.
+function hillside(){
+ const m=courtyard();
+ m.version=3;m.name='西桥 · 北门阶街';m.start={x:10.75,z:.5};
+ function fill(level,l,t,r,b){
+  for(let x=l+.25;x<r;x+=.5)for(let z=t+.25;z<b;z+=.5)m.terraces[api.tileKey(x,z)]=level
+ }
+ fill(1,9.5,-8.5,12,-2.5);
+ fill(1,11.5,-8.5,18.5,-2);
+ fill(1,12.5,-2,16.5,-1.5);
+ fill(2,12,-9,18,-3);
+ fill(2,12,-3,17,-2.5);
+ fill(2,12.5,-2.5,14.5,-2);fill(2,15,-2.5,17,-2);
+ fill(3,14,-10.5,18,-5.5);
+ fill(3,13.5,-8.5,14,-6);
+ m.stairs[api.tileKey(12.25,-3.25)]=3;
+ m.stairs[api.tileKey(16.25,-5.75)]=2;
+ // Clear the east exit of the inn, then frame the switchback with the old kit.
+ m.objects=m.objects.filter(o=>!(o.x>9.39&&o.x<14.45&&o.z>=-4.5&&o.z<0&&o.kind!=='maple'));
+ const tower=m.objects.find(o=>o.kind==='tower');
+ tower.x=16.25;tower.z=-7.33;tower.size=6.05;
+ const maple=m.objects.find(o=>o.kind==='maple'&&o.x>12&&o.z<0);
+ Object.assign(maple,{x:12.67,z:-5.71,size:4.67});
+ const pine=m.objects.find(o=>o.kind==='pine'&&o.x>13&&o.z<0);
+ Object.assign(pine,{x:12.05,z:-8.13,size:5.64});
+ const lamp=m.objects.find(o=>o.kind==='lamp'&&o.x>14);
+ Object.assign(lamp,{x:17.34,z:-6.61});
+ let id=Math.max(...m.objects.map(o=>o.id));
+ const add=(kind,x,z,size,yaw=0)=>m.objects.push({id:++id,kind,x,z,size,yaw,block:kind==='fence',tone:1,tiles:false});
+ add('lamp',12.31,-4.41,1.17);
+ add('lamp',14.93,-5.84,1.24);
+ add('fence',13.48,-2.16,1.57);
+ add('fence',17.56,-6.76,1.76,90);
+ for(const [x,z,h] of [[9.85,-4.4,.81],[10.8,-4.51,.97],[11.52,-4.47,.76],[10.16,-2.16,1.04],[10.71,-2.23,.89],[11.46,-2.04,.82],[12.32,-1.83,.94],[13.36,-1.39,.83],[14.14,-1.26,.77],[13.42,-2.48,.83],[14.15,-2.51,.72],[15.83,-1.48,.97],[16.37,-1.76,1.08],[17.63,-2.32,1.14],[18.43,-3.41,1.43],[13.79,-4.66,1.12],[14.34,-4.93,.85],[17.47,-4.26,.95],[17.47,-4.63,1.15],[17.14,-6.34,.87],[17.43,-2.72,.94],[16.9,-1.87,1.06],[14.28,-6.07,.82]])add('bush',x,z,h);
+ for(const [x,z] of [[10.53,-2.03],[11.86,-1.78],[12.76,-1.47],[13.86,-1.35],[14.26,-4.55],[17.22,-4.37],[17.29,-6.04],[17.14,-1.74],[13.39,-2.42],[16.25,-1.31],[17.86,-1.9]])add('flower',x,z,.75);
  return normalise(m)
 }
 function saved(){
@@ -153,16 +191,25 @@ function inspector(){
  const bind=(id,fn)=>$(id).onclick=fn;
  let help=[['拖动物件','左键'],['平移地图','右键拖动'],['调整缩放','滚轮'],['聚焦所选','F']];
  if(tool==='brush'){
-  p.innerHTML='<h3>地表笔刷</h3><div id="palette"></div><h3>石台与台阶</h3><div id="relief"></div><p id="brushHelp" class="muted"></p><div id="diameter"><div class="row cap">笔刷半径 <b id="radius"></b></div><input type="range" min="0" max="3" step=".5" id="width" aria-label="笔刷半径"></div>';
-  for(const [key,label,color] of [['stone','石板路','#c9bc9d'],['grass','草地','#839d5a'],['erase','恢复原地面','#636c75'],['wall','禁止通行','#c47f76'],['unblock','清除禁行','#62bdbf'],['raise','筑石台','#b9ad93'],['stairs','接石阶','#e5d4ad'],['lower','拆除石台与石阶','#68727a']]){
+  p.innerHTML='<h3>地表笔刷</h3><div id="palette"></div><h3>石台与台阶</h3><div id="relief"></div><div id="tiers" role="group" aria-label="目标高度"></div><p id="brushHelp" class="muted"></p><div id="diameter"><div class="row cap">笔刷半径 <b id="radius"></b></div><input type="range" min="0" max="3" step=".5" id="width" aria-label="笔刷半径"></div>';
+  for(const [key,label,color] of [['stone','石板路','#c9bc9d'],['grass','草地','#839d5a'],['erase','恢复原地面','#636c75'],['wall','禁止通行','#c47f76'],['unblock','清除禁行','#62bdbf'],['raise','筑石台','#b9ad93'],['stairs','接石阶','#e5d4ad'],['lower','降低一层 / 拆石阶','#68727a']]){
    const b=document.createElement('button');
    b.classList.toggle('sel',key===brush);
    b.innerHTML='<i class="swatch" style="background:'+color+'"></i>'+label;
    b.dataset.brush=key;
    b.onclick=()=>{brush=key;inspector();renderOverlay()};$(['raise','stairs','lower'].includes(key)?'relief':'palette').append(b)
   }
+  $('tiers').hidden=brush!=='raise';
+  if(brush==='raise')for(let n=1;n<=api.maxTier;n++){
+   const b=document.createElement('button');
+   b.dataset.tier=n;b.classList.toggle('sel',n===tier);
+   b.setAttribute('aria-pressed',String(n===tier));
+   b.innerHTML='<i style="height:'+(4+n*3)+'px;background:'+tierColors[n]+'"></i>'+n+' 层';
+   b.onclick=()=>{tier=n;inspector();renderOverlay()};
+   $('tiers').append(b)
+  }
   $('diameter').hidden=brush==='stairs';
-  $('brushHelp').textContent={raise:'相邻石台自动拼接。按住 Shift 拖出矩形，半径降到零可补单格。',stairs:'单击亮起的台沿接石阶。需留出三格宽、四格长的空地和一排落脚地。再点台阶可拆。',lower:'拆掉石阶的支撑格，整段石阶会一并移除。底下的路和草会保留。'}[brush]||'按住 Shift 拖出矩形。地表和禁行区各自独立。';
+  $('brushHelp').textContent={raise:'将选区设为第 '+tier+' 层。同层自动拼接。按住 Shift 拖出矩形，半径降到零可补单格。',stairs:'点上层台沿，向下接一层。下层需三格宽、四格长，另留一排落脚地。点梯面可拆。',lower:'每一笔降低一层。点到梯面只拆这一段楼梯。失去支撑的楼梯会自动移除。'}[brush]||'按住 Shift 拖出矩形。地表和禁行区各自独立。';
   $('width').value=radius;$('radius').textContent=radius||'单格';
   $('width').oninput=()=>{radius=+$('width').value;$('radius').textContent=radius||'单格';renderOverlay()};
   help=brush==='stairs'?[['安装或拆除','左键'],['退出笔刷','Esc']]:[['画矩形','Shift 拖动'],['调整笔刷','[  ]'],['退出笔刷','Esc']]
@@ -216,7 +263,7 @@ const project=(x,z,y=0)=>api.projectPoint(x,z,y);
 const point=e=>{const r=surface.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
 function ground(e){
  const xy=point(e);
- if(space||e.button===1||e.button===2||tool==='pan'||drag?.action==='pan'||tool==='brush'&&brush==='raise')return api.unproject(...xy);
+ if(space||e.button===1||e.button===2||tool==='pan'||drag?.action==='pan')return api.unproject(...xy);
  if(drag)return api.unproject(...xy,drag.lift);
  return api.target(...xy)
 }
@@ -298,7 +345,7 @@ function renderOverlay(){
   if(brush==='stairs'){
    const f=api.suggestFlight(x,z),remove=api.stairAt(x,z)!==undefined;
    if(!remove&&f){
-    const q=(u,d)=>[...f.point(u,d),api.terraceH*(1-d*.5)];
+    const q=(u,d)=>[...f.point(u,d),api.terraceH*(f.level-d*.5)];
     poly([q(-.75,0),q(.75,0),q(.75,2),q(-.75,2)],style);
     for(let d=.25;d<2;d+=.25)draw.push('<path d="M'+project(...q(-.75,d))+'L'+project(...q(.75,d))+'" stroke="'+color+'" stroke-opacity=".8"/>')
    }else{
@@ -306,8 +353,19 @@ function renderOverlay(){
     draw.push('<circle cx="'+u+'" cy="'+v+'" r="9" fill="#f08b7477" stroke="#ffac9b"/>')
    }
   }else if(drag?.rect||!radius||sculpting()){
+   // In a perspective view the raised preview can be far above the cursor.
+   // Tie the top of the active cell to its footprint on the original plane.
+   if(brush==='raise'&&!view.mode&&api.buildable(api.tileKey(x,z))){
+    const u=Math.floor(x*2)/2,v=Math.floor(z*2)/2;
+    const base=drag?.lift??api.heightAt(x,z),top=tier*api.terraceH;
+    if(base!==top){
+     const edges=[[u,v],[u+.5,v],[u+.5,v+.5],[u,v+.5]];
+     poly(edges.map(p=>[...p,base]),style);
+     for(const p of edges)draw.push('<path d="M'+project(...p,base)+'L'+project(...p,top)+'" stroke="'+tint+'" stroke-dasharray="3 4" opacity=".8"/>')
+    }
+   }
    eachCell(x,z,(i,u,v)=>{
-    const h=brush==='raise'?api.terraceH:api.heightAt(u,v);
+    const h=brush==='raise'?tier*api.terraceH:api.heightAt(u,v);
     poly([[u-.25,v-.25,h],[u+.25,v-.25,h],[u+.25,v+.25,h],[u-.25,v+.25,h]],'stroke="'+tint+'" stroke-opacity=".58" fill="'+tint+'33" stroke-width=".9"')
    })
   }else poly(Array.from({length:32},(_,i)=>[x+Math.cos(Math.PI*i/16)*radius,z+Math.sin(Math.PI*i/16)*radius,api.heightAt(x,z)]),style)
@@ -324,8 +382,10 @@ function mini(){
  for(const [i,t] of Object.entries(M.tiles)){
   g.fillStyle=t%2?'#93886d':'#354c45';g.fillRect(i%96*.5-24,Math.floor(i/96)*.5-12,.5,.5)
  }
- g.fillStyle='#ad9f81';
- for(const i in M.terraces)g.fillRect(i%96*.5-24,Math.floor(i/96)*.5-12,.5,.5);
+ for(const i in M.terraces){
+  g.fillStyle=tierColors[M.terraces[i]];
+  g.fillRect(i%96*.5-24,Math.floor(i/96)*.5-12,.5,.5)
+ }
  g.fillStyle='#ebd6a9';
  for(const f of api.resolveFlights(M,true))for(const i of f.cells)g.fillRect(i%96*.5-24,Math.floor(i/96)*.5-12,.5,.5);
  for(let z=-11;z<11;z+=.15){
@@ -402,9 +462,15 @@ function paintAt(x,z){
    case 'wall':M.walls[key]=1;break;
    case 'unblock':delete M.walls[key];break;
    case 'erase':delete M.tiles[key];break;
-   case 'raise':M.version=2;M.terraces[key]=1;break;
-   case 'lower':delete M.terraces[key];delete M.stairs[api.stairAt(u,v)];break;
-   default:M.version=2;M.tiles[key]=brush==='grass'?4:3
+   case 'raise':M.version=Math.max(M.version,tier>1?3:2);M.terraces[key]=tier;break;
+   case 'lower':{
+    if(drag.touched.has(key))break;
+    drag.touched.add(key);
+    if(M.terraces[key]>1)M.terraces[key]--;
+    else delete M.terraces[key];
+    break
+   }
+   default:M.version=Math.max(M.version,2);M.tiles[key]=brush==='grass'?4:3
   }
  })
 }
@@ -413,8 +479,8 @@ function stairsAt(x,z){
  if(key!==undefined)delete M.stairs[key];
  else{
   const f=api.suggestFlight(x,z);
-  if(!f)return toast('请靠近石台外沿，给石阶留出三格宽的空地');
-  M.stairs[f.key]=f.dir;M.version=2
+  if(!f)return toast('请选择相差一层的台沿，下层需留出 3 × 5 格平地');
+  M.stairs[f.key]=f.dir;M.version=Math.max(M.version,2)
  }
  api.sculpt();commit()
 }
@@ -436,7 +502,7 @@ function down(e){
  if(!api||playing||drag)return;
  surface.focus();const p=ground(e);pointer=p;
  let action=space||e.button===1||e.button===2?'pan':tool;
- if(action==='brush'&&brush==='stairs')return stairsAt(...p);
+ if(action==='brush'&&(brush==='stairs'||brush==='lower'&&!e.shiftKey&&api.stairAt(...p)!==undefined))return stairsAt(...p);
  if(action==='place')return place(asset,...p,e.shiftKey);
  if(action==='start'){
   const x=coord(p[0],'x'),z=coord(p[1],'z');
@@ -448,7 +514,7 @@ function down(e){
   if(!focusId)return
  }
  const o=selected();drag={id:e.pointerId,action,p,screen:point(e),x:o?.x,z:o?.z,
-  rect:action==='brush'&&e.shiftKey,lift:action==='pan'||action==='brush'&&brush==='raise'?0:api.heightAt(...p)};
+  rect:action==='brush'&&e.shiftKey,touched:new Set(),lift:action==='pan'?0:api.heightAt(...p)};
  surface.setPointerCapture(e.pointerId);
  if(action==='brush')stroke(p);
  if(action==='pan')surface.style.cursor='grabbing'
@@ -456,7 +522,8 @@ function down(e){
 function move(e){
  if(!api||playing)return;
  const p=ground(e);pointer=p;
- $('coords').textContent='X '+p[0].toFixed(2)+'   Z '+p[1].toFixed(2);
+ const floor=Math.round(api.heightAt(...p)/api.terraceH);
+ $('coords').textContent='X '+p[0].toFixed(2)+'   Z '+p[1].toFixed(2)+'   '+(api.stairAt(...p)!==undefined?'石阶':floor?floor+' 层':'地面');
  if(!drag){if(asset||tool==='brush')renderOverlay();return}
  if(drag.action==='pan'){changeView(view.x+drag.p[0]-p[0],view.z+drag.p[1]-p[1]);return}
  if(drag.action==='brush')return stroke(p);
@@ -551,6 +618,10 @@ function init(){
   const m=e.target.closest('#more')?$('moreMenu'):e.target.closest('#exportMap')?$('exportMenu'):null;
   const open=m&&m.hidden;hideMenus();if(open)m.hidden=false
  });
+ $('hills').onclick=()=>{
+  replaceMap(hillside());focusId=null;
+  Object.assign(view,{x:11.8,z:-5.6,lens:18.5});camera();update();toast('已载入北门阶街，撤销可回到上一张地图')
+ };
  $('court').onclick=()=>{
   replaceMap(courtyard());focusId=null;
   Object.assign(view,{x:8.5,z:-2.85,lens:12});camera();update();toast('已载入石阶庭院，撤销可回到上一张地图')

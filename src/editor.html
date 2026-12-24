@@ -109,6 +109,10 @@ h3 small{font-weight:400;font-size:11px}
 #palette button,#relief button{justify-content:start;font-size:12px;height:33px;padding:0 6px;gap:7px}
 #palette button:nth-child(3),#relief button:last-child{grid-column:1/-1}
 #properties h3:not(:first-child){margin:16px 0 8px}
+#tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:8px 0 3px}
+#tiers button{font-size:12px;padding:0;height:30px;border:1px solid var(--line);background:var(--tile);gap:4px}
+#tiers button.sel{color:var(--mint);background:var(--wash);border-color:#568379}
+#tiers i{display:inline-block;width:6px;border-radius:1px}
 #brushHelp{font-size:12px;margin:10px 0 0}
 #palette .swatch,#relief .swatch{width:13px;height:13px;flex:none}
 #relief .swatch{box-shadow:inset 0 3px #fff5,inset 0 -4px #0004}
@@ -143,7 +147,7 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:11px}
 <small id="trialTools">WASD 移动　 V 切换视角　 Esc 返回</small>
 <button class="primary" id="play" data-i="play">试玩</button>
 <div id="exportMenu" class="popup" hidden><button id="json" data-i="file">地图文件 <small>JSON</small></button><button id="html" data-i="game">离线试玩 <small>HTML</small></button></div>
-<div id="moreMenu" class="popup" hidden><button id="court" data-i="layers">载入石阶庭院样板</button><button id="fresh" data-i="plus">清空可编辑物件</button><button id="original" data-i="undo">恢复西桥样板</button></div>
+<div id="moreMenu" class="popup" hidden><button id="hills" data-i="layers">载入北门阶街样板</button><button id="court" data-i="layers">载入石阶庭院样板</button><button id="fresh" data-i="plus">清空可编辑物件</button><button id="original" data-i="undo">恢复西桥样板</button></div>
 </header>
 <div id="desk">
  <aside id="left">

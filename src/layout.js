@@ -124,6 +124,8 @@ function resetSpawn(){
  aim=null;movingKeys.clear();
  player.x=sceneData?.start.x??0;player.z=sceneData?.start.z??0;
  player.dir=0;player.moving=false;
+ cameraLift=liftTarget();
+ if(!editing)setCamera(blend*blend*(3-2*blend));
  trail.length=0;trail.push([player.x,player.z]);
  for(let i=0;i<2;i++){
   let spacing=1.5;
@@ -136,7 +138,7 @@ function initLayout(){
  surfaceTex=tex(null,96,48);
  if(!sceneData)return;
  if(!sceneData.objects)sceneData=initialMap();
- syncTerrain();syncLayout();paintSurface();resetSpawn();
+ syncTerrain();syncLayout();paintSurface();lens=tgtLens=openingLens();resetSpawn();
  lookX=player.x;lookZ=player.z*.87;
  document.title=sceneData.name;
  document.querySelector('#loc b').textContent=sceneData.name;

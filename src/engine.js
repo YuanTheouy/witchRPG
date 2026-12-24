@@ -3,7 +3,24 @@ const G=gl;
 const wideLens=15.34;
 const overview={yaw:-.495,pitch:.60,reach:66,lead:3.06,eye:.28,scale:1};
 const street={yaw:0,pitch:.388,reach:19.25,lead:3.18,eye:.39,scale:.828};
-let streetView=true, blend=1;
+let streetView=true, blend=1, cameraLift=0;
+// Keep the next landing in view without changing the old street cameras.
+// Limit the headroom when zooming in so the party stays on screen.
+const openingLens=()=>highest>1?17.6:wideLens;
+function liftTarget(){
+ if(highest<2)return 0;
+ const {x,z}=player,h=heightAt(x,z);
+ let horizon=h;
+ for(let i=Math.floor(x*2)-17;i<=Math.floor(x*2)+17;i++)
+ for(let j=Math.floor(z*2)-20;j<=Math.floor(z*2);j++){
+  if(i< -44||i>=44||j< -22)continue;
+  const y=tops[48+i+(24+j)*96]*terraceH;
+  if(!y||y<=horizon)continue;
+  const weight=clamp((8.5-Math.abs(i*.5+.25-x))*.4,0,1)*clamp((10+(.5*j+.25-z))*.4,0,1);
+  horizon=Math.max(horizon,mix(h,y,weight))
+ }
+ return h+Math.min(lens*(.193-.013*blend),(horizon-h)*(1-.10*blend))
+}
 let rightX,rightZ,tilt,rise,reach,lead,eye,scale;
 function setCamera(f){
  const yaw=mix(overview.yaw,street.yaw,f),pitch=mix(overview.pitch,street.pitch,f);
@@ -12,7 +29,7 @@ function setCamera(f){
  // Interpolate perspective strength rather than camera distance.
  reach=1/mix(1/overview.reach,1/street.reach,f);
  lead=mix(overview.lead,street.lead,f);
- eye=mix(overview.eye,street.eye,f);
+ eye=mix(overview.eye,street.eye,f)+cameraLift;
  scale=mix(overview.scale,street.scale,f);
 }
 function cameraCenter(){
@@ -118,7 +135,8 @@ function advance(){
  }
  const q=1-Math.exp(-dt*5.7);
  const change=clamp((streetView?1:0)-blend,-dt*1.55,dt*1.55);
- if(change){
+ if(change||highest>1){
+  cameraLift=mix(cameraLift,liftTarget(),q);
   blend+=change;
   setCamera(blend*blend*(3-2*blend));
  }
@@ -186,9 +204,17 @@ function params(p,b,pass){
   bind(p,'shad',4,pass===1?dummyDepth:depth.d);bind(p,'reflected',5,pass===0?reflection.color:texMat);
  }
 }
-function props(){
+function props(mainPass=false){
  draw(world.ground);draw(world.bridge);
  for(const m of blocks.values())draw(m);
+ // Only the hidden part of the party gets a faint silhouette behind a high
+ // retaining wall. No ghost in the shadow map, reflection or edit view.
+ if(mainPass&&!editing&&layer>1.5&&highest>1){
+  G.depthFunc(G.GREATER);G.depthMask(false);G.enable(G.BLEND);
+  G.blendColor(0,0,0,.54);G.blendFunc(G.CONSTANT_ALPHA,G.ONE_MINUS_CONSTANT_ALPHA);
+  G.bindVertexArray(actors.vao);G.drawArrays(G.TRIANGLES,0,3*6);
+  G.disable(G.BLEND);G.depthMask(true);G.depthFunc(G.LESS)
+ }
  if(layer>1.5){draw(world.buildings);draw(world.fixtures);
   if(blocks.size)G.uniform1i(loc(scene,'scatter'),1);
   draw(world.vegetation);
@@ -217,7 +243,7 @@ function render(){
  params(scene,reflection,2);G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);props();
  draw(world.corners);drawLayout(true);
  }
- params(scene,targets,0);G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);props();draw(world.water);
+ params(scene,targets,0);G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);props(true);draw(world.water);
  G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
  if(layer===3)draw(world.ao);if(layer>1)draw(shadows);
  G.blendFunc(G.SRC_ALPHA,G.ONE);if(layer===3)draw(sparks);
@@ -251,7 +277,7 @@ function switchCamera(){
  hideHint()
 }
 $('camera').onclick=switchCamera;
-function near(){tgtLens=tgtLens<12?wideLens:9.33;hideHint()}
+function near(){tgtLens=tgtLens<12?openingLens():9.33;hideHint()}
 function hud(){document.body.classList.toggle('hide');hideHint()}
 function full(){if(document.fullscreenElement)document.exitFullscreen();else if(document.fullscreenEnabled)document.documentElement.requestFullscreen()}
 $('view').onclick=()=>setLayer(layer%3+1);$('lamp').onclick=switchLight;$('zoom').onclick=near;$('eye').onclick=hud;$('resume').onclick=hud;
@@ -292,7 +318,7 @@ window.addEventListener('keydown',e=>{
  if(e.code==='Space'&&document.activeElement.tagName==='BUTTON')return;
  if(e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW','ShiftLeft'].includes(e.code)){movingKeys.add(e.code);hideHint();e.preventDefault();return}
  if(e.repeat)return;
- let fn={Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=wideLens}}[e.code];
+ let fn={Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=openingLens()}}[e.code];
  if(fn){fn();e.preventDefault()}
 });
 window.addEventListener('keyup',e=>movingKeys.delete(e.code));window.addEventListener('blur',()=>movingKeys.clear());
