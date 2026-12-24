@@ -20,6 +20,7 @@ function test(){
   clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),mix:(a,b,k)=>a*(1-k)+b*k,
   foot:(x,z)=>0
  });
+ const fullHeights=[];
  for(let i=0;i<heights.length;i++){
   const {points,faces}=makeFigure(i);
   assert(points.every(Number.isFinite));assert.equal(points.length%12,0);
@@ -31,12 +32,18 @@ function test(){
    joints.add(points[j+6]);lo=Math.min(lo,points[j+2]);hi=Math.max(hi,points[j+2])
   }
   // Check the complete model in its rest pose, including bun, hat or flyaway.
-  const ratio=(top*heights[i]/1.83)/(1.642*4.83/5.42);
+  fullHeights[i]=top*heights[i]/1.83;
+  const ratio=fullHeights[i]/(1.642*4.83/5.42);
   assert(ratio<.81,'actor too tall for the inn entrance');
-  if([MOON,SNOW,BLOOM].includes(i))assert(ratio>.65,'party unreadable at street scale');
   assert(hi-lo>.8);assert(joints.has(1)&&joints.has(2)&&joints.has(3));
   if([MOON,SNOW,BLOOM].includes(i))assert(joints.has(4))
  }
+ const party=[MOON,SNOW,BLOOM].map(i=>fullHeights[i]);
+ const residents=[2,3,4].map(i=>fullHeights[i]);
+ const mean=xs=>xs.reduce((s,h)=>s+h,0)/xs.length;
+ assert(party.every(h=>h>=Math.min(...residents)&&h<=Math.max(...residents)));
+ assert(Math.abs(mean(party)/mean(residents)-1)<.02,'compare at the same depth');
+ assert(party[0]>party[1]&&party[1]>party[2]);
  for(const zoom of [4.65,7.7,15.34]){
   lens=zoom;
   for(const f of [moon,bloom,snow]){
@@ -70,5 +77,5 @@ function test(){
  turnAround();tick(79);assert(figurePose(moon).turn[0]<Math.PI);
  tick(1);assert(Math.abs(figurePose(moon).turn[0]-Math.PI)<.02);
  tick(85);assert(Math.abs(figurePose(moon).turn[0]-2*Math.PI)<.001);
- console.log('3D mesh indices, doorway scale, depth, head picking at three distances, continuous steering, release, planted feet and turn OK')
+ console.log('3D mesh indices, resident and doorway scale, depth, head picking at three distances, continuous steering, release, planted feet and turn OK')
 }

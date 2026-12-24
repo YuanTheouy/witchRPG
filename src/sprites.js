@@ -1,9 +1,8 @@
 // Local Y is up, +Z is the character's front. Each piece is a closed or
 // overlapping surface in the same rest pose. The vertex shader articulates it.
 const MOON=0,SNOW=1,BLOOM=5;
-// The inn's door surround is 1.642 * 4.83 / 5.42 = 1.46 world units.
-// Keep the lead witch around three quarters of it, including her hair.
-const heights=[1.09,1.04,.87,.91,.99,1.00];
+// The three witches share the residents' height range, including hair and hats.
+const heights=[.96,.93,.87,.91,.99,.90];
 const partySpacing=1.06;
 const looks=[
  // hair, gown, trim, ribbon, iris, metal
