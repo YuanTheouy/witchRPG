@@ -1,4 +1,10 @@
 const G=gl;
+// Camera basis shared by the shaders, the upright cutouts and ground picking.
+const yaw=-.495, pitch=.60, reach=66, lead=3.06, eye=.28, wideLens=15.34;
+const rightX=Math.cos(yaw), rightZ=-Math.sin(yaw), tilt=Math.sin(pitch), rise=Math.cos(pitch);
+function cameraCenter(){
+ return [lookX+rightZ*lead,lookZ-rightX*lead];
+}
 function shader(type,source){
  const s=G.createShader(type);G.shaderSource(s,source);G.compileShader(s);if(!G.getShaderParameter(s,G.COMPILE_STATUS))throw Error(G.getShaderInfoLog(s));return s
 }
@@ -43,12 +49,12 @@ const player={x:0,z:0,dir:0,step:0,style:0,moving:false};
 const townies=[
  {x:1.42,z:-.12,style:1,dir:3,step:0},
  {x:-1.51,z:.12,style:5,dir:1,step:0},
- {x:7.12,z:-3.46,style:2,dir:1,step:0},
- {x:14.2,z:-2.8,style:4,dir:0,step:0},
+ {x:7.36,z:-2.83,style:2,dir:1,step:0},
+ {x:14.9,z:-2.92,style:4,dir:0,step:0},
  {x:-14.8,z:-4.6,style:3,dir:0,step:0},
 ];
 const heights=[1.59,1.44,1.28,1.39,1.52,1.35];
-let lookX=0,lookZ=-3.26,lens=14.38,tgtLens=14.38,layer=3,eve=0,blue=false,time=0,dt=0,mtime=0,aim=null,pause=false;
+let lookX=0,lookZ=0,lens=wideLens,tgtLens=wideLens,layer=3,eve=0,blue=false,time=0,dt=0,mtime=0,aim=null,pause=false;
 const movingKeys=new Set;
 function foot(x,z){return Math.abs(x)<=4.52&&Math.abs(z)<=1.28?deck(x)+.03:.02}
 function valid(x,z){
@@ -94,11 +100,13 @@ function advance(){
   }else if(!p.moving&&Math.abs(f.x-p.x)<1.58)f.dir=i===0?3:1;
  }
  const q=1-Math.exp(-dt*5.7);
- lookX=mix(lookX,p.x*.96,q);lookZ=mix(lookZ,p.z*.62-3.26,q);
+ lookX=mix(lookX,p.x*.96,q);lookZ=mix(lookZ,p.z*.62,q);
+ rain=mix(rain,rainy?1:0,1-Math.exp(-dt*1.9));
  lens=mix(lens,tgtLens,q);eve=mix(eve,blue?1:0,1-Math.exp(-dt*3.3));
  let text=p.x< -11?'松林驿道':p.x< -4.6?'西堤':p.x<4.6?'西桥':p.x<12?'旅店前街':'北门巷';
  if($('locName').textContent!==text)$('locName').textContent=text
 }
+let rainy=false,rain=0;
 let actors,shadows,sparks;
 function animate(){
  for(let p of [player,...townies]){
@@ -111,12 +119,13 @@ function animate(){
  if(aim){let [x,z]=aim.at(-1);shadow(x,foot(x,z)+.035,z,.24+.035*Math.sin(time*6),.23,1,12)}
  shadows=mesh(shadows);
  for(let [x,y,z] of lanterns){
-  const d=1.10+.05*Math.sin(7*time+x);
-  card(x,y-d/2,z+.04,d,d,10,[1.01+eve*.8,.53+eve*.15,.105],[-1,-1,1,1]);
+  const light=Math.max(eve,rain*.56);
+  const d=.50+1.24*light+.035*Math.sin(7*time+x);
+  card(x,y-d/2,z+.04,d,d,10,mul([1.4,.62,.135],.10+light),[-1,-1,1,1]);
  }
  for(let i=0;i<340;i++){
   const x=24*Math.sin(i*55.73)+Math.sin(time*.32+i)*.55,z=-3+11*Math.sin(31.45*i),y=1.21+1.6*Math.cos(time*.34+i*152.4);
-  const f=Math.max(0,Math.sin(time*1.7+223*i));
+  const f=Math.max(0,Math.sin(time*1.7+223*i))*eve*(1-rain);
   if(f>.13)card(x,y,z,.047+.061*f,.049+.069*f,13,mul([2.07,1.49,.69],f),[-1,-1,1,1]);
  }
  sparks=mesh(sparks);
@@ -142,9 +151,12 @@ function params(p,b,pass){
  G.useProgram(p);G.bindFramebuffer(G.FRAMEBUFFER,b?.buf??null);
  let w=b?.w??can.width,h=b?.h??can.height;
  G.viewport(0,0,w,h);G.uniform2f(loc(p,'res'),w,h);
- G.uniform3f(loc(p,'cam'),lookX,.28,lookZ);
+ const [cx,cz]=cameraCenter();
+ G.uniform3f(loc(p,'cam'),cx,eye,cz);
+ G.uniform2f(loc(p,'right'),rightX,rightZ);
+ G.uniform2f(loc(p,'angle'),tilt,rise);
  G.uniform1i(loc(p,'pass'),pass);
- for(let [k,v] of Object.entries({t:time,eve,layer,lens,foc:36-(player.z-lookZ)*.88701}))G.uniform1f(loc(p,k),v);
+ for(let [k,v] of Object.entries({t:time,eve,layer,lens,rain,reach,foc:reach-((player.z-cz)*rightX-(player.x-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
  if(p===scene){
   bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);bind(p,'ppl',3,texSprites);
   bind(p,'shad',4,pass===1?dummyDepth:depth.d);bind(p,'reflected',5,pass===0?reflection.color:texMat);
@@ -180,7 +192,14 @@ function frame(ms){
 function hideHint(){$('info').style.opacity=0}
 function setLayer(i){layer=i;$('view').lastElementChild.textContent=['','地形','布景','光影'][layer];hideHint()}
 function switchLight(){blue=!blue;$('lamp').lastElementChild.textContent=blue?'暮蓝':'斜阳';setLayer(3)}
-function near(){tgtLens=tgtLens<12?14.38:9.33;hideHint()}
+function switchRain(){
+ rainy=!rainy;
+ $('weather').setAttribute('aria-pressed',String(rainy));
+ $('weather').lastElementChild.textContent=rainy?'细雨':'晴';
+ setLayer(3)
+}
+$('weather').onclick=switchRain;
+function near(){tgtLens=tgtLens<12?wideLens:9.33;hideHint()}
 function hud(){document.body.classList.toggle('hide');hideHint()}
 function full(){if(document.fullscreenElement)document.exitFullscreen();else if(document.fullscreenEnabled)document.documentElement.requestFullscreen()}
 $('view').onclick=()=>setLayer(layer%3+1);$('lamp').onclick=switchLight;$('zoom').onclick=near;$('eye').onclick=hud;$('resume').onclick=hud;
@@ -188,11 +207,25 @@ if(document.fullscreenEnabled)$('full').onclick=full;else $('full').hidden=true;
 $('bar').addEventListener('click',e=>{if(e.detail>0)e.target.closest('button')?.blur()});
 can.addEventListener('pointerdown',e=>{
  const r=can.getBoundingClientRect(),sx=((e.clientX-r.left)/r.width-.5)*r.width/r.height,sy=.5-(e.clientY-r.top)/r.height;
- let A=sy*lens/36,Z=(-.28*.88701-A*(36+.28*.46175))/(.46175-.88701*A);
- let x=lookX+sx*lens*(36+.129-.88701*Z)/36,z=Z+lookZ;
- if(sy>.08&&x>4.5&&x<12){x=8.15;z=-3.8}
- else if(sy>.11&&x>=12){x=16;z=-4}
- else if(sy>.13&&x< -11){x=-14;z=-4}
+ const [cx,cz]=cameraCenter(),a=sy*lens/reach;
+ function onPlane(y){
+  const dy=y-eye;
+  const along=(dy*rise-a*(reach-dy*tilt))/(tilt-rise*a);
+  const across=sx*lens*(reach-dy*tilt-rise*along)/reach;
+  return [cx+across*rightX-along*rightZ,cz+across*rightZ+along*rightX];
+ }
+ let [x,z]=onPlane(0);
+ // A click on the raised bridge should land on the planks, not behind them.
+ if(Math.abs(x)<4.7&&Math.abs(z)<1.9){
+  for(let i=0;i<2;i++)[x,z]=onPlane(deck(x));
+ }
+ // Project clicks on a facade back onto its doorstep.
+ for(const [hx,hz,w,h,dx,dz] of entrances){
+  const at=(hz-cz)*rightX-(hx-cx)*rightZ;
+  const height=eye+(a*(reach-rise*at)+tilt*at)/(rise+a*tilt);
+  const offset=sx*lens*(reach-rise*at-tilt*(height-eye))/reach-((hx-cx)*rightX+(hz-cz)*rightZ);
+  if(height>0&&height<h&&Math.abs(offset)<w){x=dx;z=dz;break}
+ }
  goTo(x,z);hideHint();can.focus()
 });
 can.addEventListener('wheel',e=>{e.preventDefault();tgtLens=clamp(tgtLens*Math.exp(clamp(e.deltaY,-130,130)*.00165),8.23,17.6);hideHint()},{passive:false});
@@ -201,12 +234,22 @@ window.addEventListener('keydown',e=>{
  if(e.code==='Space'&&document.activeElement.tagName==='BUTTON')return;
  if(e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW','ShiftLeft'].includes(e.code)){movingKeys.add(e.code);hideHint();e.preventDefault();return}
  if(e.repeat)return;
- let fn={Space:near,KeyN:switchLight,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{aim=null;player.x=player.z=0;player.dir=0;tgtLens=14.38}}[e.code];
+ let fn={Space:near,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{aim=null;player.x=player.z=0;player.dir=0;tgtLens=wideLens}}[e.code];
  if(fn){fn();e.preventDefault()}
 });
 window.addEventListener('keyup',e=>movingKeys.delete(e.code));window.addEventListener('blur',()=>movingKeys.clear());
 Promise.all([bld.decode(),tree.decode()]).then(()=>{
- scene=program(V,F);post=program(postV,postF);texPlants=tex(tree);texHouses=tex(bld);texMat=tex(makeMaterial());texSprites=tex(atlas());
+ scene=program(V,F);post=program(postV,postF);
+ // Average the source into coherent colour blocks before sampling on a pixel grid.
+ function scenery(image){
+  G.pixelStorei(G.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+  const atlas=tex(image);
+  G.pixelStorei(G.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+  G.generateMipmap(G.TEXTURE_2D);
+  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
+  return atlas
+ }
+ texPlants=scenery(tree);texHouses=scenery(bld);texMat=tex(makeMaterial());texSprites=tex(atlas());
  dummyDepth=tex(null,1,1,true,true);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);
  depth=fb(2048,2048,true);world=makeMap();dimensions();addEventListener('resize',dimensions);
  render();$('msg').style.display='none';window.ready=true;setTimeout(hideHint,4600);requestAnimationFrame(frame)
