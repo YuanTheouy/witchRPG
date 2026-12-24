@@ -130,9 +130,9 @@ function resetSpawn(){
  if(!editing)setCamera(blend*blend*(3-2*blend));
  trail.length=0;trail.push([player.x,player.z]);
  for(let i=0;i<2;i++){
-  let spacing=1.5;
+  let spacing=partySpacing;
   const x=()=>player.x+(i?-spacing:spacing);
-  if(blocks.size)while(spacing>0&&!clearLine(player.x,player.z,x(),player.z))spacing-=.25;
+  if(blocks.size)while(spacing>0&&!clearLine(player.x,player.z,x(),player.z))spacing=Math.max(0,spacing-.25);
   Object.assign(townies[i],{x:x(),z:player.z,turn:null,dir:i?1:3,moving:false})
  }
 }

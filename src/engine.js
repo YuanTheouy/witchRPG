@@ -33,7 +33,10 @@ function setCamera(f){
  scale=mix(overview.scale,street.scale,f);
 }
 function cameraCenter(){
- return [lookX+rightZ*lead,lookZ-rightX*lead];
+ // Keep the small party in frame when zooming in. Projection, picking and
+ // actual depth use this same target, without rescaling the characters.
+ const ahead=editing?lead:lead*clamp(lens/10.5,.32,1);
+ return [lookX+rightZ*ahead,lookZ-rightX*ahead];
 }
 function shader(type,source){
  const s=G.createShader(type);G.shaderSource(s,source);G.compileShader(s);if(!G.getShaderParameter(s,G.COMPILE_STATUS))throw Error(G.getShaderInfoLog(s));return s
@@ -71,8 +74,8 @@ function fb(w,h,depthOnly=false,old){
 }
 const player={x:0,z:0,dir:0,step:0,style:MOON,moving:false};
 const townies=[
- {x:1.42,z:-.12,style:SNOW,dir:3,step:0},
- {x:-1.51,z:.12,style:BLOOM,dir:1,step:0},
+ {x:partySpacing,z:.10,style:SNOW,dir:3,step:0},
+ {x:-partySpacing,z:-.10,style:BLOOM,dir:1,step:0},
  {x:7.36,z:-2.83,style:2,dir:1,step:0},
  {x:14.9,z:-2.92,style:4,dir:0,step:0},
  {x:-14.8,z:-4.6,style:3,dir:0,step:0},
@@ -120,14 +123,14 @@ function advance(){
  for(let i=0;i<2;i++){
   let f=townies[i],side=i===0?1:-1;
   if(pat?.friend===f){f.moving=false;continue}
-  let tx=clamp(p.x+1.5*side,-19,19),tz=Math.abs(tx)<6?.1*side:clamp(p.z*.62+.21*side,-1.22,1.44);
+  let tx=clamp(p.x+partySpacing*side,-19,19),tz=Math.abs(tx)<6?.1*side:clamp(p.z*.62+.21*side,-1.22,1.44);
   if(blocks.size)[tx,tz]=followTarget(f,i,tx,tz);
   let a=tx-f.x,b=tz-f.z,r=Math.hypot(a,b);
   f.moving=r>(blocks.size ? .001 : .024);
   if(f.moving){
    let d=Math.min(r,(2.45+r*4.8)*dt);
    f.x+=d*a/r;f.z+=d*b/r;f.direction=Math.atan2(a,b);f.dir=Math.abs(a)>.75*Math.abs(b)?a>0?1:3:b>0?0:2;f.step+=d/.259
-  }else if(!p.moving&&Math.abs(f.x-p.x)<1.58)f.dir=i===0?3:1;
+  }else if(!p.moving&&Math.abs(f.x-p.x)<partySpacing+.08)f.dir=i===0?3:1;
  }
  const q=1-Math.exp(-dt*5.7);
  const change=clamp((streetView?1:0)-blend,-dt*1.55,dt*1.55);
@@ -147,7 +150,10 @@ function advance(){
 let rainy=false,rain=0;
 let shadows,sparks;
 function animate(){
- for(let p of [player,...townies])shadow(p.x,foot(p.x,p.z)+.025,p.z,.39,.221,.73);
+ for(const p of [player,...townies]){
+  const h=heights[p.style];
+  shadow(p.x,foot(p.x,p.z)+.018,p.z,h*.245,h*.149,.78)
+ }
  if(aim){let [x,z]=aim.at(-1);shadow(x,foot(x,z)+.035,z,.24+.035*Math.sin(time*6),.23,1,12)}
  shadows=mesh(shadows);
  for(let [x,y,z] of lanterns){
@@ -271,7 +277,8 @@ function switchCamera(){
  hideHint()
 }
 $('camera').onclick=switchCamera;
-function near(){tgtLens=tgtLens<12?openingLens():7.7;hideHint()}
+const portraitLens=4.65;
+function near(){tgtLens=tgtLens<12?openingLens():portraitLens;hideHint()}
 function hud(){document.body.classList.toggle('hide');hideHint()}
 function full(){if(document.fullscreenElement)document.exitFullscreen();else if(document.fullscreenEnabled)document.documentElement.requestFullscreen()}
 $('view').onclick=()=>setLayer(layer%3+1);$('lamp').onclick=switchLight;$('zoom').onclick=near;$('eye').onclick=hud;$('resume').onclick=hud;
@@ -314,7 +321,7 @@ can.addEventListener('pointerdown',e=>{
  }
  goTo(x,z);hideHint();can.focus()
 });
-can.addEventListener('wheel',e=>{e.preventDefault();tgtLens=clamp(tgtLens*Math.exp(clamp(e.deltaY,-130,130)*.00165),6.3,17.6);hideHint()},{passive:false});
+can.addEventListener('wheel',e=>{e.preventDefault();tgtLens=clamp(tgtLens*Math.exp(clamp(e.deltaY,-130,130)*.00165),portraitLens,17.6);hideHint()},{passive:false});
 window.addEventListener('keydown',e=>{
  if(editing||e.metaKey||e.altKey||e.ctrlKey)return;
  if(e.code==='Space'&&document.activeElement.tagName==='BUTTON')return;

@@ -1,15 +1,18 @@
 // Local Y is up, +Z is the character's front. Each piece is a closed or
 // overlapping surface in the same rest pose. The vertex shader articulates it.
 const MOON=0,SNOW=1,BLOOM=5;
-const heights=[1.82,1.73,1.45,1.52,1.65,1.67];
+// The inn's door surround is 1.642 * 4.83 / 5.42 = 1.46 world units.
+// Keep the lead witch around three quarters of it, including her hair.
+const heights=[1.09,1.04,.87,.91,.99,1.00];
+const partySpacing=1.06;
 const looks=[
  // hair, gown, trim, ribbon, iris, metal
- ['30283c','242138','8e3848','bf6260','793749','f3c980'],
- ['bcd3e6','344264','8dbbcc','5584a9','386389','e2fcff'],
+ ['372841','34274f','a13f59','c95168','a85678','ffd07c'],
+ ['aecde6','354775','79bcd7','4078a5','417fb3','c3fcff'],
  ['67403b','803939','f4dcae','923d37','623831','ffb345'],
  ['613349','402844','b77d85','d27e65','5f4232','ffd483'],
  ['563727','263854','84623f','557083','4a5555','e7bd84'],
- ['794033','354437','983746','9b3644','536532','ffcd64']
+ ['8b473b','275047','c95655','af4350','5c863f','ffcd64']
 ];
 function makeFigure(style){
  const moon=style===MOON,snow=style===SNOW,flower=style===BLOOM;
@@ -90,10 +93,51 @@ function makeFigure(style){
    [.201*s,.524,.172,.082,.103],[.222*s,.68,.055,.094,.122],
    [.203*s,.783,0,.092,.099],[.176*s,.82,0,0,0]]);
   oval(arm,edge,s*.141,.408,.293,.088,.052,.065,s*.42);
-  oval(arm,'f6cdb6',s*.068,.382,.339,.084,.083,.063,-s*.38);
-  oval(arm,'ffdfc9',s*.088,.419,.375,.034,.039,.036);
+  oval(arm,'f6cdb6',s*.067,.382,.356,.078,.071,.064,-s*.38);
+  oval(arm,'ffdfc9',s*.089,.421,.389,.034,.032,.031);
   if(moon||snow)thread(BODY,edge,.016,[[s*.112,.436,.191],[s*.085,.6,.158],[s*.06,.77,.193]])
  });
+ // The contrasting yoke sits below the chin so the clasp remains readable
+ // from the high street camera. The skirt and its embroidery share a joint.
+ if(witch){
+  const lining=moon?'6f476b':snow?'bce9f2':'a53b48';
+  const silk=snow?'ebfcff':flower?'ffedc6':'efd7b1';
+  const accent=moon?'f3b96a':snow?'defaff':'ffcc78';
+  const facets=flower?8:moon?6:10;
+  const edgeWave=(p,a,v)=>{
+   const d=cos(facets*a);
+   p[1]+=(.016+.007*flower)*d;
+   const q=1+.033*cos(10*a)-.022*d;
+   p[0]*=q;p[2]*=q;
+   return p
+  };
+  // Contrasting petticoat, gathered overskirt and a continuous stitched border.
+  rings(HEM,lining,0,60,[[0,.093,0,flare*.96,.342],[0,.16,0,flare*1.038,.363],
+   [0,.201,0,flare*.98,.346]],plait);
+  rings(HEM,dress,4,60,[[0,.184,0,flare*1.051,.37],[0,.258,0,flare*.954,.333],
+   [0,.421,0,.254,.239],[0,.54,0,.176,.174]],edgeWave);
+  rings(HEM,accent,3,60,[[0,.179,0,flare*1.059,.375],[0,.198,0,flare*1.041,.369]],edgeWave);
+  for(let i=0;i<facets;i++){
+   const a=(i+.5)*tau/facets;
+   oval(HEM,accent,flare*.975*sin(a),.229,.348*cos(a),.015,.028,.015,0,BRASS,6,4)
+  }
+  both(s=>{
+   const arm=s<0?7:8;
+   oval(arm,silk,s*.136,.409,.31,.095,.058,.068,s*.41);
+   oval(arm,lining,s*.167,.45,.256,.102,.048,.092,s*.44);
+   oval(arm,accent,s*.23,.463,.303,.019,.021,.022,0,BRASS);
+   // Cape shoulders with a curved contrast border across the chest.
+   oval(BODY,snow?silk:dress,s*.185,.75,.056,.155,.142,.188,-s*.26);
+   oval(BODY,silk,s*.112,.73,.217,.136,.083,.084,s*.45);
+   thread(BODY,lining,.019,[[s*.04,.68,.277],[s*.162,.717,.289],[s*.26,.732,.236],[s*.302,.738,.152]]);
+   oval(BODY,bow,s*.074,.666,.29,.083,.049,.055,s*.31);
+   thread(BODY,edge,.021,[[s*.104,.504,.219],[s*.078,.566,.216],[s*.027,.658,.28]]);
+   if(moon||flower)thread(BODY,accent,.01,[[s*.104,.545,.156],[s*.131,.583,.169],[s*.161,.669,.205]])
+  });
+  oval(BODY,accent,0,.662,.329,.056,.065,.033,0,BRASS);
+  oval(BODY,moon?'ce494f':snow?'459ac7':'e18442',0,.667,.352,.032,.04,.018,0,BRASS);
+  oval(BODY,'fff3df',-.009,.687,.372,.012,.015,.008,0,BRASS)
+ }
  // Full face under the fringe. The eyes are shaded on this curved surface
  // using the rest coordinates, so they disappear naturally around the cheek.
  oval(HEAD,iris,0,1.272,.056,.459,.438,.443,0,SKIN,40,24);
@@ -153,6 +197,44 @@ function makeFigure(style){
    [root,1.372,z(root)-.037,w,.094],[root*.9,1.507,z(root)-.086,w*.98,.09],
    [root*.7,1.621,z(root)-.144,w*.64,.042],[root*.55,1.682,z(root)-.228,0,0]])
  }
+ // Hairline wisps break the round cap. They turn with the head rather
+ // than with the trailing ends of the hair.
+ if(witch){
+  const sheen=moon?'674361':snow?'daf2fc':'bd6851';
+  const s=snow?-1:1;
+  rings(HEAD,hair,HAIR,10,[
+   [-.04*s,1.79,-.018,.071,.05],[-.017*s,1.832,.038,.045,.033],
+   [.038*s,1.87,.065,.029,.025],[.106*s,1.883,.077,.023,.018],
+   [.176*s,1.865,.095,.018,.016],[.211*s,1.833,.119,0,0]]);
+  both(sign=>{
+   const high=flower?1.01:snow?.94:.92;
+   rings(FALL,hair,HAIR,12,[
+    [sign*(snow?.49:.537),high-.345,.11,0,0],
+    [sign*.493,high-.247,.155,.057,.077],
+    [sign*.477,high-.127,.185,.061,.081],
+    [sign*.477,high+.05,.157,.052,.068],
+    [sign*.449,1.275,.178,.064,.073],[sign*.406,1.465,.087,0,0]]);
+   if(moon||snow){
+    const x=sign*.413;
+    // A narrow jewelled tie and a bead at the end of each lock.
+    oval(FALL,bow,x,.688,.245,.082,.029,.048,sign*.16);
+    oval(FALL,gold,x,.684,.294,.026,.037,.019,0,BRASS)
+   }
+  });
+  // A few tapered overlapping crown locks catch the light at different heights.
+  for(const [u,delta] of [[-.87,.021],[-.53,.045],[-.24,-.031],[.12,.025],[.446,-.023],[.783,.01]]){
+   const half=.16,top=1.245+delta;
+   patch(HEAD,hair,HAIR,10,7,(a,v)=>{
+    const t=top-(.94+delta*.4)*v;
+    const sweep=u+.175*(1-v)+.18*(snow?-1:1)*v*v-half*sin(a)*sin(v*Math.PI);
+    const bump=.028*cos(a)*sin(v*Math.PI);
+    return [(.526+bump)*sin(sweep)*cos(t),1.323+(.508+bump)*sin(t),-.028+(.545+bump)*cos(sweep)*cos(t)]
+   })
+  }
+  if(moon)both(s=>{
+   thread(HEAD,sheen,.012,[[s*.457,1.063,.232],[s*.486,1.132,.191],[s*.493,1.218,.182]])
+  })
+ }
  // A split silk bow is anchored on the nape. Only its ends lag the turn.
  if(witch||style===3){
   const size=moon?1:snow?.87:.73;
@@ -172,32 +254,42 @@ function makeFigure(style){
   const path=[];
   for(let i=0;i<=16;i++){
    const a=1.04+4.34*i/16;
-   path.push([-.377+.092*cos(a),1.398+.099*sin(a),.389+.069*cos(a)])
+   path.push([-.364+.111*cos(a),1.408+.119*sin(a),.428+.081*cos(a)])
   }
-  thread(HEAD,gold,.021,path,BRASS);
-  oval(HEAD,gold,-.328,1.426,.452,.019,.042,.026,.22,BRASS);
+  thread(HEAD,gold,.026,path,BRASS);
+  oval(HEAD,'fff6bc',-.323,1.442,.502,.02,.052,.024,.22,BRASS);
+  oval(HEAD,'fff6bc',-.323,1.442,.502,.045,.017,.024,.22,BRASS);
   oval(HEAD,gold,-.452,1.187,.304,.027,.056,.022,0,BRASS);
   thread(HEAD,gold,.009,[[-.452,1.201,.304],[-.451,1.304,.319]]);
   both(s=>oval(HEAD,edge,s*.47,1.292,.219,.086,.038,.052,s*.21))
  }else if(flower){
-  for(const [x,y,z,k] of [[-.364,1.372,.402,1.06],[-.46,1.241,.289,.65],[.437,1.237,.296,.53]]){
+  for(const [x,y,z,k] of [[-.362,1.392,.443,1.29],[-.46,1.241,.327,.8],[.437,1.237,.316,.67]]){
    for(let i=0;i<5;i++){
     const a=tau*i/5;
-    oval(HEAD,'fff0c1',x+.066*k*sin(a),y+.066*k*cos(a),z,.042*k,.06*k,.037*k,-a)
+    oval(HEAD,k>1?'ffd3ae':'fff0c1',x+.066*k*sin(a),y+.066*k*cos(a),z,.042*k,.06*k,.037*k,-a)
    }
-   oval(HEAD,gold,x,y,z+.021,.047*k,.048*k,.042*k,0,BRASS)
+   oval(HEAD,'df623e',x,y,z+.027,.054*k,.056*k,.041*k,0,BRASS);
+   oval(HEAD,gold,x,y,z+.059,.031*k,.031*k,.025*k,0,BRASS)
   }
   oval(HEAD,'6a8846',-.441,1.483,.298,.047,.128,.052,.74);
   oval(HEAD,'8ba44e',-.309,1.481,.395,.044,.086,.042,-.31)
  }else if(snow){
-  const x=.414,y=1.366,z=.374;
-  oval(HEAD,'588ab2',x,y,z-.04,.079,.084,.043);
+  const x=.369,y=1.397,z=.451;
+  oval(HEAD,'356796',x,y,z-.056,.121,.127,.042);
   for(let i=0;i<6;i++){
    const a=i*tau/6;
-   thread(HEAD,'e4ffff',.019,[[x,y,z],[x+.114*sin(a),y+.114*cos(a),z-.067*sin(a)]],BRASS)
+   thread(HEAD,'e4ffff',.019,[[x,y,z],[x+.128*sin(a),y+.128*cos(a),z-.076*sin(a)]],BRASS);
+   // Two short branches leave a dark notch between neighbouring ice crystals.
+   both(s=>{
+    const b=a+s*.84;
+    thread(HEAD,'d2faff',.012,[[x+.074*sin(a),y+.074*cos(a),z-.043*sin(a)],
+     [x+.074*sin(a)+.039*sin(b),y+.074*cos(a)+.039*cos(b),z-.043*sin(a)-.019*sin(b)]],BRASS)
+   });
+   oval(HEAD,'e6ffff',x+.128*sin(a),y+.128*cos(a),z-.075*sin(a),.018,.022,.018,0,BRASS)
   }
-  oval(HEAD,'56a4c6',x,y,z,.046,.061,.047,0,BRASS);
-  oval(HEAD,'f7fbff',.468,1.175,.269,.029,.048,.027,0,BRASS)
+  oval(HEAD,'56a4c6',x,y,z+.021,.032,.043,.028,0,BRASS);
+  thread(HEAD,bow,.009,[[.431,1.185,.318],[.437,1.259,.339],[.419,1.336,.397]]);
+  oval(HEAD,'f7fbff',.431,1.185,.318,.032,.054,.029,0,BRASS)
  }else if(style===4){
   oval(HEAD,'43546e',0,1.605,0,.519,.286,.523);
   oval(HEAD,edge,0,1.491,.028,.559,.069,.548);

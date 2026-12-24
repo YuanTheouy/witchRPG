@@ -147,9 +147,9 @@ function drawFigures(target,pass){
 }
 function paintFigures(){
  if(layer<2)return;
- // Keep the pixel density close to the opening shot at both camera scales.
- // Allocate a single reusable target with an integer zoom factor.
- const step=Math.max(1,Math.round(can.height/(lens*scale*33)));
+ // A second pixel of outline used to eat up the tiny earrings at street
+ // scale. Only group pixels when the projected character has room for it.
+ const step=Math.max(1,Math.round(can.height*heights[MOON]/(lens*scale*108)));
  const w=Math.ceil(can.width/step),h=Math.ceil(can.height/step);
  if(!figureBuffer||figureBuffer.w!==w||figureBuffer.h!==h)figureBuffer=fb(w,h,false,figureBuffer);
  G.bindFramebuffer(G.FRAMEBUFFER,figureBuffer.buf);G.clearColor(0,0,0,0);

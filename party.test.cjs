@@ -24,14 +24,30 @@ function test(){
   const {points,faces}=makeFigure(i);
   assert(points.every(Number.isFinite));assert.equal(points.length%12,0);
   assert.equal(faces.length%3,0);assert(faces.every(index=>index<points.length/12));
-  const joints=new Set();let lo=0,hi=0;
+  const joints=new Set();let lo=0,hi=0,top=0;
+  assert(points.length/12<=65536);
   for(let j=0;j<points.length;j+=12){
+   top=Math.max(top,points[j+1]);
    joints.add(points[j+6]);lo=Math.min(lo,points[j+2]);hi=Math.max(hi,points[j+2])
   }
+  // Check the complete model in its rest pose, including bun, hat or flyaway.
+  const ratio=(top*heights[i]/1.83)/(1.642*4.83/5.42);
+  assert(ratio<.81,'actor too tall for the inn entrance');
+  if([MOON,SNOW,BLOOM].includes(i))assert(ratio>.65,'party unreadable at street scale');
   assert(hi-lo>.8);assert(joints.has(1)&&joints.has(2)&&joints.has(3));
   if([MOON,SNOW,BLOOM].includes(i))assert(joints.has(4))
  }
- const hit=x=>headAt({clientX:x,clientY:340});
+ for(const zoom of [4.65,7.7,15.34]){
+  lens=zoom;
+  for(const f of [moon,bloom,snow]){
+   const k=bounds.height/lens,clientX=bounds.left+bounds.width/2+(f.x-moon.x)*k;
+   const hit=h=>headAt({clientX,clientY:bounds.top+bounds.height/2-h*k});
+   assert.equal(hit(heights[f.style]*.71),f);
+   assert(!hit(heights[f.style]*.15));
+  }
+ }
+ lens=8;
+ const hit=x=>headAt({clientX:x,clientY:bounds.top+bounds.height/2-.71*100*heights[MOON]});
  assert.equal(hit(730),moon);assert.equal(hit(880),snow);assert.equal(hit(580),bloom);
  assert(!hit(420));editing=true;assert(!hit(730));startPat(bloom);assert(!pat);editing=false;
  layer=1;assert(!hit(730));layer=3;
@@ -54,5 +70,5 @@ function test(){
  turnAround();tick(79);assert(figurePose(moon).turn[0]<Math.PI);
  tick(1);assert(Math.abs(figurePose(moon).turn[0]-Math.PI)<.02);
  tick(85);assert(Math.abs(figurePose(moon).turn[0]-2*Math.PI)<.001);
- console.log('3D mesh indices and depth, head picking, continuous steering, release, planted feet and turn OK')
+ console.log('3D mesh indices, doorway scale, depth, head picking at three distances, continuous steering, release, planted feet and turn OK')
 }

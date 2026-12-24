@@ -58,25 +58,38 @@ uniform sampler2DShadow shadeMap;
 out vec4 col;
 `+sharedGL+`
 vec3 face(){
- float x=abs(rest.x),y=rest.y;
- vec3 skin=mix(vec3(1.,.952,.86),vec3(1.,.807,.712),smoothstep(1.23,1.39,y));
+ float x=abs(rest.x),y=rest.y,pen=min(.009,.44*fwidth(rest.y));
  if(rest.z<.19)return vec3(.96,.73,.64);
- vec2 blush=vec2((x-.258)/.098,(y-1.109)/.043);
- if(dot(blush,blush)<1.)skin=mix(skin,vec3(1.,.42,.42),.38+.32*mood.y);
+ // Draw the eyebrows, lashes and iris on the curved face in local space.
+ // The small penumbra under the fringe makes the eyes sit inside the hair.
+ float shade=.55*smoothstep(1.20,1.384,y)+.36*smoothstep(.266,.437,x);
+ vec3 skin=mix(vec3(1.,.931,.835),vec3(.963,.629,.556),shade);
+ vec2 blush=vec2((x-.257)/.099,(y-1.115)/.048);
+ float soft=1.-smoothstep(.26,1.24,dot(blush,blush));
+ skin=mix(skin,vec3(1.,.396,.431),soft*(.46+.29*mood.y));
  float dx=x-.177;
- vec3 ink=vec3(.14,.094,.15);
+ vec3 ink=vec3(.174,.096,.148);
+ if(abs(dx)<.075&&abs(y-1.29-.012*(1.-dx*dx*171.))<.009)skin=mix(skin,ink,.55);
  if(mood.x>.45){
   float line=1.174+mix(-.014,.022,mood.y)*(1.-pow(abs(dx)*14.,2.));
-  if(abs(dx)<.082&&abs(y-line)<.018)return ink;
+  if(abs(dx)<.082&&abs(y-line)<.016)return ink;
  }else{
-  vec2 pt=vec2(dx/.054,(y-1.186)/.084);
-  if(dot(pt,pt)<1.||abs(dx)<.066&&abs(y-1.252)<.016){
-   if(distance(vec2(dx,y-1.186),vec2(-.018,.026))<.018)return vec3(1.);
-   if(y<1.164)return color*1.18;
-   return mix(ink,color,.25);
+  vec2 uv=vec2(dx/.060,(y-1.187)/.084);
+  float r=dot(uv,uv);
+  float lash=1.254-.017*uv.x*uv.x+.002*uv.x;
+  if((abs(dx)<.072&&abs(y-lash)<.017)||(dx>.054&&dx<.087&&abs(y-1.222-dx*.29)<.011))return ink;
+  if(r<1.){
+   if(distance(uv,vec2(-.32,.36))<.327||distance(uv,vec2(.36,-.44))<.154)return vec3(1.,1.,.963);
+   if(r>.819)return mix(ink,color,.30);
+   float ring=1.-smoothstep(-.68,.26,uv.y);
+   vec3 iris=mix(ink,color*1.23,ring);
+   if(dot(uv*vec2(1.77,1.28),uv*vec2(1.77,1.28))<.54)return mix(ink,color,.12);
+   return iris+vec3(.154,.144,.089)*ring;
   }
  }
- if(x<.036&&abs(y-1.068-mood.y*(x*.61-.014))<.012)return vec3(.53,.22,.25);
+ // Keep the slight smile continuous even when it is one pixel high.
+ float line=abs(y-1.066-(.37+.31*mood.y)*(x-.019));
+ if(x<.043)return mix(vec3(.59,.211,.242),skin,smoothstep(.01-pen,.012+pen,line));
  return skin;
 }
 void main(){
@@ -90,11 +103,28 @@ void main(){
  vec3 c=color*(.68+.52*v);
  if(kind==2)c=face();
  if(kind==1){
-  // Broad bands of value, a narrow warm rim, and reflected light on hair.
-  float rim=smoothstep(.69,.97,nd);
-  float band=(1.-smoothstep(.04,.14,abs(N.y-.39)))*(.42+.58*max(0.,nd));
-  c=color*(.68+.48*v)+vec3(.09,.065,.075)*band+rim*vec3(.078,.061,.038);
-  c*=mix(.78,1.,smoothstep(.39,1.32,rest.y));
+  // Tapered highlight islands follow the locks around the scalp. Keep the
+  // pattern in model space so it never crawls across the hair during a turn.
+  vec3 d=rest-vec3(0.,1.323,-.028);
+  float angle=atan(d.x,d.z+.0001);
+  float a=angle+.11*d.y+.059*sin(4.*d.y+3.*angle);
+  float strand=.5+.32*cos(16.*a)+.18*cos(29.*a+1.2);
+  float top=smoothstep(-.36,.18,d.y);
+  float rim=smoothstep(.58,.98,nd);
+  float sweep=.216+.052*cos(3.*a)+.037*strand-.079*abs(d.x);
+  float band=1.-smoothstep(.017,.050,abs(d.y-sweep));
+  float fleck=1.-smoothstep(.007,.027,abs(d.y-sweep-.059));
+  float gloss=(band*.86+fleck*.46)*smoothstep(.31,.69,strand)*(.46+.54*rim);
+  float value=.65+.422*v+.103*top+.102*(strand-.45);
+  vec3 backlight=vec3(.093,.071,.126);
+  c=color*value+backlight*top*.52;
+  c+=mix(vec3(.273,.201,.196),vec3(.156,.166,.165),step(.7,color.b))*gloss;
+  c+=rim*vec3(.089,.062,.035)*(.47+.56*strand);
+  c*=mix(.72,1.,smoothstep(.39,1.32,rest.y));
+ }
+ if(kind==4){
+  float a=atan(rest.x,rest.z);
+  c*=.93+.11*cos(10.*a);
  }
  if(kind==3)c=color*(.88+.36*light);
  if(layer>2.5){
@@ -125,7 +155,7 @@ void main(){
    float dd=texelFetch(distances,u,0).x;
    if(dd<d){d=dd;src=texelFetch(hues,u,0);}
   }
-  src.rgb=vec3(.045,.034,.071)+.09*src.rgb;
+  src.rgb=vec3(.076,.049,.096)+.147*src.rgb;
  }
  if(src.a<.1||(hidden&&src.a<.9))discard;
  gl_FragDepth=d;
