@@ -12,6 +12,7 @@ const parts = {
   SHADERS: 'shaders.js',
   BUILD: 'map.js',
   SCENERY: 'scenery.js',
+  LAYOUT: 'layout.js',
   ENGINE: 'engine.js',
 };
 const atlases = {
@@ -43,3 +44,15 @@ const out = path.join(__dirname, 'dist');
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'index.html'), html);
 console.log('Built dist/index.html');
+
+const escaped = s => JSON.stringify(s).replaceAll('<', '\\u003c');
+const editor = source('editor.html')
+  .replace('__RUNTIME__', () => escaped(html))
+  .replace('__VIEWPORT__', () => escaped(source('viewport.js')))
+  .replace('__TOOLS__', () => source('editor.js'));
+new Script(source('viewport.js'));
+const shell = editor.match(/<script>([\s\S]*?)<\/script>/);
+if (!shell || shell[1].length < html.length) throw Error('Incomplete editor bundle');
+new Script(shell[1], { filename: 'editor.html' });
+fs.writeFileSync(path.join(out, 'editor.html'), editor);
+console.log('Built dist/editor.html');

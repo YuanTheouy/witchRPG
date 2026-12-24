@@ -23,6 +23,7 @@ vec4 project(vec3 p){
 `;
 const V=`#version 300 es
 precision highp float;
+uniform vec2 previewOffset;
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 norm;
 layout(location=2) in vec3 uvKind;
@@ -41,6 +42,7 @@ void main(){
  if((id==LEAF||id==TWIG)&&layer>2.5){
   v.x+=(.023+.05*rain)*sin(1.32*t+.93*pos.x+.55*pos.z)*min(1.,pos.y*.24);
  }
+ if(pass==6)v.xz+=previewOffset;
  vec3 p=v;
  if(pass==1){gl_Position=vec4(shadowCoord(p),1.0);}
  else {if(pass==2)p.y=-3.4-p.y;gl_Position=project(p);}
@@ -56,6 +58,11 @@ out vec4 col;
 uniform sampler2D plants,houses,ppl,reflected,mat;
 uniform sampler2DShadow shad;
 uniform vec3 party[3];
+uniform sampler2D surface;
+uniform bool customMap;
+uniform vec3 keyColor;
+uniform int lightCount;
+uniform vec3 streetLamps[12];
 `+sharedGL+`
 float h(vec2 a){
  vec3 p=fract(vec3(a.xyx)*vec3(.1031,.11369,.13787));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);
@@ -94,7 +101,14 @@ vec3 paving(vec2 p){
  vec2 u=floor(p*22.)/22.;
  vec2 street=vec2(u.x,u.y-.12*sin(u.x*1.4));
  float d=abs(street.y);
- for(int i=0;i<3;i++){
+ if(customMap){
+  vec2 cell=(p+vec2(24.,12.))/vec2(48.,24.);
+  float tile=texture(surface,clamp(cell,0.,1.)).r;
+  if(all(greaterThanEqual(cell,vec2(0.)))&&all(lessThan(cell,vec2(1.)))){
+   if(tile>.76)d=10.;
+   else if(tile>.25)d=0.;
+  }
+ }else for(int i=0;i<3;i++){
   float x=i==0?8.42:i==1?-14.:16.;
   float lateral=abs(u.x-x-.11*sin(1.5*u.y));
   float lane=max(lateral,max(u.y,-u.y-6.2));
@@ -171,6 +185,7 @@ void main(){
   vec2 texel=floor(uv*5.)*.2;
   if(dot(texel,texel)>.473+.604*h(texel+floor(v.xz*7.)))discard;
  }
+ if(pass==5){col=vec4(keyColor,1.);return;}
  if(pass==1){if(id==4||id==8||id==10||id==12||id==13)discard;col=vec4(1.);return;}
  if(pass==2&&v.y< -1.69)discard;
  vec3 nor=normalize(n);
@@ -300,7 +315,11 @@ void main(){
  shade*=mix(.62,1.,smoothstep(.29,.46,cloud));
  vec3 lighting=amb+(.087+diffuse)*direct*shade+backscatter*.5;
  lighting=mix(lighting,lighting*vec3(.66,.78,.879)+vec3(.04,.05,.065)*(1.-eve),rain);
- lighting+= (.022+lampLevel*.74)*(lamp(vec3(-4.35,1.55,1.13),1.35,.95)+lamp(vec3(4.35,1.55,-1.12),1.35,.95)+lamp(vec3(9.39,1.4,-4.62),.72,1.)+lamp(vec3(-13.84,1.7,-5.6),1.5,1.3)+lamp(vec3(15.5,1.55,-3.9),1.,1.12));
+ vec3 lamps=lamp(vec3(-4.35,1.55,1.13),1.35,.95)+lamp(vec3(4.35,1.55,-1.12),1.35,.95);
+ if(customMap){
+  for(int i=0;i<lightCount;i++)lamps+=lamp(streetLamps[i],.72,1.);
+ }else lamps+=lamp(vec3(9.39,1.4,-4.62),.72,1.)+lamp(vec3(-13.84,1.7,-5.6),1.5,1.3)+lamp(vec3(15.5,1.55,-3.9),1.,1.12);
+ lighting+=(.022+lampLevel*.74)*lamps;
  if(id==0||id==1||id==14||id==LEAF||id==TWIG||id==BARK){
  float edge=smoothstep(1.95,5.9,v.z);lighting*=mix(vec3(1.),vec3(.59,.65,.77),edge);
  }
@@ -336,6 +355,7 @@ void main(){
  float fog=1.-exp(-max(0.,z-3.25)*(.034+.024*rain)-.055*max(0.,z-9.));
  vec3 fogC=mix(mix(vec3(.785,.866,.783),vec3(.614,.739,.774),rain),vec3(.205,.316,.54),eve);
  tint=mix(tint,fogC,fog);
+ if(pass==6)tint=mix(tint,vec3(.48,.96,.8),.23);
  col=vec4(tint,opacity);
 }
 `;

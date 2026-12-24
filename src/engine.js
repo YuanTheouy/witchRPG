@@ -71,6 +71,7 @@ let lookX=0,lookZ=0,lens=wideLens,tgtLens=wideLens,layer=3,eve=0,blue=false,time
 const movingKeys=new Set;
 function foot(x,z){return Math.abs(x)<=4.52&&Math.abs(z)<=1.28?deck(x)+.03:.02}
 function valid(x,z){
+ if(sceneData)return walkable(x,z);
  if(x< -18.65||x>18.65||z>3.13||z< -4.28)return false;
  if(Math.abs(z)>.926&&Math.abs(x)<Math.max(4.73,bank(z)+.58))return false;
  if(z< -1.95&&!(Math.abs(x-8.14)<1.65||Math.abs(x-16)<1.62||Math.abs(x+14)<1.05))return false;
@@ -78,6 +79,7 @@ function valid(x,z){
  return true
 }
 function goTo(x,z){
+ if(sceneData){aim=route(x,z);return}
  x=clamp(x,-18.5,18.5);z=clamp(z,-4.18,2.8);
  if(!valid(x,z))z=0;
  const a=player.x,b=player.z;let ok=true;
@@ -153,8 +155,8 @@ let scene,post,world,targets,depth,reflection,texPlants,texHouses,texSprites,tex
 function dimensions(){
  const ratio=innerWidth/innerHeight;
  let w=innerWidth,h=innerHeight;
- if(ratio<1.27)h=w/1.27;
- if(ratio>2.14)w=2.14*h;
+ if(!editing&&ratio<1.27)h=w/1.27;
+ if(!editing&&ratio>2.14)w=2.14*h;
  const m=document.querySelector('main');m.style.width=w+'px';m.style.height=h+'px';
  const dpr=Math.min(devicePixelRatio||1,1800/w,1100/h,2);
  can.width=Math.round(dpr*w);can.height=Math.round(dpr*h);
@@ -177,25 +179,26 @@ function params(p,b,pass){
  G.uniform1i(loc(p,'pass'),pass);
  for(let [k,v] of Object.entries({t:time,eve,layer,lens:lens*scale,rain,reach,foc:reach-((player.z-cz)*rightX-(player.x-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
  if(p===scene){
+  layoutParams(p);
   bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);bind(p,'ppl',3,texSprites);
   bind(p,'shad',4,pass===1?dummyDepth:depth.d);bind(p,'reflected',5,pass===0?reflection.color:texMat);
  }
 }
 function props(){
  draw(world.ground);draw(world.bridge);
- if(layer>1.5){draw(world.buildings);draw(world.fixtures);draw(world.vegetation);draw(actors)}
+ if(layer>1.5){draw(world.buildings);draw(world.fixtures);draw(world.vegetation);draw(actors);drawLayout(false)}
 }
 // Only soften the area of the near roof that would hide a party member.
 function drawCorners(){
  if(layer===1)return;
  // Keep the nearest surface so rear walls don't shine through the tiles.
- G.colorMask(false,false,false,false);draw(world.corners);
+ G.colorMask(false,false,false,false);draw(world.corners);drawLayout(true);
  G.colorMask(true,true,true,true);G.depthFunc(G.EQUAL);
  G.uniform1i(loc(scene,'pass'),4);
  for(const [i,p] of [player,townies[0],townies[1]].entries()){
   G.uniform3f(loc(scene,'party['+i+']'),p.x,foot(p.x,p.z)+heights[p.style]*.51,p.z);
  }
- G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);draw(world.corners);
+ G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);draw(world.corners);drawLayout(true);
  G.disable(G.BLEND);G.depthFunc(G.LESS)
 }
 function render(){
@@ -203,15 +206,16 @@ function render(){
  G.clearColor(mix(.84,.17,eve),mix(.88,.26,eve),mix(.92,.41,eve),1);
  if(layer===3){
  params(scene,depth,1);G.clear(G.DEPTH_BUFFER_BIT);props();
- draw(world.corners);
+ draw(world.corners);drawLayout(true);
  params(scene,reflection,2);G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);props();
- draw(world.corners);
+ draw(world.corners);drawLayout(true);
  }
  params(scene,targets,0);G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);props();draw(world.water);
  G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
  if(layer===3)draw(world.ao);if(layer>1)draw(shadows);
  G.blendFunc(G.SRC_ALPHA,G.ONE);if(layer===3)draw(sparks);
  G.disable(G.BLEND);G.depthMask(true);drawCorners();
+ if(editing)drawPreview();
  G.disable(G.DEPTH_TEST);params(post,null,3);
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
  G.bindVertexArray(null);G.drawArrays(G.TRIANGLES,0,3);
@@ -261,6 +265,9 @@ can.addEventListener('pointerdown',e=>{
   for(let i=0;i<2;i++)[x,z]=onPlane(deck(x));
  }
  // Project clicks on a facade back onto its doorstep.
+ if(sceneData){
+  const door=doorTarget([x,z],onPlane(1));if(door)[x,z]=door
+ }
  for(const [hx,hz,w,h,dx,dz] of entrances){
   // The building front follows the street, not the plane of the camera.
   const [topX,topZ]=onPlane(h);
@@ -273,11 +280,11 @@ can.addEventListener('pointerdown',e=>{
 });
 can.addEventListener('wheel',e=>{e.preventDefault();tgtLens=clamp(tgtLens*Math.exp(clamp(e.deltaY,-130,130)*.00165),8.23,17.6);hideHint()},{passive:false});
 window.addEventListener('keydown',e=>{
- if(e.metaKey||e.altKey||e.ctrlKey)return;
+ if(editing||e.metaKey||e.altKey||e.ctrlKey)return;
  if(e.code==='Space'&&document.activeElement.tagName==='BUTTON')return;
  if(e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW','ShiftLeft'].includes(e.code)){movingKeys.add(e.code);hideHint();e.preventDefault();return}
  if(e.repeat)return;
- let fn={Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{aim=null;player.x=player.z=0;player.dir=0;tgtLens=wideLens}}[e.code];
+ let fn={Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=wideLens}}[e.code];
  if(fn){fn();e.preventDefault()}
 });
 window.addEventListener('keyup',e=>movingKeys.delete(e.code));window.addEventListener('blur',()=>movingKeys.clear());
@@ -294,6 +301,6 @@ Promise.all([bld.decode(),tree.decode()]).then(()=>{
  }
  texPlants=scenery(tree);texHouses=scenery(bld);texMat=tex(makeMaterial());texSprites=tex(atlas());
  dummyDepth=tex(null,1,1,true,true);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);
- depth=fb(2048,2048,true);setCamera(0);world=makeMap();setCamera(blend);dimensions();addEventListener('resize',dimensions);
- render();$('msg').style.display='none';window.ready=true;setTimeout(hideHint,4600);requestAnimationFrame(frame)
+ depth=fb(2048,2048,true);setCamera(0);world=makeMap();setCamera(blend);initLayout();dimensions();addEventListener('resize',dimensions);
+ render();$('msg').style.display='none';window.ready=true;window.dispatchEvent(new Event('scene-ready'));setTimeout(hideHint,4600);requestAnimationFrame(frame)
 }).catch(e=>{console.error(e);$('msg').textContent=e.message});

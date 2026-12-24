@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-Hans"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>西桥工坊 · 场景编辑器</title>
+<style>
+:root{color-scheme:dark;--base:#13181e;--panel:#1a2027;--tile:#242b34;--line:#313942;--muted:#95a3af;--bright:#e8edee;--mint:#91e6c7;--wash:#2d4743;--gold:#e5bf80}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--base);color:var(--bright);height:100dvh;display:grid;grid-template-rows:60px minmax(0,1fr) 29px;user-select:none;min-width:760px}
+button,input,select{font:inherit;color:inherit;border:0;outline:0}
+button{cursor:pointer;background:transparent;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 10px;height:32px;white-space:nowrap;border-radius:6px}
+button:hover:not(:disabled){background:#ffffff10}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.32;cursor:default}
+button.sel{color:var(--mint);background:var(--wash)}
+button:focus-visible,input:focus-visible{outline:1px solid var(--mint);outline-offset:1px}
+button svg,.ico,svg.ico{height:17px;width:17px;flex:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;fill:none;stroke-width:1.7}
+input{background:transparent;min-width:0;width:100%}
+input[type=range],input[type=checkbox]{accent-color:var(--mint);cursor:pointer}
+input[type=range]{height:5px}
+input[type=checkbox]{width:15px;height:15px;margin:0}
+label{cursor:pointer}
+[hidden]{display:none!important}
+.bar,.row,.inline{display:flex;align-items:center;gap:7px}.row{justify-content:space-between}.inline{gap:5px}
+header,footer{padding:0 16px;background:var(--panel);z-index:8}
+header{border-bottom:1px solid var(--line);position:relative}
+strong{font-size:16px;font-weight:650;letter-spacing:.04em}
+#brand{display:flex;align-items:center;gap:10px;margin-right:6px}
+#brand svg{width:31px;height:34px}
+#mapName{font-size:14px;max-width:165px;padding:5px 6px;border-radius:4px}
+#mapName:hover{background:#ffffff0a}
+.sep{height:19px;width:1px;background:var(--line);margin:0 7px;flex:none}
+.flex{flex:1}.muted,small{color:var(--muted)}small{font-size:12px}
+#saved{color:var(--muted);font-size:12px;gap:5px}#saved svg{color:var(--mint);width:16px}
+.box{border:1px solid #414b56;background:#262f39}
+button.primary{background:var(--mint);color:#102f28;font-weight:650;padding:0 17px}
+button.primary:hover:not(:disabled){background:#b1f1dc}
+#play{height:35px;margin-left:5px}
+.icon{padding:0;width:32px;flex:none}
+.popup{position:absolute;z-index:12;padding:5px;top:51px;right:105px;background:#232c34;border:1px solid #43505e;border-radius:9px;box-shadow:0 8px 35px #0006;min-width:192px}
+.popup button{display:flex;width:100%;justify-content:start;height:36px}
+.popup small{margin-left:auto;font-size:11px}
+#moreMenu{left:210px;right:auto}
+#desk{display:grid;min-height:0;grid-template-columns:clamp(214px,16.5vw,264px) minmax(0,1fr) clamp(232px,17.8vw,290px)}
+aside{min-height:0;background:var(--panel);display:flex;flex-direction:column;overflow:auto;scrollbar-width:thin;scrollbar-color:#3b4653 transparent}
+#left{border-right:1px solid var(--line)}
+#right{border-left:1px solid var(--line)}
+#tabs{height:48px;display:flex;gap:21px;align-items:stretch;padding:0 16px;border-bottom:1px solid var(--line);flex:none}
+#tabs button{color:var(--muted);height:auto;border-bottom:2px solid transparent;border-radius:0;padding:0 1px;font-weight:550;gap:6px}
+#tabs button.sel{color:var(--mint);border-color:var(--mint);background:none}
+.count{font-size:11px;background:#ffffff0e;padding:1px 5px;border-radius:4px;font-variant-numeric:tabular-nums}
+#library{padding:13px 12px;overflow:auto;scrollbar-width:thin;scrollbar-color:#3b4653 transparent;flex:1}
+.search{color:var(--muted);padding:6px 9px;gap:7px;border:1px solid var(--line);border-radius:6px;background:var(--base)}
+.search input{color:var(--bright);font-size:12px}
+#cats{display:flex;justify-content:space-between;margin:11px 0}
+#cats button{font-size:12px;height:26px;padding:0 8px;color:var(--muted)}
+#cats .sel{color:var(--mint)}
+#items{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#items button.card{flex-direction:column;background:#242b34;border:1px solid #323b45;border-radius:7px;gap:2px;height:clamp(88px,10.45vh,118px);font-size:12px;padding:5px;position:relative;overflow:hidden;color:#c7d0d9}
+#items button.card:hover,#items button.card.sel{border-color:var(--mint);background:#283937;color:var(--mint)}
+#items button.card img{width:100%;height:calc(100% - 21px);object-fit:contain;filter:drop-shadow(0 4px 4px #10171d99)}
+#items.list{display:flex;flex-direction:column;gap:4px;margin-top:12px}
+.list button{justify-content:start;width:100%;height:37px;padding:0 6px}
+.list img{width:32px;height:30px;object-fit:contain}
+.list small{margin-left:auto}
+#leftNote{border-top:1px solid var(--line);padding:11px 14px;font-size:11px;color:var(--muted)}
+#center{min-width:0;min-height:0;display:flex;flex-direction:column}
+#tools{padding:0 10px;background:#1d242b;height:48px;flex:none;gap:4px;overflow:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}
+#tools button{gap:6px;height:30px;padding:0 8px;color:#bfc9ce;font-size:12px}
+#tools .sel{color:var(--mint)}
+#tools .ico{width:17px}
+#viewport{flex:1;position:relative;overflow:hidden;min-height:0;background:#10151b}
+iframe,#surface,#overlay{position:absolute;inset:0;width:100%;height:100%;border:none}
+#overlay{pointer-events:none}
+#surface{touch-action:none;outline:none}
+.float{background:#101820e6;box-shadow:0 2px 12px #0002;border:1px solid #96acbb40;border-radius:7px;position:absolute;z-index:1;padding:3px;gap:2px;backdrop-filter:blur(9px)}
+.float button{height:29px;font-size:12px;padding:0 9px}
+#views{top:15px;left:15px}
+#zoomBar{right:15px;bottom:15px}
+#zoomBar button{padding:0 4px}
+#zoomLevel{font:12px ui-monospace,monospace;width:50px}
+#readout{left:14px;bottom:15px;line-height:25px;font-size:11px;padding:4px 9px;color:#d8e3e4;pointer-events:none}
+#coords{font:11px ui-monospace,monospace;white-space:pre}
+#toast{position:absolute;top:64px;left:50%;transform:translateX(-50%);background:#192429f5;border:1px solid #62877e;color:#dff7ed;padding:9px 16px;border-radius:8px;box-shadow:0 5px 12px #0002;font-size:13px;pointer-events:none;z-index:11}
+#loading{position:absolute;inset:0;background:var(--base);display:grid;place-items:center;color:var(--mint)}
+#right section{border-bottom:1px solid var(--line);padding:15px 16px}
+h3{margin:0 0 13px;font-size:13px;letter-spacing:.02em;font-weight:600}
+h3 small{font-weight:400;font-size:11px}
+#mini{background:#222e32;display:block;aspect-ratio:2.22;width:100%;border-radius:6px;cursor:crosshair}
+#env{margin-top:12px}
+#env button{flex:1;font-size:12px;padding:0 5px;background:#252e37;border:1px solid transparent}
+#env button.sel{color:var(--mint);background:var(--wash);border-color:#467064}
+#env .ico{height:15px;width:15px}
+#identity{gap:11px;margin-bottom:15px}
+#identity img{height:48px;width:52px;border:1px solid var(--line);background:var(--tile);border-radius:6px;object-fit:contain}
+#identity b{display:block;font-size:14px;font-weight:550}
+#identity small{font-size:11px}
+.cap{font-size:12px;color:#a6b2bd;margin-bottom:7px;display:block}
+.fields{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.field{display:flex;flex:1;align-items:center;min-width:0;background:#11171d;border:1px solid #333e49;color:var(--muted);border-radius:5px;padding:5px 6px 5px 9px;font-size:12px}
+.field input{font:13px ui-monospace,monospace;color:var(--bright);padding:3px 0 3px 7px}
+.field input:focus{outline:none}
+.field:focus-within{border-color:var(--mint)}
+#checks{font-size:12px;color:#c2ccd6;gap:14px;flex-wrap:wrap}
+#checks label{gap:6px}
+#ops{margin-top:17px}
+#ops button{font-size:12px;flex:1}
+#ops #deleteObj{color:#ffab9c}
+#palette button{width:100%;justify-content:start;margin-bottom:5px}
+.swatch{width:17px;height:17px;border-radius:4px}
+#tips{line-height:1.85;color:#a1aeba;font-size:12px;flex:1}
+#tips .row{margin:6px 0}
+kbd{padding:1px 5px;font:11px system-ui;border-radius:4px;border:1px solid #43505d;background:#252d37;color:#c3ced7}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:11px}
+#hint{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#status{white-space:nowrap}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--mint);margin-right:3px}
+#trialTools{display:none}
+.playing #desk{display:block;position:relative}
+.playing #center{height:100%}
+.playing #left,.playing #right,.playing #tools,.playing #surface,.playing #overlay,.playing .float,.playing .editOnly{display:none!important}
+.playing #trialTools{display:flex;margin-left:auto}
+.playing #play{color:#242124;background:var(--gold)}
+@media(max-width:1160px){#tools button{padding:0 6px}#tools span,#saved span,#leftNote,#brand strong{display:none}#desk{grid-template-columns:200px minmax(0,1fr) 222px}#cats button{padding:0 6px}#right section{padding:13px}#tabs{gap:12px}}
+@media(max-width:940px){#desk{grid-template-columns:173px minmax(0,1fr) 193px}#library{padding:10px 7px}#cats button{padding:0 5px}#tabs{padding:0 8px;gap:9px}#mapName{max-width:122px}header{padding:0 8px}header .sep{margin:0 2px}.bar{gap:4px}#readout{bottom:60px}#tools{padding:0 5px}#tools .sep{margin:0 2px}#env button{font-size:11px;padding:0 3px}#right section{padding:10px}#zoomBar{bottom:12px}#tools button{padding:0 4px}}
+</style>
+<body>
+<header class="bar">
+<div id="brand"><svg viewBox="0 0 34 36" fill="none" stroke="#98e6c9" stroke-width="1.8" stroke-linejoin="round"><path d="M2 23 17 30 32 23M2 28 17 35 32 28M2 18 17 25 32 18 17 11Z" fill="#375e55"/><path d="M8 18 15 6 20 14 23 10 29 19 17 24Z" fill="#94e3c1"/><path stroke="#172923" d="m12 15 3-4 3 4"/><path d="M26 1v6m-3-3h6"/></svg><strong>西桥工坊</strong></div>
+<div class="sep"></div><input id="mapName" maxlength="32" aria-label="地图名称" value="北方小城 · 西桥">
+<button class="icon editOnly" id="more" title="地图选项" data-i="down"></button>
+<div id="saved" class="bar editOnly"></div>
+<span class="flex"></span>
+<button class="icon editOnly" id="undo" title="撤销 ⌘Z" data-i="undo" disabled></button><button class="icon editOnly" id="redo" title="重做 ⇧⌘Z" data-i="redo" disabled></button>
+<div class="sep editOnly"></div>
+<button id="openMap" class="editOnly" data-i="folder">导入</button><input id="file" type="file" accept=".json,application/json" hidden>
+<button id="exportMap" class="box editOnly" data-i="download">导出 <span data-i="down"></span></button>
+<small id="trialTools">WASD 移动　 V 切换视角　 Esc 返回</small>
+<button class="primary" id="play" data-i="play">试玩</button>
+<div id="exportMenu" class="popup" hidden><button id="json" data-i="file">地图文件 <small>JSON</small></button><button id="html" data-i="game">离线试玩 <small>HTML</small></button></div>
+<div id="moreMenu" class="popup" hidden><button id="fresh" data-i="plus">清空可编辑物件</button><button id="original" data-i="undo">恢复西桥样板</button></div>
+</header>
+<div id="desk">
+ <aside id="left">
+  <div id="tabs"><button class="sel" id="assets" data-i="box">素材库</button><button id="layers">场景 <span class="count" id="count">0</span></button></div>
+  <div id="library"><div class="bar search"><span data-i="search"></span><input id="search" type="search" placeholder="搜索素材" aria-label="搜索"></div>
+  <div id="cats"><button class="sel">全部</button><button>建筑</button><button>植被</button><button>摆件</button></div>
+  <div id="items"></div></div>
+  <div id="leftNote" class="bar"><span data-i="pointer"></span>点选后放置，或拖入场景</div>
+ </aside>
+ <div id="center">
+  <nav id="tools" class="bar">
+   <button data-tool="select" class="sel" data-i="pointer" title="选择  V"><span>选择</span></button>
+   <button data-tool="pan" data-i="hand" title="平移  H"><span>平移</span></button>
+   <div class="sep"></div>
+   <button data-tool="brush" data-i="brush" title="地表笔刷  B"><span>笔刷</span></button>
+   <button data-tool="start" data-i="flag" title="设置出生点"><span>出生点</span></button>
+   <span class="flex"></span>
+   <button id="grid" data-i="grid" title="网格  G"><span>网格</span></button>
+   <button id="snap" class="sel" data-i="magnet" title="每半格吸附  S"><span>吸附</span></button>
+   <button id="home" data-i="focus" title="回到西桥  0"></button>
+  </nav>
+  <div id="viewport">
+   <iframe id="game" title="西桥实时画面" allow="fullscreen"></iframe>
+   <div id="surface" tabindex="0"></div><svg id="overlay"></svg>
+   <div class="bar float" id="views"><button id="oblique" class="sel" data-i="layers">透视</button><button id="plan" data-i="plan">俯视</button></div>
+   <div class="float" id="readout"><span id="coords">X  0.00    Z  0.00</span></div>
+   <div class="bar float" id="zoomBar"><button class="icon" id="out" data-i="minus" title="缩小"></button><button id="zoomLevel" title="重置缩放">100%</button><button id="in" class="icon" data-i="plus" title="放大"></button></div>
+   <div id="loading">正在搭建西桥…</div>
+  </div>
+ </div>
+ <aside id="right">
+  <section><h3 class="row">地图概览 <small>点击定位</small></h3><canvas id="mini" width="528" height="238"></canvas>
+  <div id="env" class="bar"><button id="day" data-i="sun">斜阳</button><button id="dusk" data-i="moon">暮蓝</button><button id="rain" data-i="rain">细雨</button></div></section>
+  <section id="properties"></section>
+  <section id="tips"></section>
+ </aside>
+</div>
+<footer class="row"><span id="hint"></span><span class="bar" id="status"><span class="dot"></span>WebGL 2　<span id="stats"></span></span></footer>
+<div id="toast" hidden></div>
+<script>
+const runtime=__RUNTIME__;
+const viewportCode=__VIEWPORT__;
+__TOOLS__
+</script></body></html>

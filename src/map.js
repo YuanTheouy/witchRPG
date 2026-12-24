@@ -78,9 +78,11 @@ const trees=[],plants=[],architecture=[],castShadows=[],lanterns=[];
 function shadow(x,y,z,w,d,a=.61,id=8){
  quad([x-w,y,z+d],[x+w,y,z+d],[x+w,y,z-d],[x-w,y,z-d],[0,1,0],[a,a,a],id,[-1,-1,1,1])
 }
-function plant(k,x,z,h,y=0,tone=1){
+function plant(k,x,z,h,y=0,tone=1,skip=false){
  const [u,v,r,s]=plantRects[k],w=(r-u)/(s-v)*h,flip=rnd()>.5;
  const color=mul([range(.94,1.03),range(.94,1.03),range(.92,1.08)],tone);
+ // Retain the scatter seed when a tree is supplied by the editor.
+ if(skip)return;
  if(k<3)trees.push([k,x,z,h,y,tone]);
  else plants.push([x,y-.024-h*.068,z,w,h*1.068+.024,14,color,[(flip?r:u)/1536,v/1024,(flip?u:r)/1536,s/1024],.44]);
  if(h>.44&&z>-19)castShadows.push([x,y+.022,z,w*.54,Math.min(w*.235,1.35),.46]);
@@ -109,6 +111,37 @@ function fence(x1,x2,z0){
 const bank=z=>4.1+Math.min(2.1,Math.max(0,(Math.abs(z)-1.52)*.35))+.26*Math.sin(z*1.07)+.14*Math.cos(1.8*z);
 const edge=(z,s)=>s*bank(z)+(z< -2?.72*Math.sin((z+2)*.41):0);
 const deck=x=>.076+Math.max(0,.23*(1-(x/4.5)**2));
+// Shared by the demo and the editable template.
+const grove=[
+ [0,-8.05,-3.87,7.13,1],
+ [1,-11.62,-5.52,6.3,0.8],
+ [2,-7.22,-7,5.15,0.9],
+ [1,6.81,-10,6.71,0.7],
+ [2,12.63,-4.31,5.56,0.98],
+ [1,13.63,-5.6,5.12,0.7],
+ [0,-13.06,8.75,3.02,0.44],
+ [1,11.74,9.7,3.4,0.49],
+ [0,19.14,8.74,2.74,0.4],
+ [2,-10.93,8.62,3.3,0.58],
+ [1,-19.42,8.4,2.71,0.4],
+ [0,7.24,10.2,3.63,0.53],
+ [0,-6.66,10.67,3.8,0.48],
+ [5,-5.65,3.23,1.15,0.95],
+ [4,-7.23,1.9,0.88,1],
+ [3,-4.91,-1.63,0.82,1],
+ [5,6.04,-3.38,0.63,0.9],
+ [4,5.27,1.94,0.8,1],
+ [5,6.5,3.11,1.45,1],
+ [2,-18.63,-3.5,6.2,0.95]
+];
+const streetFences=[[10.4,14.1,-2.25],[-17.1,-15.28,-2.35],[-12.88,-10.6,-2.35],[8,14.6,3.73],[-15.3,-9.4,3.67]];
+const streetLights=[[9.48,-4.52,1.42],[-13.84,-5.6,1.54],[15.45,-4.13,1.58]];
+const streetHouses=[
+ [0,8.80,-5.16,4.83,[8.15,-3.8]],
+ [1,15.95,-6.54,7.79,[16,-4]],
+ [2,-15.2,-6.53,5.15,[-14,-4]]
+];
+const foregroundHouses=[[1,14.19,7.98,3.60],[-1,-15.07,8.04,3.62]];
 function makeMap(){
  // River bed, terraced banks, rock faces and cobble road.
  for(let s of [-1,1]){
@@ -163,14 +196,14 @@ function makeMap(){
  }
  lamp(-4.34,deck(4.3),1.14,1.51);lamp(4.34,deck(4.3),-1.13,1.51);
  const bridge=mesh();
- house(0,8.80,-5.16,4.83,0,1,[8.15,-3.8]);
- house(1,15.95,-6.54,7.79,0,1,[16,-4]);
- house(2,-15.2,-6.53,5.15,0,1,[-14,-4]);
+ if(!sceneData)for(const [k,x,z,h,door] of streetHouses)house(k,x,z,h,0,1,door);
  house(3,-2.4,-16.63,4.45,.03,.91);house(2,4,-17.6,3.7);
  house(2,-9.8,-15.8,4.76,0,.78);house(1,-5.9,-22.4,7.8,0,.88);house(0,1.3,-24,5.23);house(2,8,-22,4.7);
  house(2,23.4,-6.3,4.82,0,.85);house(2,-24,-3.87,5.36);
- fence(10.4,14.1,-2.25);fence(-17.1,-15.28,-2.35);fence(-12.88,-10.6,-2.35);fence(8,14.6,3.73);fence(-15.3,-9.4,3.67);
- lamp(9.48,0,-4.52,1.42);lamp(-13.84,0,-5.6,1.54);lamp(15.45,0,-4.13,1.58);
+ if(!sceneData){
+  streetFences.forEach(a=>fence(...a));
+  for(const [x,z,h] of streetLights)lamp(x,0,z,h)
+ }
  const memo=seed;
  for(let i=0;i<24;i++){
   const x=range(-6.4,6.4),z=range(-14.7,-12.8);
@@ -207,8 +240,7 @@ function makeMap(){
  const buildings=mesh();
  // Draw the near side of the street separately so passing under an eave
  // never hides the group. These buildings stay outside the walkable area.
- cornerHouse(1,14.19,7.98,3.60);
- cornerHouse(-1,-15.07,8.04,3.62);
+ if(!sceneData)foregroundHouses.forEach(a=>cornerHouse(...a));
  const corners=mesh();
  // Local and distant tree lines. Keep the sight line to the inn and to the river clear.
  for(let i=0;i<218;i++){
@@ -224,7 +256,7 @@ function makeMap(){
    plant(pick([3,3,3,3,3,4,4,5]),x,z,range(.22,.96),0,z>4?.77:1);
   }
  }
- for(const [k,x,z,h,q] of [[0,-8.05,-3.87,7.13,1],[1,-11.62,-5.52,6.3,.8],[2,-7.22,-7,5.15,.9],[1,6.81,-10,6.71,.7],[2,12.63,-4.31,5.56,.98],[1,13.63,-5.6,5.12,.7],[0,-13.06,8.75,3.02,.44],[1,11.74,9.7,3.4,.49],[0,19.14,8.74,2.74,.4],[2,-10.93,8.62,3.3,.58],[1,-19.42,8.4,2.71,.4],[0,7.24,10.2,3.63,.53],[0,-6.66,10.67,3.8,.48],[5,-5.65,3.23,1.15,.95],[4,-7.23,1.9,.88,1],[3,-4.91,-1.63,.82,1],[5,6.04,-3.38,.63,.9],[4,5.27,1.94,.8,1],[5,6.5,3.11,1.45,1],[2,-18.63,-3.5,6.2,.95]])plant(k,x,z,h,0,q);
+ for(const [k,x,z,h,q] of grove)plant(k,x,z,h,0,q,!!sceneData&&k<3);
  for(let i=0;i<610;i++){
   const x=range(-19,19),z=range(-10,8);
   if(Math.abs(z)<1.2+rnd()*.4||Math.abs(x)<bank(z)+.23||(z<0&&(Math.abs(x-8.4)<1.15||Math.abs(x+14)<1.1||Math.abs(x-16)<1)))continue;
