@@ -1,0 +1,178 @@
+// Use the scene's actual projection and light matrices in every pass.
+const figureV=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 pos;
+layout(location=1) in vec3 norm;
+layout(location=2) in vec3 part;
+layout(location=3) in vec3 paint;
+uniform vec4 anchor;  // foot x,y,z and scale
+uniform vec4 turn;    // body yaw, head yaw, pitch, roll
+uniform vec4 motion;  // stride, step lift, hair follow-through, bow sway
+uniform vec4 mood;    // blink, delight, bob, sway
+out vec3 color,p,n,rest;
+flat out highp int kind;
+`+sharedGL+`
+mat2 rot(float a){float x=cos(a),y=sin(a);return mat2(x,y,-y,x);}
+void bend(inout vec2 value,inout vec2 normal,vec2 pivot,float a){
+ mat2 m=rot(a);value=pivot+m*(value-pivot);normal=m*normal;
+}
+void main(){
+ int joint=int(part.x+.5);
+ color=paint;kind=int(part.y+.5);n=norm;p=rest=pos;
+ if(joint==1||joint==2||joint==4){
+  float f=joint==1?0.:smoothstep(0.,.93,1.37-p.y);
+  // Let long hair trail the head, with much less pitch than the crown.
+  bend(p.xy,n.xy,vec2(0.,1.23),turn.w*(1.-.59*f)+motion.z*f*.26);
+  bend(p.yz,n.yz,vec2(1.26,0.),turn.z*(1.-f));
+  bend(p.zx,n.zx,vec2(0.),turn.y*(1.-.48*f)+motion.z*f);
+  if(joint==4)p.x+=f*.075*motion.w;
+  p.y+=mood.z*(1.-.55*f);
+ }else if(joint==3){
+  float d=smoothstep(0.,.57,.69-p.y);
+  p.x+=motion.x*.058*d;p.z-=motion.y*.064*d;
+  bend(p.zx,n.zx,vec2(0.),motion.x*d*.23);
+ }else if(joint==5||joint==6){
+  float s=joint==5?-1.:1.;
+  p.y+=max(0.,s*motion.x)*.085;p.z+=s*motion.x*.31;
+ }else if(joint>6){
+  float s=joint==7?-1.:1.;
+  bend(p.yz,n.yz,vec2(.77,.04),s*motion.x*.43);
+  p.x+=s*motion.y*max(0.,.78-p.y)*.59;
+  p.y+=mood.y*.034;
+ }
+ if(joint!=5&&joint!=6)p.y+=motion.y*.052;
+ bend(p.xy,n.xy,vec2(0.,.32),mood.w);
+ bend(p.zx,n.zx,vec2(0.),turn.x);
+ p=anchor.xyz+p*anchor.w;
+ if(pass==1)gl_Position=vec4(shadowCoord(p),1.);
+ else{if(pass==2)p.y=-3.4-p.y;gl_Position=project(p);}
+}`;
+const figureF=`#version 300 es
+precision highp float;
+precision highp sampler2DShadow;
+in vec3 color,p,n,rest;
+flat in highp int kind;
+uniform vec4 mood;
+uniform float member;
+uniform sampler2DShadow shadeMap;
+out vec4 col;
+`+sharedGL+`
+vec3 face(){
+ float x=abs(rest.x),y=rest.y;
+ vec3 skin=mix(vec3(1.,.952,.86),vec3(1.,.807,.712),smoothstep(1.23,1.39,y));
+ if(rest.z<.19)return vec3(.96,.73,.64);
+ vec2 blush=vec2((x-.258)/.098,(y-1.109)/.043);
+ if(dot(blush,blush)<1.)skin=mix(skin,vec3(1.,.42,.42),.38+.32*mood.y);
+ float dx=x-.177;
+ vec3 ink=vec3(.14,.094,.15);
+ if(mood.x>.45){
+  float line=1.174+mix(-.014,.022,mood.y)*(1.-pow(abs(dx)*14.,2.));
+  if(abs(dx)<.082&&abs(y-line)<.018)return ink;
+ }else{
+  vec2 pt=vec2(dx/.054,(y-1.186)/.084);
+  if(dot(pt,pt)<1.||abs(dx)<.066&&abs(y-1.252)<.016){
+   if(distance(vec2(dx,y-1.186),vec2(-.018,.026))<.018)return vec3(1.);
+   if(y<1.164)return color*1.18;
+   return mix(ink,color,.25);
+  }
+ }
+ if(x<.036&&abs(y-1.068-mood.y*(x*.61-.014))<.012)return vec3(.53,.22,.25);
+ return skin;
+}
+void main(){
+ if(pass==1){col=vec4(1.);return;}
+ vec3 N=normalize(n),L=sunDir();
+ float nd=dot(N,L);
+ vec3 sc=shadowCoord(p)*.5+.5;
+ float lit=pass==2?1.:texture(shadeMap,sc-vec3(0.,0.,.0011));
+ float light=clamp(.42+.39*nd+.14*N.y+.12*lit,0.,1.);
+ float v=floor(light*5.)*.2;
+ vec3 c=color*(.68+.52*v);
+ if(kind==2)c=face();
+ if(kind==1){
+  // Broad bands of value, a narrow warm rim, and reflected light on hair.
+  float rim=smoothstep(.69,.97,nd);
+  float band=(1.-smoothstep(.04,.14,abs(N.y-.39)))*(.42+.58*max(0.,nd));
+  c=color*(.68+.48*v)+vec3(.09,.065,.075)*band+rim*vec3(.078,.061,.038);
+  c*=mix(.78,1.,smoothstep(.39,1.32,rest.y));
+ }
+ if(kind==3)c=color*(.88+.36*light);
+ if(layer>2.5){
+  vec3 fill=mix(vec3(1.025,.983,.963),vec3(.676,.735,1.01),eve);
+  c*=fill*mix(1.,.935,rain);
+  c+=vec3(.98,.61,.31)*(.055+.08*eve)*lit*max(0.,nd);
+ }
+ col=vec4(c,member);
+}`;
+// Only the final rasterisation uses a pixel grid. Every pixel retains its
+// original scene depth, including the silhouette beside a high stone wall.
+const figureComposite=`#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D hues,distances;
+uniform bool hidden;
+in vec2 st;
+out vec4 col;
+void main(){
+ ivec2 size=textureSize(hues,0);
+ ivec2 t=ivec2(st*vec2(size));
+ vec4 src=texelFetch(hues,t,0);
+ float d=texelFetch(distances,t,0).x;
+ if(src.a<.1){
+  const ivec2 around[4]=ivec2[4](ivec2(-1,0),ivec2(0,1),ivec2(1,0),ivec2(0,-1));
+  for(int i=0;i<4;i++){
+   ivec2 u=clamp(t+around[i],ivec2(0),size-1);
+   float dd=texelFetch(distances,u,0).x;
+   if(dd<d){d=dd;src=texelFetch(hues,u,0);}
+  }
+  src.rgb=vec3(.045,.034,.071)+.09*src.rgb;
+ }
+ if(src.a<.1||(hidden&&src.a<.9))discard;
+ gl_FragDepth=d;
+ col=vec4(src.rgb,1.);
+}`;
+const heartsF=`#version 300 es
+precision highp float;
+in vec2 st;
+uniform vec4 crown;
+uniform vec2 pointer;
+uniform float elapsed,settle;
+out vec4 col;
+`+sharedGL+`
+void main(){
+ // Small contact cursor. The fingertip is the actual pointer, even
+ // during a drag. Touch, keyboard and taps do not spawn a floating hand.
+ vec2 mouse=(st-pointer)*res/max(res.y/630.,1.);
+ if(max(abs(mouse.x),abs(mouse.y))<19.){
+  const int pixels[15]=int[15](192,288,288,288,304,300,299,3369,2817,2305,1025,513,258,130,252);
+  const int mask[15]=int[15](192,480,480,480,496,508,511,3583,4095,4095,2047,1023,510,254,252);
+  ivec2 j=ivec2(floor(vec2(6.5-mouse.x,-mouse.y)));
+  if(j.x>=0&&j.x<12&&j.y>=0&&j.y<15){
+   int w=pixels[j.y];
+   if((mask[j.y]&(1<<j.x))!=0){
+    bool ink=(w&(1<<j.x))!=0;
+    col=ink?vec4(.145,.109,.16,.94):vec4(1.,.995,.96,1.);
+    gl_FragDepth=0.;return;
+   }
+  }
+ }
+ vec4 center=project(crown.xyz);
+ float size=crown.w*reach/lens/center.w;
+ vec2 q=(st-.5-.5*center.xy/center.w)*vec2(res.x/res.y,1.)/size;
+ float alpha=0.;vec3 pigment=vec3(1.,.415,.529);
+ for(int i=0;i<4;i++){
+  float t0=elapsed-.18-float(i)*.273;
+  if(t0<0.)continue;
+  float life=mod(t0,1.092),s=i%2==0?-1.:1.;
+  float v=smoothstep(0.,.12,life)*(1.-smoothstep(.58,1.09,life));
+  vec2 off=vec2(s*(.14+.139*life+.059*sin(5.2*life+float(i))),-.041+.253*life);
+  vec2 uv=floor((q-off)*88./(.6+.4*v))+.5;
+  float x=abs(uv.x),y=uv.y;
+  if(y> -5.&&y<4.&&x<5.&&x<y+5.6&&(y<3.||x<4.)&&(x>1.||y<2.)){
+   alpha=max(alpha,v*.92);if(uv.x< -1.&&y>1.)pigment=vec3(1.,.66,.72);
+  }
+ }
+ if(alpha<=0.)discard;
+ gl_FragDepth=.5+.5*center.z/center.w-.02;
+ col=vec4(pigment,alpha*settle);
+}`;

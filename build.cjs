@@ -14,6 +14,7 @@ const parts = {
   SCENERY: 'scenery.js',
   TERRAIN: 'terrain.js',
   LAYOUT: 'layout.js',
+  FIGURES: 'figure-shaders.js',
   PARTY: 'party.js',
   ENGINE: 'engine.js',
 };

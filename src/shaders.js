@@ -55,7 +55,7 @@ in vec3 v,n,c;
 in vec2 uv;
 flat in highp int id;
 out vec4 col;
-uniform sampler2D plants,houses,ppl,reflected,mat;
+uniform sampler2D plants,houses,reflected,mat;
 uniform sampler2DShadow shad;
 uniform vec3 party[3];
 uniform sampler2D surface;
@@ -217,20 +217,16 @@ vec3 court(int mask){
 void main(){
  vec3 base=c;
  if(scatter&&(id==3||id==14)&&texture(surface,(v.xz+vec2(24.,12.))/vec2(48.,24.)).b>.5)discard;
- if(id==6||id==7||id==14){
+ if(id==6||id==14){
  vec2 grid=id==6?vec2(550.,413.):vec2(476.,318.);
  vec2 cell=(floor(uv*grid)+.5)/grid;
  vec4 s;
  if(id==6)s=textureLod(houses,cell,1.94);
- else if(id==7)s=texture(ppl,uv);
  else s=textureLod(plants,cell,3.6);
  if(s.a<(id==14?.43:.45))discard;
- if(id==7)base*=s.rgb;
- else{
   vec3 pigment=s.rgb/max(.55,s.a);
   if(id==6)base*=facade(pigment);
   else base*=groundCover(pigment)*mix(.65,1.,smoothstep(.42,.89,s.a));
- }
  }
  if(id==TWIG){
   vec2 texel=floor(uv*5.)*.2;
@@ -367,10 +363,9 @@ void main(){
  vec3 sun=sunDir();
  float diffuse=max(0.,dot(nor,sun));
  float backscatter=0.;
- if(id==6||id==7||id==14){
+ if(id==6||id==14){
     diffuse=id==6?.51+.35*diffuse:.73;
     if(id==6)shade=.40+.60*shade;
-    if(id==7){shade=mix(.76,1.,shade);diffuse=.79;}
     if(id==14){backscatter=.18*max(0.,base.g-base.b);shade=.32+.68*shade;}
  }
  if(id==LEAF||id==TWIG){
@@ -396,7 +391,6 @@ void main(){
  float edge=smoothstep(1.95,5.9,v.z);lighting*=mix(vec3(1.),vec3(.59,.65,.77),edge);
  }
  vec3 tint=base*lighting;
- if(id==7)tint=base*(mix(vec3(.97,.92,.91),vec3(.65,.681,.94),eve)+.068*shade);
  if(id==11)tint=mix(vec3(.975,.855,.557),c,lampLevel);
  if((id==0||id==21)&&rain>.01){
   vec2 puddle=floor(v.xz*19.)/19.;

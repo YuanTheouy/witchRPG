@@ -1,115 +1,178 @@
-// Foot positions are shared by movement, lighting, and picking. Interactions
-// affect only this run of the game, never the editable map or its undo stack.
-let pat=null,nextFriend=1;
-const partyStyles=[MOON,SNOW,BLOOM];
-const heights=[1.85,1.67,1.47,1.51,1.68,1.61];
-function curve(x,a,b){
- const u=clamp((x-a)/(b-a),0,1);
- return u*u*(3-2*u)
+// Pointer and touch use the same projected head. Stroking turns the head
+// relative to the shoulders, without advancing the route or moving the feet.
+let pat=null,nextFriend=1,spinStart=-20;
+function curve(x,a,b){const q=clamp((x-a)/(b-a),0,1);return q*q*(3-2*q)}
+function shortest(x){return Math.atan2(Math.sin(x),Math.cos(x))}
+function headScreen(f,r){
+ const [cx,cz]=cameraCenter(),h=heights[f.style],dy=foot(f.x,f.z)+.708*h-eye;
+ const dx=f.x-cx,dz=f.z-cz,along=dz*rightX-dx*rightZ,depth=reach-dy*tilt-along*rise;
+ const k=r.height*reach/(lens*scale*depth);
+ return {x:r.left+r.width/2+k*(dx*rightX+dz*rightZ),y:r.top+r.height/2-k*(dy*rise-along*tilt),
+  radius:k*h*.304,depth}
 }
-function endPat(){pat=null;can.style.cursor=''}
 function headAt(e){
  if(editing||layer===1)return;
- const r=can.getBoundingClientRect(),[cx,cz]=cameraCenter();
+ const r=can.getBoundingClientRect();
  let best=null,dist=Infinity;
- for(const p of [player,townies[0],townies[1]]){
-  const h=heights[p.style],dx=p.x-cx,dz=p.z-cz,dy=foot(p.x,p.z)+h*.63-eye;
-  const along=dz*rightX-dx*rightZ,depth=reach-dy*tilt-along*rise;
-  const k=r.height*reach/(lens*scale*depth);
-  const x=r.left+r.width/2+k*(dx*rightX+dz*rightZ);
-  const y=r.top+r.height/2-k*(dy*rise-along*tilt);
-  const size=Math.max(e.pointerType==='touch'?15:6,h*k*.32);
-  const score=((x-e.clientX)/size)**2+((y-e.clientY)/(size*rise))**2;
-  if(score<=1&&depth<dist){best=p;dist=depth}
+ for(const f of [player,townies[0],townies[1]]){
+  const {x,y,radius,depth}=headScreen(f,r);
+  const size=Math.max(e.pointerType==='touch'?15:6,radius);
+  if((x-e.clientX)**2+(y-e.clientY)**2<=size*size&&depth<dist){best=f;dist=depth}
  }
  return best
 }
-function startPat(friend){
+function endPat(){
+ const id=pat?.pointer;
+ pat=null;spinStart=-20;can.style.cursor='';
+ if(id!=null&&can.hasPointerCapture(id))can.releasePointerCapture(id)
+}
+function strokeHead(e){
+ if(!pat||pat.pointer!==e.pointerId)return;
+ const q=headScreen(pat.friend,can.getBoundingClientRect());
+ pat.x=clamp((e.clientX-q.x)/q.radius,-1,1);
+ pat.y=clamp((e.clientY-q.y)/q.radius,-1,1);
+ pat.rub=time;
+ if(e.pointerType==='mouse'){
+  const r=can.getBoundingClientRect();pat.cursor=[(e.clientX-r.left)/r.width,1-(e.clientY-r.top)/r.height]
+ }
+}
+function startPat(friend,e){
  if(editing||layer===1||!friend)return;
- if(pat?.friend===friend)return;
- hideHint();aim=null;
- const p=player;
- const side=(friend.x-p.x)*rightX+(friend.z-p.z)*rightZ<0?-1:1;
- const x=p.x+side*.99*rightX-.085*rightZ,z=p.z+side*.99*rightZ+.085*rightX;
- // Only bring a companion alongside on the same connected landing. On
- // stairs or across a gap the clicked witch responds in place instead.
- const close=friend!==p&&Math.hypot(friend.x-p.x,friend.z-p.z)<2.55&&
-  Math.abs(foot(x,z)-foot(p.x,p.z))<.095&&Math.abs(foot(friend.x,friend.z)-foot(p.x,p.z))<.16&&
-  (sceneData?clearLine(friend.x,friend.z,x,z)&&clearLine(p.x,p.z,x,z):
-   valid(x,z)&&Array.from({length:10},(_,i)=>i*.1).every(k=>valid(mix(x,friend.x,k),mix(z,friend.z,k))));
- pat={friend,start:time,side,x,z,fromX:friend.x,fromZ:friend.z,close};
+ endPat();hideHint();aim=null;
+ pat={friend,start:time,until:time+2.03,x:0,y:0,rub:-10,dx:0,dy:0};
+ if(e){
+  // Pointer capture lets a stroke extend past the narrow head on a phone.
+  if(e.isTrusted&&e.buttons&&can.setPointerCapture){
+   can.setPointerCapture(e.pointerId);pat.pointer=e.pointerId;strokeHead(e)
+  }
+  can.style.cursor=pat.cursor?'none':'pointer'
+ }
  nextFriend=friend===townies[1]?0:1
 }
+function finishStroke(e){
+ if(pat&&pat.pointer===e.pointerId){
+  pat.cursor=null;pat.pointer=null;pat.until=Math.max(pat.until,time+.71);can.style.cursor=''
+ }
+}
+function turnAround(){
+ if(editing||layer===1)return;
+ endPat();aim=null;hideHint();spinStart=time
+}
 function updatePat(){
+ if(layer===1){if(pat||spinStart>0)endPat();return}
  if(!pat)return;
- const {friend:f,close,fromX,fromZ,x,z,start}=pat;
- const t=time-start;
- if(t>=2.28||layer===1){endPat();return}
- if(close){
-  const a=curve(t,.04,.44);
-  const px=mix(fromX,x,a),pz=mix(fromZ,z,a);
-  const delta=Math.hypot(px-f.x,pz-f.z);
-  f.moving=delta>.001;f.step+=delta/.259;f.x=px;f.z=pz;f.turn=null
+ if(pat.pointer!=null)pat.until=Math.max(time+.71,pat.start+2.03);
+ if(time>=pat.until){endPat();return}
+ const q=1-Math.exp(-dt*13);
+ pat.dx=mix(pat.dx,pat.x,q);pat.dy=mix(pat.dy,pat.y,q)
+}
+function restYaw(p){
+ if(p.moving)return p.direction??p.dir*Math.PI/2;
+ if(p===townies[0])return -.33;
+ if(p===townies[1])return .33;
+ if(p===townies[2])return .7;
+ return p.dir*Math.PI/2
+}
+function animateFigures(){
+ const phase=curve(time-spinStart,0,2.66);
+ for(const p of [player,...townies]){
+  const rest=restYaw(p),active=pat?.friend===p;
+  const facing=active?Math.atan2(-rightZ,rightX):rest;
+  const prev=p.yaw??rest;
+  const d=shortest(facing-prev);
+  p.yaw=editing?rest:prev+d*(1-Math.exp(-dt*(active?14:12)));
+  const goal=p.moving?1:0;
+  p.walk=mix(p.walk??0,goal,1-Math.exp(-dt*17));
+  const spin=p===player||p===townies[0]||p===townies[1]?phase:0;
+  const drift=spin*(1-spin)*2.6;
+  p.drag=mix(p.drag??0,clamp(-d*.62-drift,-.6,.6),1-Math.exp(-dt*9))
  }
 }
-function spriteUV(k,row,flip=false){
- return [(k+Number(flip))/POSES,row/STRIPS,(k+Number(!flip))/POSES,(row+1)/STRIPS]
+function figurePose(f){
+ const style=f.style,t=time+style*1.814;
+ const stride=Math.sin(f.step*1.31)*(f.walk||0),lift=Math.abs(stride);
+ const vel=f.drag||0,phase=curve(time-spinStart,0,2.66);
+ const spin=f===player||f===townies[0]||f===townies[1]?phase:0;
+ const yaw=(f.yaw??restYaw(f))+2*Math.PI*spin;
+ let nod=-.192+.018*Math.cos(t*2.46),roll=.018*Math.sin(t*2.11),turn=.04*Math.sin(t*1.72);
+ let blink=+((t+.27)%(3.75+.17*style)<.112),joy=0;
+ if(pat?.friend===f){
+  const u=time-pat.start;
+  joy=curve(u,0,.19)*curve(pat.until-time,0,.38);
+  const guide=pat.pointer!=null?1:1-curve(time-pat.rub,.12,.46);
+  const rock=Math.sin(u*5.6)*(style===SNOW?.52:1);
+  const rub=mix(rock*.52,pat.dx,guide);
+  turn+=joy*rub*.99;
+  roll+=joy*(-.246*rub+.052*Math.cos(u*6));
+  nod+=joy*(.045+.08*Math.cos(u*6.8)+pat.dy*.22*guide);
+  blink=Math.max(blink,joy)
+ }
+ const breath=Math.sin(t*2.41);
+ return {
+  anchor:[f.x,foot(f.x,f.z),f.z,heights[style]/1.83],
+  turn:[yaw,turn-vel*.28,nod,roll],
+  motion:[stride,lift,vel-.22*stride-.18*turn,Math.sin(t*2)+stride],
+  mood:[blink,joy,breath*.009-.033*joy+.022*joy*Math.sin(t*6.8),-.054*stride+.008*breath]
+ }
 }
-function drawWitch(p){
- const style=p.style,blink=(time+style*1.773)%(3.4+style*.24)<.135;
- let face=p.dir,h=heights[style],y=foot(p.x,p.z),w=h;
- let pose=p.moving?poses.walk+Math.floor(p.step*2)%8:blink?poses.blink:poses.idle;
- if(!p.moving&&!editing)h+=Math.sin(time*2.6+style*4)*.015;
- if(pat){
-  const {friend,side,start,close}=pat,t=time-start;
-  const press=curve(t,.25,.54)*(1-curve(t,1.75,1.94));
-  const bounce=curve(t,1.83,2.00)*(1-curve(t,2.00,2.18));
-  const stroke=Math.cos((t-.73)*Math.PI*4.8);
-  if(p===friend){
-   const towards=side===1?3:1;
-   face=close&&t<1.88?towards:0;
-   if(t>.30||!close)pose=t<.42?poses.look:t<1.84?(stroke>0?poses.lean:poses.nestle):t<(style===SNOW?1.96:2.13)?poses.joy:poses.smile;
-   const depth=close?.203:.068;
-   h*=1-press*(depth+.032*stroke);
-   w*=1+.042*press;
-   y+=bounce*(style===BLOOM?.155:style===SNOW?.068:.093);
-  }else if(close&&p===player){
-   face=side===1?1:3;
-   pose=t>.31&&t<1.79?poses.reach:t>=1.79?poses.smile:poses.idle;
-   h-=.04*press
-  }else if(close&&t>1.52&&t<2.10&&partyStyles.includes(style)&&!p.moving)pose=poses.smile
- }
- card(p.x,y,p.z,w,h,7,[1.02,.99,.98],spriteUV(pose,style*3+(face===3?1:face),face===3))
+let figures,figureProgram,outlineProgram,heartProgram,figureBuffer;
+function initFigures(){
+ figureProgram=program(figureV,figureF);
+ outlineProgram=program(postV,figureComposite);
+ heartProgram=program(postV,heartsF);
+ figures=heights.map((_,i)=>{
+  const {points,faces}=makeFigure(i);
+  const vao=G.createVertexArray();
+  G.bindVertexArray(vao);
+  G.bindBuffer(G.ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ARRAY_BUFFER,points,G.STATIC_DRAW);
+  for(let n=0;n<4;n++){G.enableVertexAttribArray(n);G.vertexAttribPointer(n,3,G.FLOAT,false,48,n*12)}
+  G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ELEMENT_ARRAY_BUFFER,faces,G.STATIC_DRAW);
+  G.bindVertexArray(null);
+  return {vao,count:faces.length}
+ })
 }
-function affection(){
- if(!pat)return;
- const {friend:f,start,side,close}=pat,t=time-start;
- const tint=[1.05,1,.99],row=STRIPS-1;
- // Extra quads go after all six people. The occlusion pass expects the
- // first 18 vertices to be precisely the three party members, in order.
- function motif(index,x,y,z,size,flip=false){
-  card(x,y-size*.5,z,size,size,7,tint,spriteUV(index,row,flip))
+function drawFigures(target,pass){
+ if(layer<2)return;
+ const shader=figureProgram;
+ params(shader,target,pass);
+ bind(shader,'shadeMap',3,pass===1?dummyDepth:depth.d);
+ for(const f of [player,...townies]){
+  const model=figures[f.style],state=figurePose(f);
+  for(const key of ['anchor','turn','motion','mood'])G.uniform4fv(loc(shader,key),state[key]);
+  const member=f===player||f===townies[0]||f===townies[1];
+  G.uniform1f(loc(shader,'member'),member?1:.5);
+  G.bindVertexArray(model.vao);
+  G.drawElements(G.TRIANGLES,model.count,G.UNSIGNED_SHORT,0)
  }
- const fy=foot(f.x,f.z),h=heights[f.style];
- const stroke=Math.cos((t-.73)*Math.PI*4.8);
- const a=curve(t,.31,.64)*(1-curve(t,1.51,1.79));
- if(close&&t>.31&&t<1.79){
-  const lift=clamp(Math.min((t-.31)/.29,(1.79-t)/.26),0,1);
-  const frame=lift<1?6+Math.floor(6*lift):[12,13,14,15][Math.floor((t-.6)*9.6)%4];
-  const unit=heights[MOON];
-  card(player.x-.166*rightZ,foot(player.x,player.z)+(f.style===SNOW?.035:0),
-    player.z+.166*rightX,unit,unit,7,tint,spriteUV(frame,row,side<0))
- }else if(!close&&a>0){
-  const x=.14*Math.sin((t-.73)*Math.PI*4.8);
-  motif(1,f.x+x*rightX-.09*rightZ,fy+h*(1.14-.195*a-.042*stroke),f.z+x*rightZ+.09*rightX,a*1.3)
- }
- const life=curve(t,.67,.91)*(1-curve(t,1.89,2.23));
- if(!life)return;
- const drift=close?side*.2:0,top=fy+h*(close?.91:1.06)+.51*curve(t,.72,2.22);
- motif(0,f.x+rightX*drift,top,f.z+rightZ*drift,life*(1.11+.082*Math.sin(11*t)));
- for(let i=0;i<4;i++){
-  const u=clamp((t-.78-.21*i)/.84,0,1),x=(i%2?1:-1)*(.24+.53*u);
-  if(u>0&&u<1)motif(f.style===BLOOM?5:f.style===SNOW?4:3,
-    f.x+rightX*x,fy+h*.73+.65*Math.sin(u*2.6),f.z+rightZ*x,(.35+.31*u)*Math.sin(u*Math.PI))
- }
+}
+function paintFigures(){
+ if(layer<2)return;
+ // Keep the pixel density close to the opening shot at both camera scales.
+ // Allocate a single reusable target with an integer zoom factor.
+ const step=Math.max(1,Math.round(can.height/(lens*scale*33)));
+ const w=Math.ceil(can.width/step),h=Math.ceil(can.height/step);
+ if(!figureBuffer||figureBuffer.w!==w||figureBuffer.h!==h)figureBuffer=fb(w,h,false,figureBuffer);
+ G.bindFramebuffer(G.FRAMEBUFFER,figureBuffer.buf);G.clearColor(0,0,0,0);
+ G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);
+ drawFigures(figureBuffer,0)
+}
+function overFigures(hidden){
+ const shader=outlineProgram;
+ G.useProgram(shader);G.bindVertexArray(null);
+ bind(shader,'hues',0,figureBuffer.color);bind(shader,'distances',1,figureBuffer.d);
+ G.uniform1i(loc(shader,'hidden'),+hidden);
+ G.drawArrays(G.TRIANGLES,0,3);
+ params(scene,targets,0)
+}
+function drawHearts(){
+ if(!pat||layer<2)return;
+ const f=pat.friend,h=heights[f.style];
+ params(heartProgram,targets,0);
+ G.uniform4f(loc(heartProgram,'crown'),f.x,foot(f.x,f.z)+h*.935,f.z,h);
+ G.uniform2f(loc(heartProgram,'pointer'),...(pat.cursor||[-1,-1]));
+ G.uniform1f(loc(heartProgram,'elapsed'),time-pat.start);
+ G.uniform1f(loc(heartProgram,'settle'),curve(pat.until-time,0,.43));
+ G.enable(G.BLEND);G.depthMask(false);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
+ G.bindVertexArray(null);G.drawArrays(G.TRIANGLES,0,3);
+ G.disable(G.BLEND);G.depthMask(true)
 }

@@ -256,7 +256,7 @@ function update(){
  toggle('day',!M.dusk);toggle('dusk',M.dusk);toggle('rain',M.rain);toggle('grid',grid);toggle('snap',snap);
  findAll('[data-tool]').forEach(b=>b.classList.toggle('sel',b.dataset.tool===tool));
  surface.style.cursor=space||tool==='pan'?'grab':tool==='select'?'default':'crosshair';
- $('hint').textContent=playing?'点击地面行走，点帽子摸头，按 Esc 返回编辑。':({select:'拖动选择的物件　·　R 旋转　·　⌘D 复制　·　Delete 删除',pan:'拖动平移视野　·　滚轮缩放　·　V 返回选择',place:'单击放置　·　Shift 连续放置　·　R 旋转　·　Esc 取消',brush:'按住左键绘制地面　·　红色网格禁止通行　·　Esc 退出',start:'单击可通行地面设置出生点'})[tool];
+ $('hint').textContent=playing?'点击地面行走，按住头发轻揉，按 Esc 返回编辑。':({select:'拖动选择的物件　·　R 旋转　·　⌘D 复制　·　Delete 删除',pan:'拖动平移视野　·　滚轮缩放　·　V 返回选择',place:'单击放置　·　Shift 连续放置　·　R 旋转　·　Esc 取消',brush:'按住左键绘制地面　·　红色网格禁止通行　·　Esc 退出',start:'单击可通行地面设置出生点'})[tool];
  library();inspector();renderOverlay();mini()
 }
 const project=(x,z,y=0)=>api.projectPoint(x,z,y);

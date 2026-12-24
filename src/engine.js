@@ -101,7 +101,7 @@ function advance(){
  const key=(a,b)=>Number(movingKeys.has(a)||movingKeys.has(b));
  let dx=key('ArrowRight','KeyD')-key('ArrowLeft','KeyA'),dz=key('ArrowDown','KeyS')-key('ArrowUp','KeyW');
  const p=player,spd=(movingKeys.has('ShiftLeft')?6.6:3.8)*dt;p.moving=false;
- if(dx||dz){aim=null;if(pat)endPat()}
+ if(dx||dz){aim=null;if(pat||time-spinStart<2.66)endPat()}
  else if(aim){dx=aim[0][0]-p.x;dz=aim[0][1]-p.z}
  let d=Math.hypot(dx,dz);
  if(d>.001){
@@ -112,21 +112,21 @@ function advance(){
  else if(step(p.x,zz)&&Math.abs(dz)>.001){p.z=zz;p.moving=true}
  else aim=null;
  if(p.moving){
- p.dir=Math.abs(dx)>Math.abs(dz)?dx>0?1:3:dz>0?0:2;p.step+=Math.min(d,spd)/.265;
+ p.direction=Math.atan2(dx,dz);p.dir=Math.abs(dx)>Math.abs(dz)?dx>0?1:3:dz>0?0:2;p.step+=Math.min(d,spd)/.265;
  }
  }
  if(aim&&d<=spd+.002){aim.shift();if(!aim.length)aim=null}
  updatePat();
  for(let i=0;i<2;i++){
   let f=townies[i],side=i===0?1:-1;
-  if(pat?.friend===f){if(!pat.close)f.moving=false;continue}
+  if(pat?.friend===f){f.moving=false;continue}
   let tx=clamp(p.x+1.5*side,-19,19),tz=Math.abs(tx)<6?.1*side:clamp(p.z*.62+.21*side,-1.22,1.44);
   if(blocks.size)[tx,tz]=followTarget(f,i,tx,tz);
   let a=tx-f.x,b=tz-f.z,r=Math.hypot(a,b);
   f.moving=r>(blocks.size ? .001 : .024);
   if(f.moving){
    let d=Math.min(r,(2.45+r*4.8)*dt);
-   f.x+=d*a/r;f.z+=d*b/r;f.dir=Math.abs(a)>.75*Math.abs(b)?a>0?1:3:b>0?0:2;f.step+=d/.259
+   f.x+=d*a/r;f.z+=d*b/r;f.direction=Math.atan2(a,b);f.dir=Math.abs(a)>.75*Math.abs(b)?a>0?1:3:b>0?0:2;f.step+=d/.259
   }else if(!p.moving&&Math.abs(f.x-p.x)<1.58)f.dir=i===0?3:1;
  }
  const q=1-Math.exp(-dt*5.7);
@@ -140,15 +140,13 @@ function advance(){
  lookZ=mix(lookZ,p.z*mix(.62,.87,blend),q);
  rain=mix(rain,rainy?1:0,1-Math.exp(-dt*1.9));
  lens=mix(lens,tgtLens,q);eve=mix(eve,blue?1:0,1-Math.exp(-dt*3.3));
+ animateFigures();
  let text=p.x< -11?'松林驿道':p.x< -4.6?'西堤':p.x<4.6?'西桥':p.x<12?'旅店前街':'北门巷';
  if($('locName').textContent!==text)$('locName').textContent=text
 }
 let rainy=false,rain=0;
-let actors,shadows,sparks;
+let shadows,sparks;
 function animate(){
- for(const p of [player,...townies])drawWitch(p);
- affection();
- actors=mesh(actors);
  for(let p of [player,...townies])shadow(p.x,foot(p.x,p.z)+.025,p.z,.39,.221,.73);
  if(aim){let [x,z]=aim.at(-1);shadow(x,foot(x,z)+.035,z,.24+.035*Math.sin(time*6),.23,1,12)}
  shadows=mesh(shadows);
@@ -164,7 +162,7 @@ function animate(){
  }
  sparks=mesh(sparks);
 }
-let scene,post,world,targets,depth,reflection,texPlants,texHouses,texSprites,texMat,dummyDepth;
+let scene,post,world,targets,depth,reflection,texPlants,texHouses,texMat,dummyDepth;
 function dimensions(){
  const ratio=innerWidth/innerHeight;
  let w=innerWidth,h=innerHeight;
@@ -193,7 +191,7 @@ function params(p,b,pass){
  for(let [k,v] of Object.entries({t:time,eve,layer,lens:lens*scale,rain,reach,foc:reach-((player.z-cz)*rightX-(player.x-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
  if(p===scene){
   layoutParams(p);
-  bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);bind(p,'ppl',3,texSprites);
+  bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);
   bind(p,'shad',4,pass===1?dummyDepth:depth.d);bind(p,'reflected',5,pass===0?reflection.color:texMat);
  }
 }
@@ -205,14 +203,14 @@ function props(mainPass=false){
  if(mainPass&&!editing&&layer>1.5&&highest>1){
   G.depthFunc(G.GREATER);G.depthMask(false);G.enable(G.BLEND);
   G.blendColor(0,0,0,.54);G.blendFunc(G.CONSTANT_ALPHA,G.ONE_MINUS_CONSTANT_ALPHA);
-  G.bindVertexArray(actors.vao);G.drawArrays(G.TRIANGLES,0,3*6);
+  overFigures(true);
   G.disable(G.BLEND);G.depthMask(true);G.depthFunc(G.LESS)
  }
  if(layer>1.5){draw(world.buildings);draw(world.fixtures);
   if(blocks.size)G.uniform1i(loc(scene,'scatter'),1);
   draw(world.vegetation);
   if(blocks.size)G.uniform1i(loc(scene,'scatter'),0);
-  draw(actors);drawLayout(false)}
+  if(mainPass)overFigures(false);drawLayout(false)}
 }
 // Only soften the area of the near roof that would hide a party member.
 function drawCorners(){
@@ -232,15 +230,17 @@ function render(){
  G.clearColor(mix(.84,.17,eve),mix(.88,.26,eve),mix(.92,.41,eve),1);
  if(layer===3){
  params(scene,depth,1);G.clear(G.DEPTH_BUFFER_BIT);props();
- draw(world.corners);drawLayout(true);
+ draw(world.corners);drawLayout(true);drawFigures(depth,1);
  params(scene,reflection,2);G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);props();
- draw(world.corners);drawLayout(true);
+ draw(world.corners);drawLayout(true);drawFigures(reflection,2);
  }
+ paintFigures();
+ G.clearColor(mix(.84,.17,eve),mix(.88,.26,eve),mix(.92,.41,eve),1);
  params(scene,targets,0);G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);props(true);draw(world.water);
  G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
  if(layer===3)draw(world.ao);if(layer>1)draw(shadows);
  G.blendFunc(G.SRC_ALPHA,G.ONE);if(layer===3)draw(sparks);
- G.disable(G.BLEND);G.depthMask(true);drawCorners();
+ G.disable(G.BLEND);G.depthMask(true);drawCorners();drawHearts();
  if(editing)drawPreview();
  G.disable(G.DEPTH_TEST);params(post,null,3);
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
@@ -255,7 +255,7 @@ function frame(ms){
  requestAnimationFrame(frame)
 }
 function hideHint(){$('info').style.opacity=0}
-function setLayer(i){layer=i;$('view').lastElementChild.textContent=['','地形','布景','光影'][layer];hideHint()}
+function setLayer(i){if(i===1)endPat();layer=i;$('view').lastElementChild.textContent=['','地形','布景','光影'][layer];hideHint()}
 function switchLight(){blue=!blue;$('lamp').lastElementChild.textContent=blue?'暮蓝':'斜阳';setLayer(3)}
 function switchRain(){
  rainy=!rainy;
@@ -278,12 +278,14 @@ $('view').onclick=()=>setLayer(layer%3+1);$('lamp').onclick=switchLight;$('zoom'
 if(document.fullscreenEnabled)$('full').onclick=full;else $('full').hidden=true;
 $('bar').addEventListener('click',e=>{if(e.detail>0)e.target.closest('button')?.blur()});
 can.addEventListener('pointermove',e=>{
+ if(pat&&pat.pointer===e.pointerId){strokeHead(e);return}
  if(!editing&&e.pointerType!=='touch')can.style.cursor=headAt(e)?'pointer':''
 });
+for(const event of ['pointerup','pointercancel','lostpointercapture'])can.addEventListener(event,finishStroke);
 can.addEventListener('pointerdown',e=>{
  if(editing||e.button!==0)return;
  const friend=headAt(e);
- if(friend){startPat(friend);can.focus();return}
+ if(friend){startPat(friend,e);can.focus();return}
  const r=can.getBoundingClientRect(),sx=((e.clientX-r.left)/r.width-.5)*r.width/r.height,sy=.5-(e.clientY-r.top)/r.height;
  const [cx,cz]=cameraCenter(),viewSize=lens*scale,a=sy*viewSize/reach;
  function onPlane(y){
@@ -318,10 +320,10 @@ window.addEventListener('keydown',e=>{
  if(e.code==='Space'&&document.activeElement.tagName==='BUTTON')return;
  if(e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW','ShiftLeft'].includes(e.code)){movingKeys.add(e.code);hideHint();e.preventDefault();return}
  if(e.repeat)return;
- let fn={KeyE:()=>startPat(townies[nextFriend]),Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{endPat();aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=openingLens()}}[e.code];
+ let fn={KeyQ:turnAround,KeyE:()=>startPat(townies[nextFriend]),Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{endPat();aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=openingLens()}}[e.code];
  if(fn){fn();e.preventDefault()}
 });
-window.addEventListener('keyup',e=>movingKeys.delete(e.code));window.addEventListener('blur',()=>movingKeys.clear());
+window.addEventListener('keyup',e=>movingKeys.delete(e.code));window.addEventListener('blur',()=>{movingKeys.clear();endPat()});
 Promise.all([bld.decode(),tree.decode()]).then(()=>{
  scene=program(V,F);post=program(postV,postF);
  // Average the source into coherent colour blocks before sampling on a pixel grid.
@@ -333,7 +335,7 @@ Promise.all([bld.decode(),tree.decode()]).then(()=>{
   G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
   return atlas
  }
- texPlants=scenery(tree);texHouses=scenery(bld);texMat=tex(makeMaterial());texSprites=tex(atlas());
+ texPlants=scenery(tree);texHouses=scenery(bld);texMat=tex(makeMaterial());initFigures();
  dummyDepth=tex(null,1,1,true,true);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);
  depth=fb(2048,2048,true);setCamera(0);world=makeMap();setCamera(blend);initLayout();dimensions();addEventListener('resize',dimensions);
  render();$('msg').style.display='none';window.ready=true;window.dispatchEvent(new Event('scene-ready'));setTimeout(hideHint,4600);requestAnimationFrame(frame)

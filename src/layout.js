@@ -125,6 +125,7 @@ function resetSpawn(){
  aim=null;movingKeys.clear();
  player.x=sceneData?.start.x??0;player.z=sceneData?.start.z??0;
  player.dir=0;player.moving=false;
+ for(const f of [player,townies[0],townies[1]]){f.yaw=undefined;f.walk=f.drag=0}
  cameraLift=liftTarget();
  if(!editing)setCamera(blend*blend*(3-2*blend));
  trail.length=0;trail.push([player.x,player.z]);
