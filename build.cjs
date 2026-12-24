@@ -14,6 +14,7 @@ const parts = {
   SCENERY: 'scenery.js',
   TERRAIN: 'terrain.js',
   LAYOUT: 'layout.js',
+  PARTY: 'party.js',
   ENGINE: 'engine.js',
 };
 const atlases = {

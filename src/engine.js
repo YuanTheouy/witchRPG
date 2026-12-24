@@ -69,21 +69,14 @@ function fb(w,h,depthOnly=false,old){
  if(G.checkFramebufferStatus(G.FRAMEBUFFER)!==G.FRAMEBUFFER_COMPLETE)throw Error('render target');
  return {buf,d,color,w,h}
 }
-function atlas(){
- let b=document.createElement('canvas');b.width=34*4;b.height=36*3*6;
- let c=b.getContext('2d');
- for(let i=0;i<6;i++)for(let d=0;d<3;d++)for(let k=0;k<4;k++)c.drawImage(makeSprite(i,['down','right','up'][d],k),34*k,(i*3+d)*36);
- return b
-}
-const player={x:0,z:0,dir:0,step:0,style:0,moving:false};
+const player={x:0,z:0,dir:0,step:0,style:MOON,moving:false};
 const townies=[
- {x:1.42,z:-.12,style:1,dir:3,step:0},
- {x:-1.51,z:.12,style:5,dir:1,step:0},
+ {x:1.42,z:-.12,style:SNOW,dir:3,step:0},
+ {x:-1.51,z:.12,style:BLOOM,dir:1,step:0},
  {x:7.36,z:-2.83,style:2,dir:1,step:0},
  {x:14.9,z:-2.92,style:4,dir:0,step:0},
  {x:-14.8,z:-4.6,style:3,dir:0,step:0},
 ];
-const heights=[1.59,1.44,1.28,1.39,1.52,1.35];
 let lookX=0,lookZ=0,lens=wideLens,tgtLens=wideLens,layer=3,eve=0,blue=false,time=0,dt=0,mtime=0,aim=null,pause=false;
 const movingKeys=new Set;
 function foot(x,z){return Math.abs(x)<=4.52&&Math.abs(z)<=1.28?deck(x)+.03:.02+heightAt(x,z)}
@@ -96,6 +89,7 @@ function valid(x,z){
  return true
 }
 function goTo(x,z){
+ endPat();
  if(sceneData){aim=route(x,z);return}
  x=clamp(x,-18.5,18.5);z=clamp(z,-4.18,2.8);
  if(!valid(x,z))z=0;
@@ -107,7 +101,7 @@ function advance(){
  const key=(a,b)=>Number(movingKeys.has(a)||movingKeys.has(b));
  let dx=key('ArrowRight','KeyD')-key('ArrowLeft','KeyA'),dz=key('ArrowDown','KeyS')-key('ArrowUp','KeyW');
  const p=player,spd=(movingKeys.has('ShiftLeft')?6.6:3.8)*dt;p.moving=false;
- if(dx||dz)aim=null;
+ if(dx||dz){aim=null;if(pat)endPat()}
  else if(aim){dx=aim[0][0]-p.x;dz=aim[0][1]-p.z}
  let d=Math.hypot(dx,dz);
  if(d>.001){
@@ -122,8 +116,10 @@ function advance(){
  }
  }
  if(aim&&d<=spd+.002){aim.shift();if(!aim.length)aim=null}
+ updatePat();
  for(let i=0;i<2;i++){
   let f=townies[i],side=i===0?1:-1;
+  if(pat?.friend===f){if(!pat.close)f.moving=false;continue}
   let tx=clamp(p.x+1.5*side,-19,19),tz=Math.abs(tx)<6?.1*side:clamp(p.z*.62+.21*side,-1.22,1.44);
   if(blocks.size)[tx,tz]=followTarget(f,i,tx,tz);
   let a=tx-f.x,b=tz-f.z,r=Math.hypot(a,b);
@@ -150,11 +146,8 @@ function advance(){
 let rainy=false,rain=0;
 let actors,shadows,sparks;
 function animate(){
- for(let p of [player,...townies]){
-  let h=heights[p.style],ph=p.moving?Math.floor(p.step)%4:0,u=ph/4,Y=(p.style*3+(p.dir===3?1:p.dir))/18;
-  const x=p.x,z=p.z,y=foot(x,z);
-  card(x,y,z,h*.944,h+(p.moving?0:Math.sin(time*2.1+x)*.012),7,[1.02,.99,.98],[u+(p.dir===3?.25:0),Y,u+(p.dir===3?0:.25),Y+1/18]);
- }
+ for(const p of [player,...townies])drawWitch(p);
+ affection();
  actors=mesh(actors);
  for(let p of [player,...townies])shadow(p.x,foot(p.x,p.z)+.025,p.z,.39,.221,.73);
  if(aim){let [x,z]=aim.at(-1);shadow(x,foot(x,z)+.035,z,.24+.035*Math.sin(time*6),.23,1,12)}
@@ -272,18 +265,25 @@ function switchRain(){
 }
 $('weather').onclick=switchRain;
 function switchCamera(){
+ endPat();
  streetView=!streetView;
  $('camera').lastElementChild.textContent=streetView?'街景':'俯瞰';
  hideHint()
 }
 $('camera').onclick=switchCamera;
-function near(){tgtLens=tgtLens<12?openingLens():9.33;hideHint()}
+function near(){tgtLens=tgtLens<12?openingLens():7.7;hideHint()}
 function hud(){document.body.classList.toggle('hide');hideHint()}
 function full(){if(document.fullscreenElement)document.exitFullscreen();else if(document.fullscreenEnabled)document.documentElement.requestFullscreen()}
 $('view').onclick=()=>setLayer(layer%3+1);$('lamp').onclick=switchLight;$('zoom').onclick=near;$('eye').onclick=hud;$('resume').onclick=hud;
 if(document.fullscreenEnabled)$('full').onclick=full;else $('full').hidden=true;
 $('bar').addEventListener('click',e=>{if(e.detail>0)e.target.closest('button')?.blur()});
+can.addEventListener('pointermove',e=>{
+ if(!editing&&e.pointerType!=='touch')can.style.cursor=headAt(e)?'pointer':''
+});
 can.addEventListener('pointerdown',e=>{
+ if(editing||e.button!==0)return;
+ const friend=headAt(e);
+ if(friend){startPat(friend);can.focus();return}
  const r=can.getBoundingClientRect(),sx=((e.clientX-r.left)/r.width-.5)*r.width/r.height,sy=.5-(e.clientY-r.top)/r.height;
  const [cx,cz]=cameraCenter(),viewSize=lens*scale,a=sy*viewSize/reach;
  function onPlane(y){
@@ -312,13 +312,13 @@ can.addEventListener('pointerdown',e=>{
  }
  goTo(x,z);hideHint();can.focus()
 });
-can.addEventListener('wheel',e=>{e.preventDefault();tgtLens=clamp(tgtLens*Math.exp(clamp(e.deltaY,-130,130)*.00165),8.23,17.6);hideHint()},{passive:false});
+can.addEventListener('wheel',e=>{e.preventDefault();tgtLens=clamp(tgtLens*Math.exp(clamp(e.deltaY,-130,130)*.00165),6.3,17.6);hideHint()},{passive:false});
 window.addEventListener('keydown',e=>{
  if(editing||e.metaKey||e.altKey||e.ctrlKey)return;
  if(e.code==='Space'&&document.activeElement.tagName==='BUTTON')return;
  if(e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW','ShiftLeft'].includes(e.code)){movingKeys.add(e.code);hideHint();e.preventDefault();return}
  if(e.repeat)return;
- let fn={Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=openingLens()}}[e.code];
+ let fn={KeyE:()=>startPat(townies[nextFriend]),Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{endPat();aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=openingLens()}}[e.code];
  if(fn){fn();e.preventDefault()}
 });
 window.addEventListener('keyup',e=>movingKeys.delete(e.code));window.addEventListener('blur',()=>movingKeys.clear());

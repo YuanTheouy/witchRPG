@@ -121,6 +121,7 @@ function followTarget(f,i,tx,tz){
  return f.turn||[f.x,f.z]
 }
 function resetSpawn(){
+ endPat();
  aim=null;movingKeys.clear();
  player.x=sceneData?.start.x??0;player.z=sceneData?.start.z??0;
  player.dir=0;player.moving=false;
@@ -131,7 +132,7 @@ function resetSpawn(){
   let spacing=1.5;
   const x=()=>player.x+(i?-spacing:spacing);
   if(blocks.size)while(spacing>0&&!clearLine(player.x,player.z,x(),player.z))spacing-=.25;
-  Object.assign(townies[i],{x:x(),z:player.z,turn:null})
+  Object.assign(townies[i],{x:x(),z:player.z,turn:null,dir:i?1:3,moving:false})
  }
 }
 function initLayout(){
