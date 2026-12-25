@@ -1317,8 +1317,7 @@ const postF=`#version 300 es
 precision highp float;
 in vec2 st;
 uniform sampler2D pic,deep;
-uniform highp sampler2D streetDepth;
-uniform vec2 passage;
+uniform float passage;
 out vec4 col;
 `+sharedGL+`
 float rand(vec2 a){vec3 p=fract(a.xyx*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
@@ -1383,31 +1382,7 @@ void main(){
  if(indoor){
   vec2 a=2.*st-1.;
   vec3 outColor=(clr+bloom*.074)*clamp(1.063-.202*dot(a,a),.56,1.);
-  float cover=1.;
-  if(passage.x<1.){
-   // Match the stone jamb and semicircular lintel at the common sill.
-   // Reconstruct the ray's intersection with the facade, even at an angle.
-   vec2 xy=(st-.5)*vec2(res.x/res.y,1.)*lens;
-   vec3 eye=cam+reach*vec3(-right.y*angle.y,angle.x,right.x*angle.y);
-   vec3 ray=vec3(right.x*xy.x+right.y*(xy.y*angle.x+reach*angle.y),
-                 xy.y*angle.y-reach*angle.x,
-                 right.y*xy.x-right.x*(xy.y*angle.x+reach*angle.y));
-   float distanceToDoor=(passage.y-eye.z)/min(ray.z,-.01);
-   vec2 at=eye.xy+ray.xy*distanceToDoor;
-   float e=smoothstep(.266,.69,passage.x);
-   vec2 corner=vec2(abs(at.x)-8.4*e,at.y-1.03-6.75*e);
-   float arch=length(max(corner,0.)) + min(0.,max(corner.x,corner.y))-.37;
-   float edge=max(arch,-.015-at.y-.26*e);
-   float feather=.018+1.38*e*(1.-e);
-   float reveal=1.-smoothstep(-feather,feather,edge);
-   float room=step(dp,149.);
-   // A resident between the lens and the facade stays in front of the
-   // floor until the street recedes. Both views have the same depth scale.
-   float street=1200./(300.-292.*texture(streetDepth,st).r);
-   float front=smoothstep(.96,1.21,distanceToDoor*reach-street);
-   cover=smoothstep(.11,.245,passage.x)*mix(reveal*room*(1.-front),1.,smoothstep(.372,.627,passage.x));
-  }
-  col=vec4(outColor+vec3(.012,.005,.019),cover);return;
+  col=vec4(outColor+vec3(.012,.005,.019),passage);return;
  }
  clr+=bloom*(.010+.063*eve);
  float shaft=st.x+.37*st.y+cam.x*.015;
@@ -3309,13 +3284,15 @@ function changeLook(i,item){
  if(prev&&item&&['outfit','cut','pin'].every(k=>prev[k]===item[k])&&prev.palette.join()===item.palette.join())return;
  dressFigure(i,item,figures[i])
 }
-function drawFigures(target,pass){
+function drawFigures(target,pass,partyOnly=false){
  if(layer<2)return;
  const shader=figureProgram;
  params(shader,target,pass);
  bind(shader,'shadeMap',3,pass===1?dummyDepth:depth.d);
  for(const f of cast()){
   if(f.gone)continue;
+  const member=f===player||f===townies[0]||f===townies[1];
+  if(pass===0&&taproom.locked&&member!==partyOnly)continue;
   const model=figures[f.style],state=figurePose(f);
   state.anchor[1]+=(f.jump||0)+(f.lift||0);
   state.anchor[3]*=1-(f.fade||0);
@@ -3323,13 +3300,12 @@ function drawFigures(target,pass){
   state.turn[2]+=f.nod||0;
   state.mood[0]=Math.max(state.mood[0],f.flinch||0);
   for(const key of ['anchor','turn','motion','mood','gait','hands'])G.uniform4fv(loc(shader,key),state[key]);
-  const member=f===player||f===townies[0]||f===townies[1];
   G.uniform1f(loc(shader,'member'),member?1:.5);
   G.bindVertexArray(model.vao);
   G.drawElements(G.TRIANGLES,model.count,G.UNSIGNED_SHORT,0)
  }
 }
-function paintFigures(){
+function paintFigures(partyOnly=false){
  if(layer<2)return;
  // A second pixel of outline used to eat up the tiny earrings at street
  // scale. Only group pixels when the projected character has room for it.
@@ -3343,16 +3319,16 @@ function paintFigures(){
  figureBuffer.grid={buf:figureBuffer.buf,w,h};
  G.bindFramebuffer(G.FRAMEBUFFER,figureBuffer.buf);G.clearColor(0,0,0,0);
  G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);
- drawFigures(figureBuffer.grid,0)
+ drawFigures(figureBuffer.grid,0,partyOnly)
 }
-function overFigures(hidden){
+function overFigures(hidden,finalPass=false){
  const shader=outlineProgram;
  G.useProgram(shader);G.bindVertexArray(null);
  G.uniform2i(loc(shader,'gridSize'),figureBuffer.grid.w,figureBuffer.grid.h);
  bind(shader,'hues',0,figureBuffer.color);bind(shader,'distances',1,figureBuffer.d);
  G.uniform1i(loc(shader,'hidden'),+hidden);
  G.drawArrays(G.TRIANGLES,0,3);
- params(scene,targets,0)
+ if(!finalPass)params(scene,targets,0)
 }
 function drawHearts(){
  if(!pat||layer<2)return;
@@ -5108,10 +5084,10 @@ const taproom=(()=>{
  const party=()=>[player,townies[0],townies[1]];
  // The floor plans meet at the sill. Keep the camera and walking poses
  // relative to this origin until all three walkers have crossed it.
- const sill=5.22, duration=1.16;
- // Covers the full blend range of the doorway in postF. Outside this
- // interval only one world needs drawing.
- const firstView=.11,lastView=.64;
+ const sill=5.22, duration=.96;
+ // Both backgrounds stay put. Only overlap them while the party
+ // crosses the sill, with one set of characters above both views.
+ const firstView=.30,lastView=.65;
  function relative(x,z,room){
   return room?[x,z-sill]:[x-door[0],z-door[1]]
  }
@@ -5147,7 +5123,7 @@ const taproom=(()=>{
    const finish=relative(x,z,!out);
    return {p,start,finish,side,point:start.slice()}
   });
-  cross={out,elapsed:0,amount:+out,source,target,paths,center:source.center};
+  cross={out,elapsed:0,amount:+out,source,target,paths,actors:source,center:source.center};
   document.body.classList.add('passing');
   $('innText').hidden=true;
   can.focus({preventScroll:true})
@@ -5159,6 +5135,12 @@ const taproom=(()=>{
   for(const {p,point} of cross.paths){
    p.x=dx+point[0];p.z=dz+point[1]
   }
+ }
+ function useView(view){
+  rightX=Math.cos(view.yaw);rightZ=-Math.sin(view.yaw);
+  tilt=Math.sin(view.pitch);rise=Math.cos(view.pitch);
+  eye=view.eye;reach=view.reach;lens=view.size;scale=1;
+  cross.center=view.center
  }
  function center(){
   const [cx,cz]=cross.center;
@@ -5207,17 +5189,15 @@ const taproom=(()=>{
   const c=cross;
   const t=Math.min(1,(c.elapsed+=dt)/duration);
   c.amount=c.out?1-t:t;
-  // Two views share a single moving eye. Interpolate in world units, with
-  // a closer look at the threshold, then ease back into the normal follow cam.
-  const a=c.source,b=c.target,k=curve(t,0,1),near=4*k*(1-k);
-  const arc=(u,v,mid)=>mix(u,v,k)+near*(mid-(u+v)*.5);
-  const yaw=arc(a.yaw,b.yaw,0);
-  const pitch=arc(a.pitch,b.pitch,.205);
-  rightX=Math.cos(yaw);rightZ=-Math.sin(yaw);
-  tilt=Math.sin(pitch);rise=Math.cos(pitch);
-  eye=arc(a.eye,b.eye,.956);reach=1/arc(1/a.reach,1/b.reach,1/15);
-  c.center=[arc(a.center[0],b.center[0],0),arc(a.center[1],b.center[1],-1.608)];
-  lens=Math.exp(arc(Math.log(a.size),Math.log(b.size),Math.log(4.13)));scale=1;
+  // Interpolate only the party projection between the captured endpoints.
+  // Never add a third zoom, angle or focus target at the door.
+  const a=c.source,b=c.target,k=curve(t,0,1);
+  c.actors={
+   center:a.center.map((x,i)=>mix(x,b.center[i],k)),
+   yaw:mix(a.yaw,b.yaw,k),pitch:mix(a.pitch,b.pitch,k),
+   eye:mix(a.eye,b.eye,k),reach:mix(a.reach,b.reach,k),size:mix(a.size,b.size,k)
+  };
+  useView(c.actors);
   for(const {p,side,start,finish,point} of c.paths){
    const lag=side===0 ? 0 : side>0 ? .098 : .164;
    const walk=clamp((t-lag)/(.91-lag*.55),0,1);
@@ -5235,14 +5215,22 @@ const taproom=(()=>{
   advanceWeather(dt);animateFigures();
   if(t>=1)finish()
  }
- // Render both live worlds only while the door is open. The indoor pass
- // composites directly over the street, using the depth of the actual room.
- function drawCross(draw){
-  const {amount,out}=cross;
+ // Use the last background's light and depth maps for the party.
+ function drawCross(draw,drawParty){
+  const c=cross;
+  function background(room){
+   align(room);
+   useView(room===c.out?c.source:c.target);
+   draw()
+  }
   try{
-   if(amount<lastView){align(false);draw()}
-   if(amount>firstView){align(true);draw()}
-  }finally{align(out)}
+   if(c.amount<lastView)background(false);
+   if(c.amount>firstView)background(true);
+   useView(c.actors);
+   drawParty()
+  }finally{
+   align(c.out);useView(c.actors)
+  }
  }
  function visible(){
   return !!realm&&!realm.indoor&&!realm.active&&realm.zoom<.06&&!fight&&!cross&&layer>1&&
@@ -5307,8 +5295,8 @@ const taproom=(()=>{
  return {prepare(){hall??=makeTavern()},center,drawCross,request,doorAt,insideClick,key,update,advanceCross,ui,
   cancel(){pending=null;$('innText').hidden=true},
   get locked(){return !!cross},
+  get opacity(){return cross?curve(cross.amount,firstView,lastView):1},
   get overlap(){return !!cross&&cross.amount>firstView&&cross.amount<lastView},
-  get sill(){return sill},
   get amount(){return cross?.amount??(realm?.indoor?1:0)},
   get open(){return cross?curve(cross.amount,0,.22):0}
  }
@@ -5762,12 +5750,15 @@ function advance(){
  }
  taproom.update()
 }
-let shadows,sparks;
+let shadows,sparks,partyShadows=0;
 function animate(){
+ partyShadows=0;
  for(const p of cast()){
   if(p.gone)continue;
   const h=heights[p.style];
-  shadow(p.x,foot(p.x,p.z)+.018,p.z,h*.245,h*.149,.78*(1-(p.fade||0)))
+  shadow(p.x,foot(p.x,p.z)+.018,p.z,h*.245,h*.149,.78*(1-(p.fade||0)));
+  // cast() puts the party first. Project their contacts with their feet.
+  if(taproom.locked&&(p===player||p===townies[0]||p===townies[1]))partyShadows=geo.length/12
  }
  if(aim){let [x,z]=aim.at(-1);shadow(x,foot(x,z)+.035,z,.24+.035*Math.sin(time*6),.23,1,12)}
  shadows=mesh(shadows);
@@ -5785,7 +5776,6 @@ function animate(){
  sparks=mesh(sparks);
 }
 let scene,post,world,targets,depth,reflection,through,texPlants,texHouses,texLeaves,texSod,texMat,dummyDepth;
-let streetDepth;
 function dimensions(){
  const ratio=innerWidth/innerHeight;
  let w=innerWidth,h=innerHeight;
@@ -5796,8 +5786,6 @@ function dimensions(){
  can.width=Math.round(dpr*w);can.height=Math.round(dpr*h);
  if(through)G.deleteTexture(through);
  through=tex(null,can.width,can.height);
- if(streetDepth)G.deleteTexture(streetDepth);
- streetDepth=realm?tex(null,can.width,can.height,true):null;
  targets=fb(can.width,can.height,false,targets);reflection=fb(Math.floor(can.width*.62),Math.floor(can.height*.62),false,reflection)
 }
 const uniformCache=new Map;
@@ -5835,7 +5823,7 @@ function props(mainPass=false){
   if(mainPass){
    overFigures(false);
    G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
-   draw(realm.ao);draw(shadows);
+   draw(realm.ao);draw(shadows,partyShadows);
    G.disable(G.BLEND);G.depthMask(true)
   }
   return
@@ -5866,7 +5854,7 @@ function props(mainPass=false){
   }
   overFigures(false);
   G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
-  if(layer===3)draw(world.ao);draw(shadows);
+  if(layer===3)draw(world.ao);draw(shadows,partyShadows);
   G.disable(G.BLEND);G.depthMask(true);
   if(mask)prepareSight()
  }
@@ -5905,24 +5893,27 @@ function renderWorld(){
  G.disable(G.DEPTH_TEST);params(post,null,3);
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
  const composite=realm?.indoor&&taproom.overlap;
- if(realm?.indoor)G.uniform2f(loc(post,'passage'),composite?taproom.amount:1,taproom.sill);
+ if(realm?.indoor)G.uniform1f(loc(post,'passage'),taproom.opacity);
  if(composite){
-  bind(post,'streetDepth',2,streetDepth);
   G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA)
  }
  G.bindVertexArray(null);G.drawArrays(G.TRIANGLES,0,3);
  if(composite)G.disable(G.BLEND);
- // During the overlap keep the street depth for objects on our side of
- // the jamb. Swap attachments on the GPU without copying the image.
- if(!realm?.indoor&&taproom.overlap){
-  [targets.d,streetDepth]=[streetDepth,targets.d];
-  G.bindFramebuffer(G.FRAMEBUFFER,targets.buf);
-  G.framebufferTexture2D(G.FRAMEBUFFER,G.DEPTH_ATTACHMENT,G.TEXTURE_2D,targets.d,0);
-  G.bindFramebuffer(G.FRAMEBUFFER,null)
- }
+}
+function drawPassingParty(){
+ // At the doorway the party is in front of both backgrounds. Render the
+ // same animated meshes once, with normal self-occlusion and outlines.
+ G.enable(G.DEPTH_TEST);
+ paintFigures(true);
+ G.disable(G.DEPTH_TEST);
+ params(scene,null,0);
+ G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
+ draw(shadows,0,partyShadows);
+ G.disable(G.BLEND);
+ overFigures(false,true)
 }
 function render(){
- if(taproom.locked)taproom.drawCross(renderWorld);
+ if(taproom.locked)taproom.drawCross(renderWorld,drawPassingParty);
  else renderWorld();
  drawDuel();
  if(realm)realm.update();
