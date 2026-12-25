@@ -6,7 +6,7 @@
 #challenge:before,#challenge svg{animation:floatSword 2.4s ease-in-out infinite}
 @keyframes floatSword{50%{translate:0 -3px}}
 #challenge:hover:before{background:#bc493c}
-#duel{color:#fff4da;text-align:center;font-size:clamp(12px,1.55vh,17px);text-shadow:0 2px 4px #070d14,0 0 10px #061020;
+#duel{color:#fff4da;text-align:center;font-size:clamp(12px,1.85vh,17px);text-shadow:0 2px 4px #070d14,0 0 10px #061020;
  background:linear-gradient(180deg,#091226b8,transparent 28%,transparent 70%,#090c15a6)}
 #duel:not([hidden]){animation:showDuel .32s ease-out both}
 @keyframes showDuel{from{opacity:0}to{opacity:1}}
@@ -29,4 +29,79 @@ body.fighting #out{cursor:default}
  #duel button{padding:8px 7px;letter-spacing:0}#duel #act{min-width:4.5em}
  #duel nav{padding:3px;gap:2px}#tactic{font-size:12px;letter-spacing:0}
  #challenge{transform:translate(-50%,-50%) scale(.85)}
+}
+
+#duel [hidden]{display:none}
+#duel header{top:4%}
+#duel footer{bottom:max(3.4%,env(safe-area-inset-bottom))}
+#tactic{padding:0 8px;text-wrap:balance}
+#duel nav,#squad,#modes,.bookHead,.bookFoot,.allies,.choices{display:flex;align-items:center}
+#squad,#modes{pointer-events:auto;gap:6px}
+#modes{color:#fbeed2;background:#101925e8;box-shadow:0 4px 28px #060e1d55;border:1px solid #d6ab646e;border-radius:6px;padding:4px}
+#modes span{font:600 1.21em "Songti SC",serif;color:#ffda93;margin:0 1.1em}
+#duel #modes button{padding:.55em 1em}
+#duel #intel{border-left:1px solid #fff2d034;color:#ffe4b2}
+#duel #round{letter-spacing:.09em}
+.knight{--tone:#a3d5ff}.witch{--tone:#dcb3ff}.traveler{--tone:#a9ecc4}.hunter{--tone:#9fedef}
+#duel .member{display:grid;justify-items:start;gap:.22em;min-width:9em;border:1px solid #f7ecc160;background:linear-gradient(150deg,#192334ef,#101822f5);border-radius:6px;box-shadow:0 2px 12px #0e111e52;padding:.68em 1em}
+#duel .member:last-child{margin-left:9px;background:#121626dc;border-style:dashed}
+#duel .member b,.allies button{color:var(--tone)}
+#duel .member b{font-size:1.15em;display:flex;align-items:center;gap:.58em;max-width:9em;overflow:hidden}
+.member i,.entry i{font:normal .77em serif;color:#f7d697;border:1px solid #c8995766;border-radius:2px;padding:.14em .24em}
+.member span{font-size:.95em;letter-spacing:.025em;max-width:9em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#duel .member:hover,#duel .member[aria-pressed=true]{border-color:#ffe4a7;background:#392c26;box-shadow:0 0 13px #ffdfa141}
+#duel .member[aria-pressed=true]{transform:translateY(-4px)}
+#duel button:disabled{opacity:.4;cursor:default}
+#duel :is(#again,#loadout){color:#ffe2a0}
+#book{width:min(580px,94vw);max-width:94vw;max-height:91dvh;padding:0;overflow:auto;overscroll-behavior:contain;color:#fcf0d4;background:linear-gradient(140deg,#1b2a3b,#131826);border:1px solid #dbb97f99;border-radius:10px;box-shadow:0 22px 74px #0009;text-align:left;font:14px/1.6 system-ui,sans-serif}
+#book::backdrop{background:#070d1e7a;backdrop-filter:blur(4px)}
+#sheets{padding:15px 22px 20px}#book b{color:#ffdea1}
+.bookHead,.bookFoot{justify-content:space-between;gap:10px}
+.bookHead{position:sticky;top:0;background:#152133fa;padding:12px 22px;border-bottom:1px solid #ffebbf33;z-index:1}
+.bookHead b{font:600 22px "Songti SC",serif;letter-spacing:.13em}
+#bookClose{padding:5px 22px;background:#edc080;color:#211925;font-weight:600}
+#book p{margin:.5em 0}
+.allies{gap:3px}.allies button{flex:1;padding:8px 2px;overflow:hidden;letter-spacing:0}
+.boon{margin:12px 0;padding:12px 14px;border-left:2px solid #e9bf7d;background:#070e1e61}
+.boon small{display:block;color:#d6e4f1}
+#book .boon p{margin:.2em 0 0}
+.choices{flex-wrap:wrap;gap:10px;margin:14px 0}
+.choices label{flex:1;color:#c0cee0;font-size:.92em}
+.choices select{display:block;margin-top:4px;color:#fff4dc;background:#263649;border:1px solid #c1def040;font:inherit;font-size:14px;min-height:38px;padding:5px;border-radius:4px;width:100%;cursor:pointer}
+.bookFoot{font-size:13px;color:#b6c7d7;margin-top:17px;border-top:1px solid #ffffff22;padding-top:12px}
+.bookFoot button{border:1px solid #d8be8f66;color:#f8d69b;padding:6px}
+.entry{display:flex;gap:12px;align-items:baseline;border-top:1px solid #dce9ff19;padding:8px 2px}
+.entry i{font-size:13px;padding:.1em .4em}.entry small{display:block;color:#b4c6dc;font-size:.92em}
+.entry.differs{background:#f4c97921;color:#ffdb96}
+@media(max-height:530px),(max-width:680px){
+ #duel header{top:2.5%;gap:5px}
+ #duel footer{bottom:2%;gap:5px}
+ #duel #round,#tactic{font-size:12px;letter-spacing:0}
+ #duel .member{padding:5px 8px;min-width:7em;gap:2px}
+ #duel .member b{font-size:12px;gap:.28em}
+ #duel .member span{font-size:11px;letter-spacing:0}
+ #duel button,#duel #modes button{padding:7px 9px}
+ #duel #modes{gap:3px;padding:2px}
+ #squad{gap:4px}
+}
+@media(max-width:540px){
+ #duel .member{padding:5px 3px;min-width:0;width:23vw;justify-items:center}
+ #duel .member b{max-width:22vw;white-space:nowrap}
+ #duel .member:last-child{margin-left:0}
+ #duel .member span{font-size:10px;max-width:21vw}
+ #duel header{gap:3px}
+ #duel #round{font-size:11px}
+ #duel footer{gap:3px}
+ #sheets{padding:10px 13px 15px}.bookHead{padding:9px 13px}
+ .allies{flex-wrap:wrap}.allies button{flex-basis:43%}
+ .choices label{flex-basis:44%}
+ #duel button{padding:7px}
+}
+@media(max-width:540px) and (orientation:portrait){
+ #duel{font-size:12px}
+ #duel.preparing #tactic{position:absolute;bottom:calc(100% + 123px);font-size:11px;line-height:1.35}
+ #duel footer{bottom:1.3%}
+ #duel .member{padding:4px 2px}
+ #duel #modes button{padding:5px 7px}
+ #duel header{top:1%}
 }

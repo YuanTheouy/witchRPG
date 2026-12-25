@@ -20,7 +20,7 @@ function drawDuel(){
   return
  }
  const d=fight;
- if(!['ready','play','win'].includes(d.phase)){spell.style.display='none';return}
+ if(!['ready','play'].includes(d.phase)&&!finished()){spell.style.display='none';return}
  if(spell.width!==can.width||spell.height!==can.height){spell.width=can.width;spell.height=can.height}
  spell.style.display='block';
  ink.setTransform(spell.width/r.width,0,0,spell.height/r.height,0,0);ink.clearRect(0,0,r.width,r.height);
@@ -29,23 +29,35 @@ function drawDuel(){
  if(d.phase==='play')paintSkill(d.frame,r,size);
  for(const [id,p] of Object.entries(team)){
   const before=f.before[id];
-  if(p.gone||p.fade>0||before.hp===0)continue;
+  if(before.bench||p.gone||p.fade>0||before.hp===0)continue;
   const {x,y,unit}=anchorAt(p,1.23,r);
   const w=Math.min(unit*.72,76*size),h=Math.max(3,4*size),friend=before.friend;
-  const hp=prep?before.hp:p.hp;
+  const hp=prep||p.hp==null?before.hp:p.hp;
   ink.save();ink.translate(Math.round(x),Math.round(y));
   ink.shadowColor='#09101d';ink.shadowBlur=4;ink.shadowOffsetY=1;
-  const active=actor===id&&!prep&&d.phase==='play';
+  const seat=d.roster.formation.indexOf(id);
+  const active=prep?seat>=0&&d.selected===seat:actor===id&&d.phase==='play';
   ink.fillStyle=active?'#ffdf97':'#19121f';ink.fillRect(-w/2-2,-2,w+4,h+4);
   ink.shadowBlur=0;ink.shadowOffsetY=0;
   ink.fillStyle='#372b3c';ink.fillRect(-w/2-1,-1,w+2,h+2);
   ink.fillStyle=friend?'#80e3be':'#ff8474';ink.fillRect(-w/2,0,w*hp/before.max,h);
   ink.fillStyle='#fff8d95c';ink.fillRect(-w/2,0,w*hp/before.max,1);
-  if(prep&&r.width>570){
-   ink.textAlign='center';ink.fillStyle='#fff6df';ink.shadowBlur=3;ink.shadowOffsetY=1;
+  if(r.width>570||!prep){
+   ink.textAlign='center';ink.fillStyle=active?'#ffe29c':'#fff6df';ink.shadowBlur=3;ink.shadowOffsetY=1;
    ink.font='600 '+clamp(size*14,10,21)+'px system-ui,sans-serif';
-   ink.lineWidth=2.5;ink.strokeStyle='#131121a0';
-   const text=names[id];ink.strokeText(text,0,-8);ink.fillText(text,0,-8)
+   ink.lineWidth=2.5;ink.strokeStyle='#131121d0';ink.lineJoin='round';
+   const label=(text,dy)=>{ink.strokeText(text,0,dy);ink.fillText(text,0,dy)};
+   if(prep)label((friend?['前 · ','中 · ','后 · '][seat]:'')+names[id],-8);
+   else if(hp>0){
+    const state=t>=f.hit?f.after[id]:before;
+    const status=[state.shield?'盾 '+state.shield:'',state.echo?'月影':'',state.seed?'花种':'',state.ice?'霜印':'',
+     state.broken?'破甲':'',state.chilled?'减攻':''].filter(Boolean).join(' ');
+    label(String(hp),-6);
+    if(status&&!finished()){
+     ink.fillStyle=friend?'#a7f6f2':'#ffd48a';
+     label(status,-9-clamp(size*14,10,21))
+    }
+   }
   }
   ink.restore()
  }
@@ -57,14 +69,14 @@ function drawDuel(){
   ink.fillStyle=e.amount>0?'#adffd9':f.before[e.id].friend?'#ffb18b':'#fff4ca';
   ink.strokeStyle='#311928';ink.lineWidth=4*size;ink.lineJoin='round';ink.textAlign='center';
   ink.font='bold '+(size*(29+13*Math.sin(pi*clamp(a/.24,0,1))))+'px Georgia,serif';
-  const n=(e.amount>0?'+':'')+e.amount;ink.strokeText(n,0,0);ink.fillText(n,0,0);ink.restore()
+  const n=e.amount?(e.amount>0?'+':'')+e.amount:'抵挡';ink.strokeText(n,0,0);ink.fillText(n,0,0);ink.restore()
  }
 }
 function paintSkill({f,dt:t,impact},r,s){
  const at=(id,y=.58)=>anchorAt(team[id],y,r);
  const src=at(f.id),key=f.key;
- const magic=key==='连锁闪电'||key==='雷枪',heal=key==='治疗术',arrow=key.endsWith('箭');
- const hue=magic?'#a497ff':heal?'#83fac2':arrow?'#78deff':key==='吟唱'?'#e984fa':'#ffae66';
+ const magic=key==='雷枪',heal=key==='治疗术'||key==='花种绽放',arrow=key==='炎矢'||key==='烈焰风暴';
+ const hue=magic?'#a497ff':heal?'#83fac2':arrow?'#ff6842':'#ffae66';
  ink.save();ink.globalCompositeOperation='lighter';ink.lineCap='round';
  function stroke(points,w,color){
   ink.beginPath();for(const [x,y] of points)ink.lineTo(x,y);
@@ -83,8 +95,22 @@ function paintSkill({f,dt:t,impact},r,s){
   const star=Array.from({length:9},(_,i)=>[Math.cos(.75*pi*i)*rad,Math.sin(.75*pi*i)*rad]);
   stroke(star,1.3*s,'#ffe6b5');ink.restore()
  }
+ if(f.gift&&impact>=0){
+  // Follow both figures on the return from a lunge, including camera motion.
+  const dest=at(f.gift.to,.78),u=clamp(impact/(f.len-f.hit),0,1);
+  const tint={护盾:'#80c3ff',花种:'#77ed91',霜印:'#78eaff',月影:'#d1a1ff'}[f.gift.key];
+  const trail=[];
+  for(let j=0;j<=16;j++){
+   const a=clamp(u*1.27-.39*(1-j/16),0,1);
+   trail.push([mix(src.x,dest.x,a),mix(src.y,dest.y,a)-Math.sin(pi*a)*src.unit*.53])
+  }
+  ink.save();ink.globalAlpha=Math.sin(pi*u)**.6;
+  stroke(trail,4.5*s,tint);stroke(trail,1.45*s,'#fff9ec');
+  const [x,y]=trail.at(-1);glow(x,y,16*s,tint);glow(x,y,6*s,'#fffceb');
+  ink.restore()
+ }
  const charge=curve(t,0,.35)*(1-curve(impact,-.05,.27));
- if((magic||heal||key==='吟唱')&&charge){
+ if((magic||heal||arrow)&&charge){
   sigil(at(f.id,.05),src.unit*(.36+.24*charge),charge*.87);
   ink.globalAlpha=charge*.76;glow(src.x+src.unit*(f.before[f.id].friend?.3:-.3),src.y,src.unit*.34,hue)
  }
@@ -110,11 +136,6 @@ function paintSkill({f,dt:t,impact},r,s){
    glow(x,y,20*s,hue)
   }
   if(heal&&a>-.38&&a<.76)sigil(at(e.id,.05),b.unit*.49,curve(a,-.38,0)*(1-curve(a,.14,.76)));
-  if(f.cover&&a>-.56&&a<.46){
-   ink.globalAlpha=curve(a,-.56,-.18)*(1-curve(a,.12,.46));
-   ink.beginPath();ink.ellipse(b.x+.29*b.unit,b.y,.15*b.unit,.47*b.unit,-.16,0,pi*2);
-   ink.strokeStyle='#8ddfff';ink.lineWidth=4*s;ink.stroke()
-  }
   if(a<-.16||a>.58)continue;
   if(!magic&&!arrow&&!heal){
    const u=curve(a,-.16,.17),dir=key==='贯阵突刺'?.1:.92;

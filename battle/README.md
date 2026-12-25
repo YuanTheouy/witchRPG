@@ -1,6 +1,8 @@
 # 魔女 RPG · 战斗系统
 
-两版战斗共用 `data.js` 和 `engine.js`。当前的[西桥一维战斗](line-demo/)用于对照站位，下面的六格原型保留了完整战术编辑和复盘功能。
+小镇当前使用 [西桥编成战斗](BRIDGE.md) 和 `bridge.js`。在仓库根目录执行 `node build.cjs`，打开 `dist/index.html`，点桥上双剑可试玩。
+
+以下两版为此前的独立原型，共用 `data.js` 和 `engine.js`，可用来对照。
 
 | 版本 | 试玩方式 |
 | --- | --- |

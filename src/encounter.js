@@ -15,6 +15,12 @@ for(const id of ['witch','hunter','traveler']){
  if(look)names[id]=look.name
 }
 let fight=null,approach=null;
+const B=BridgeBattle;
+let squadPlan=B.plan(),lastResult=null;
+const clean=str=>String(str).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const who=id=>clean(names[id]);
+const shortName=id=>names[id].replace('守桥骑士','骑士').replace('魔女','');
+const finished=()=>fight&&['win','loss','limit'].includes(fight.phase);
 const enabledDuel=()=>!realm?.indoor&&!sceneData&&!editing&&layer>1&&!realm?.active&&!(realm?.zoom>.01);
 function enemyAt(e){
  if(!enabledDuel()||document.body.classList.contains('hide'))return false;
@@ -42,25 +48,20 @@ function snapshot(){
 function cameraState(){return {lookX,lookZ,lens,blend,cameraLift}}
 function enterDuel(){
  const home=snapshot();
- fight={phase:'enter',elapsed:0,from:home,home,cam:cameraState(),far:false,
-  hidden:document.body.classList.contains('hide'),paused:false,rate:1,reel:BattleLine.create(false)};
+ fight={phase:'enter',elapsed:0,from:home,home,cam:cameraState(),selected:-1,
+  hidden:document.body.classList.contains('hide'),paused:false,rate:2,roster:B.init(squadPlan)};
  document.body.classList.remove('hide');
  document.body.classList.add('fighting');
  $('bar').inert=true;$('challenge').hidden=true;
  for(const p of Object.values(team))p.moving=false;
  duelUI()
 }
-function toSlots(order){
+function toSlots(roster){
  const slots={};
- // X alone expresses the engine's front-to-back order. Offset the feet on
- // the deck instead of changing queue positions or mirroring the two lines.
- const allies=[[-.46,.39,1.03],[-1.39,-.49,.74],[-2.17,.19,.96],[-3.13,-.31,.79]];
- const rivals=[[1.26,-.24,-.82],[2.19,.47,-1.08],[3.09,-.46,-.71]];
- for(const [ids,marks] of [[order,allies],[['a','b','c'],rivals]]){
-  ids.forEach((id,i)=>{
-   const [x,z,facing]=marks[i];slots[id]={x,z,facing}
-  })
+ for(const [ids,sign] of [[roster.formation,-1],[roster.enemies,1]]){
+  ids.forEach((id,i)=>slots[id]={x:.19+sign*(.79+i*1.22),z:sign*(i===1?.42:-.32),facing:-sign*(i===1?.86:1.01)})
  }
+ slots[squadPlan.order[3]]={x:-3.65,z:-.28,facing:1,fade:1};
  return slots
 }
 function moveActor(p,x,z,face){
@@ -69,20 +70,34 @@ function moveActor(p,x,z,face){
  if(p.moving)p.step+=d/.259;
  p.x=x;p.z=z;p.facing=face
 }
-function regroup(far){
- if(!fight||!['ready','win'].includes(fight.phase))return;
- if(fight.far===far&&fight.phase==='ready')return;
- Object.assign(fight,{far,phase:'swap',from:snapshot(),elapsed:0,paused:false,reel:BattleLine.create(far)});
+function regroup(){
+ if(!fight||!(fight.phase==='ready'||finished()))return;
+ Object.assign(fight,{phase:'swap',from:snapshot(),elapsed:0,paused:false,selected:-1,
+  roster:B.init(squadPlan),reel:null,frame:null});
  duelUI()
+}
+function pickSeat(i){
+ if(fight?.phase!=='ready')return;
+ const a=fight.selected;
+ if(a===i||a<0){fight.selected=a===i?-1:i;duelUI();return}
+ const line=squadPlan.order;
+ [line[i],line[a]]=[line[a],line[i]];
+ regroup()
+}
+function setEnemy(mode){
+ if(fight?.phase!=='ready'||mode===squadPlan.mode)return;
+ squadPlan.mode=mode;regroup()
 }
 function leaveDuel(){
  if(!fight||fight.phase==='return')return;
+ if($('book').open)$('book').close();
  Object.assign(fight,{phase:'return',from:snapshot(),exitCam:cameraState(),elapsed:0});
  duelUI()
 }
 function finishDuel(){
  for(const [id,p] of Object.entries(team)){
   Object.assign(p,fight.home[id],{jump:0,lean:0,nod:0,flinch:0,gone:false,fade:0,moving:false});
+  delete p.hp
  }
  document.body.classList.toggle('hide',fight.hidden);
  document.body.classList.remove('fighting');$('bar').inert=false;
@@ -90,10 +105,11 @@ function finishDuel(){
 }
 function actDuel(){
  if(!fight)return;
- if(fight.phase==='win'){leaveDuel();return}
+ if(finished()){leaveDuel();return}
  if(fight.phase==='ready'){
-  fight.phase='play';fight.elapsed=fight.reel.steps[1].start;
-  fight.frame=BattleLine.at(fight.reel,fight.elapsed)
+  fight.reel=B.create(squadPlan);
+  fight.phase='play';fight.elapsed=0;
+  fight.frame=B.at(fight.reel,0);fight.selected=-1;
  }else if(fight.phase==='play')fight.paused=!fight.paused;
  duelUI()
 }
@@ -101,33 +117,82 @@ function changeRate(){
  if(fight?.phase!=='play')return;
  fight.rate=fight.rate===1?2:fight.rate===2?4:1;duelUI()
 }
+function seekAction(i){
+ const d=fight;
+ if(d?.phase!=='play')return;
+ const a=d.reel.steps[Math.min(d.reel.steps.length-1,Math.max(i,1))];
+ d.elapsed=a.start+Math.max(0,a.len-.001);
+ d.paused=true;sampleDuel();
+ duelUI()
+}
 function duelKey(e){
- if(e.repeat)return;
+ if(e.repeat||$('book').open)return;
  if(document.activeElement.tagName==='BUTTON'&&['Enter','Space'].includes(e.code))return;
- const fn={Escape:leaveDuel,Digit2:()=>regroup(false),Digit4:()=>regroup(true),KeyF:full,Space:actDuel,Enter:actDuel,KeyX:changeRate}[e.code];
+ const fn={Escape:leaveDuel,KeyF:full,Space:actDuel,Enter:actDuel,KeyX:changeRate,
+  Digit1:()=>pickSeat(0),Digit2:()=>pickSeat(1),Digit3:()=>pickSeat(2),Digit4:()=>pickSeat(3),
+  ArrowRight:()=>seekAction(fight.frame?.i+1),ArrowLeft:()=>seekAction(fight.frame?.i-1)}[e.code];
  if(fn){e.preventDefault();fn()}
 }
-for(const [id,fn] of Object.entries({challenge,back:leaveDuel,second:()=>regroup(false),fourth:()=>regroup(true),act:actDuel,rate:changeRate})){
+for(const [id,fn] of Object.entries({challenge,back:leaveDuel,again:regroup,act:actDuel,rate:changeRate,
+ spear:()=>setEnemy(0),raid:()=>setEnemy(1),prevStep:()=>seekAction(fight.frame.i-1),nextStep:()=>seekAction(fight.frame.i+1),
+ loadout:()=>openBook('skills'),intel:()=>openBook('intel'),ledger:()=>openBook('log')})){
  $(id).onclick=()=>{can.focus({preventScroll:true});fn()}
 }
-function duelUI(){
- const {phase,frame,far,rate,paused}=fight;
- const prep=phase==='ready',win=phase==='win',play=phase==='play';
- $('duel').hidden=!(prep||play||win);
- if($('duel').hidden)return;
- const status=prep?'西 桥  ·  布 阵':win?'西 桥  ·  终 局':'第 '+frame.f.round+' 轮   /   '+names[frame.actor];
- const action=prep?'桥头交锋':win?'战斗胜利':frame.label;
- let line=prep?(far?'月亮避开枪锋，但骑士无法替她挡下突袭。':'骑士能挡下突袭，长枪仍会刺穿前两位。'):frame.note;
- if(win)line='全员生还　·　月亮 '+frame.f.after.witch.hp+' / '+frame.f.after.witch.max+'　·　'+frame.f.round+' 轮';
- line=line.replaceAll('旅人','花魔女').replaceAll('猎人','雪魔女').replace('三名守卫都已潮湿','守卫沾上了河水');
- for(const [id,str] of Object.entries({round:status,skill:action,tactic:line,
-  second:win?'再战 · 二位':'月亮 · 二位',fourth:win?'再战 · 四位':'月亮 · 四位',
-  act:win?'返回西桥':prep?'开战':paused?'继续':'暂停',rate:rate+'×'})){
-  if($(id).textContent!==str)$(id).textContent=str
+$('squad').onclick=e=>{
+ const b=e.target.closest('[data-seat]');
+ if(b){can.focus({preventScroll:true});pickSeat(+b.dataset.seat)}
+};
+function sampleDuel(){
+ const d=fight,prev=d.frame;
+ d.frame=B.at(d.reel,d.elapsed);
+ if(d.frame.i===d.reel.steps.length-1){
+  d.phase=d.reel.ended;d.previous=lastResult;
+  lastResult={mode:squadPlan.mode,reel:d.reel}
  }
- $('rate').hidden=!play;$('back').hidden=win;
- $('second').hidden=$('fourth').hidden=play;
- $('second').setAttribute('aria-pressed',String(!far));$('fourth').setAttribute('aria-pressed',String(far))
+ if(prev?.i!==d.frame.i)duelUI()
+}
+function effectText(f,full=false){
+ const text=f.blows.map(e=>(full?names[e.id]:shortName(e.id))+' '+(e.amount>0?'+':'')+e.amount).join('　');
+ return text||f.reason
+}
+function duelUI(){
+ const {phase,frame,rate,paused,selected}=fight;
+ const prep=phase==='ready',done=finished(),play=phase==='play';
+ $('duel').hidden=!(prep||play||done);
+ if($('duel').hidden)return;
+ const p=squadPlan;
+ $('squad').hidden=$('modes').hidden=!prep;
+ $('duel').classList.toggle('preparing',prep);
+ $('skill').hidden=prep;
+ $('back').hidden=done;$('act').textContent=prep?'开战':done?'返回西桥':paused?'继续':'暂停';
+ $('loadout').hidden=!prep;$('again').hidden=!done;$('ledger').hidden=!done;
+ $('rate').hidden=!play;$('rate').textContent=rate+'×';
+ $('prevStep').hidden=$('nextStep').hidden=!play||!paused;
+ $('prevStep').disabled=!play||frame.i===1;
+ if(prep){
+  $('spear').setAttribute('aria-pressed',String(!p.mode));
+  $('raid').setAttribute('aria-pressed',String(!!p.mode));
+  $('round').textContent=p.mode?'刺客和咒术师集中打队尾，枪卫最后出手。':'枪卫打前两位，刺客追残血，咒术师打全队。';
+  $('tactic').textContent=selected<0?'四选三，点两人换位。出招后把能力传给下一位。':
+    B.stats[p.order[selected]].gift+' · '+B.stats[p.order[selected]].hint;
+  $('squad').innerHTML=p.order.map((id,i)=>{
+   const s=B.stats[id];
+   const label=['前','中','后','备'][i];
+   return '<button data-seat="'+i+'" class="member '+id+'" aria-pressed="'+(i===selected)+'"><b><i>'+label+'</i>'+who(id)+'</b><span>'+
+    (i<2?s.gift+' → '+clean(shortName(p.order[i+1])):i===2?'收尾 · 不回传':s.gift+' · 替补')+'</span></button>'
+  }).join('');
+  return
+ }
+ const f=frame.f,r=fight.reel;
+ $('round').textContent='第 '+f.round+' 轮　/　'+(done?'西桥对练':names[frame.actor]);
+ $('skill').textContent=done?({win:r.survivors.length===3?'全员生还':'战斗胜利',loss:'全队倒下',limit:'六轮未决'}[phase]):frame.label;
+ if(done){
+  $('tactic').textContent='我方 '+r.survivors.length+'/3 生还　·　敌方 '+r.enemies.filter(id=>r.units[id].hp).length+'/3 在场　·　战报可查每步原因';
+ }else{
+  const notes=[...f.notes];
+  if(f.gift)notes.push(f.gift.key+' → '+shortName(f.gift.to));
+  $('tactic').textContent=notes.join('　·　')||f.reason||effectText(f)
+ }
 }
 function placeCamera(a,b,t){
  lookX=mix(a.lookX,b.lookX,t);lookZ=mix(a.lookZ,b.lookZ,t);
@@ -136,60 +201,61 @@ function placeCamera(a,b,t){
  setCamera(blend*blend*(3-2*blend))
 }
 function advanceDuel(){
- const d=fight,{phase,reel}=d;
+ const d=fight,{phase,roster}=d;
  const back=phase==='return',swap=phase==='swap',play=phase==='play';
- if(play&&d.paused)return;
- d.elapsed+=dt*(play?d.rate:1);
- const span=back?1.42:swap?.78:1.64;
+ if(!play||!d.paused)d.elapsed+=dt*(play?d.rate:1);
+ const span=back?1.42:swap?.54:1.64;
  const u=clamp(d.elapsed/span,0,1),ease=u*u*u*(u*(u*6-15)+10);
- const position=back?d.home:toSlots(reel.formation);
- const focus={lookX:.025,lookZ:.56,lens:Math.max(5.16,8.61*can.height/(can.width*street.scale)),blend:1,cameraLift:0};
+ const position=back?d.home:toSlots(roster);
+ const focus={lookX:.16,lookZ:.43,lens:Math.max(5.12,8.61*can.height/(can.width*street.scale)),blend:1,cameraLift:0};
  if(back)placeCamera(d.exitCam,d.cam,ease);
  else if(phase==='enter')placeCamera(d.cam,focus,ease);
  else placeCamera(focus,focus,1);
  if(back||phase==='enter'||swap){
-  // Make space before crossing. Snow passes on the camera side and the
-  // knight takes the back. When leaving the far order, all four cross.
-  const lanes=swap?{witch:-.66,hunter:.18,traveler:.2}
-   :back&&d.far?{knight:-.86,witch:-.28,hunter:.87,traveler:.29}
-   :{knight:-.82,witch:-.08,hunter:.82,traveler:.03};
-  const k=curve(u,.06,.94),crossing=curve(u,0,.23)*(1-curve(u,.77,.99));
+  // Enter three separate lanes before changing the left-to-right order.
+  // A fourth actor disappears on the way out before the reserve steps in.
+  const k=curve(u,.13,.87),crossing=curve(u,0,.23)*(1-curve(u,.77,1));
+  const crossingSides=[roster.formation,roster.enemies].map(ids=>
+   ids.some(id=>Math.abs(position[id].x-d.from[id].x)>.1));
   for(const [id,p] of Object.entries(team)){
    const from=d.from[id],to=position[id];
-   const z=mix(from.z,to.z,k);
-   const facing=back?to.facing??(id==='witch'?to.dir*pi/2:id==='hunter'?-.33:.33):to.facing;
    const dir=Math.atan2(to.x-from.x,to.z-from.z);
-   const walk=curve(u,0,.24)*(1-curve(u,.62,.94))*Math.min(1,Math.abs(to.x-from.x));
-   moveActor(p,mix(from.x,to.x,k),mix(z,lanes[id]??z,crossing),facing+walk*shortest(dir-facing));
-   p.fade=from.fade*(1-curve(u,.15,.73));p.gone=p.fade>=.999;
+   const z=mix(from.z,to.z,k),ally=roster.units[id].friend;
+   const seat=(ally?roster.formation:roster.enemies).indexOf(id);
+   const lane=[0,-.77,.77][seat]*(ally?1:-1);
+   const adjust=seat>=0&&crossingSides[ally?0:1];
+   const facing=to.facing??(id==='witch'?to.dir*pi/2:id==='hunter'?-.33:.33);
+   const walk=curve(u,0,.24)*(1-curve(u,.62,.94))*Math.min(1,Math.hypot(to.x-from.x,to.z-from.z));
+   moveActor(p,mix(from.x,to.x,k),adjust?mix(z,lane,crossing):z,facing+walk*shortest(dir-facing));
+   const fade=to.fade?curve(u,0,.22):curve(u,.74,.99);
+   p.fade=mix(from.fade,to.fade||0,fade);p.gone=p.fade>=.999;
    p.jump=from.jump*(1-k);p.lean=(p.lean||0)*(1-k);p.nod=p.flinch=0;
   }
   if(u>=1){
    if(back){finishDuel();return}
-   d.phase='ready';d.frame=BattleLine.at(reel,0);duelUI()
+   d.phase='ready';
+   d.frame={f:{key:'入场',hit:0,len:0,blows:[],before:roster.units,after:roster.units},actor:null,dt:0,impact:0};
+   duelUI()
   }
   return
  }
- if(play){
-  const previous=d.frame;d.frame=BattleLine.at(reel,d.elapsed);
-  if(d.frame.f.key==='胜利')d.phase='win';
-  if(previous.label!==d.frame.label||previous.i!==d.frame.i)duelUI()
- }
+ if(play&&!d.paused)sampleDuel();
  poseDuel(d.frame,position)
 }
-// Absolute sampling keeps the cover, leap, even the knockback continuous at 4×.
+// Sample poses from the step time so pause and rewind reproduce the same impacts.
 function poseDuel(frame,slots){
  const {f,dt:t,impact}=frame;
- const k=f.key,attack=k!=='入场'&&k!=='胜利';
- const leap=k==='突袭',strike=k==='碎甲斩',thrust=k==='贯阵突刺';
+ const k=f.key,attack=f.blows.length>0;
+ const leap=k==='突袭',strike=['碎甲斩','强击','横扫'].includes(k),thrust=k==='贯阵突刺';
  const reachOut=curve(t,Math.max(0,f.hit-(leap?1.23:.49)),f.hit)*(1-curve(t,f.hit+.09,f.len-.06));
  const beat=curve(impact,-.2,0)*(1-curve(impact,.02,.36));
  const contact=f.blows[0]?.id;
  for(const [id,p] of Object.entries(team)){
+  if(f.before[id].bench){p.gone=true;p.fade=1;p.moving=false;continue}
   const slot=slots[id],sign=f.before[id].friend?1:-1;
   let {x,z,facing}=slot;
   p.jump=p.nod=p.lean=p.fade=p.flinch=0;
-  if(id===f.id&&attack){
+  if(id===f.id&&attack&&k!=='花种绽放'){
    p.lean=-.12*beat;p.nod=.15*beat;
    facing+=sign*.24*reachOut;
    if(leap||strike||thrust){
@@ -201,10 +267,6 @@ function poseDuel(frame,slots){
    }else{
     x+=sign*.19*reachOut;z+=.17*reachOut;p.jump=.082*reachOut;
    }
-  }
-  if(f.cover&&id==='knight'){
-   const block=curve(t,.77,1.22)*(1-curve(t,1.73,2.45));
-   z=mix(z,slots.witch.z+.32,block);p.lean=.13*block
   }
   let hp=f.before[id].hp;
   for(const e of f.blows)if(e.id===id&&t>=e.at){
