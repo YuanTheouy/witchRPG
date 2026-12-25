@@ -103,4 +103,21 @@ function test(){
  tick(60);assert(Math.abs(figurePose(moon).gait[2])<.001,'recoil settles');
  console.log('Outfit slots, validation, steering, stride & settle OK');
  console.log('3D mesh indices, resident and doorway scale, depth, head picking at three distances, continuous steering, release, planted feet and turn OK')
+
+ // Crossing the door changes the raster step twice, without changing
+ // the canvas. Only a genuine canvas resize may replace the attachment.
+ let allocations=0;
+ globalThis.G={bindFramebuffer(){},clearColor(){},clear(){}};
+ globalThis.fb=(w,h)=>({w,h,buf:++allocations});
+ const widths=[];
+ drawFigures=target=>{assert.equal(target.buf,allocations);widths.push(target.w)};
+ can.width=1800;can.height=1071;scale=1;layer=3;
+ for(const size of [15,4,11,4,15]){
+  lens=size;paintFigures()
+ }
+ assert.equal(allocations,1);
+ assert(widths[1]<widths[0]&&widths[0]===widths[4]);
+ can.width=1280;can.height=720;paintFigures();
+ assert.equal(allocations,2);
+ console.log('Character buffer reused across zoom steps and replaced on resize OK')
 }

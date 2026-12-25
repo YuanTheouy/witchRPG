@@ -170,11 +170,12 @@ const figureComposite=`#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D hues,distances;
+uniform ivec2 gridSize;
 uniform bool hidden;
 in vec2 st;
 out vec4 col;
 void main(){
- ivec2 size=textureSize(hues,0);
+ ivec2 size=gridSize;
  ivec2 t=ivec2(st*vec2(size));
  vec4 src=texelFetch(hues,t,0);
  float d=texelFetch(distances,t,0).x;

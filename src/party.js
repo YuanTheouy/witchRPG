@@ -201,14 +201,20 @@ function paintFigures(){
  // scale. Only group pixels when the projected character has room for it.
  const step=Math.max(1,Math.round(can.height*heights[MOON]/(lens*scale*108)));
  const w=Math.ceil(can.width/step),h=Math.ceil(can.height/step);
- if(!figureBuffer||figureBuffer.w!==w||figureBuffer.h!==h)figureBuffer=fb(w,h,false,figureBuffer);
+ // Keep the attachment at canvas size. Reallocating its depth texture
+ // on each zoom step can stall until the GPU has finished the prior pass.
+ if(!figureBuffer||figureBuffer.w!==can.width||figureBuffer.h!==can.height){
+  figureBuffer=fb(can.width,can.height,false,figureBuffer)
+ }
+ figureBuffer.grid={buf:figureBuffer.buf,w,h};
  G.bindFramebuffer(G.FRAMEBUFFER,figureBuffer.buf);G.clearColor(0,0,0,0);
  G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);
- drawFigures(figureBuffer,0)
+ drawFigures(figureBuffer.grid,0)
 }
 function overFigures(hidden){
  const shader=outlineProgram;
  G.useProgram(shader);G.bindVertexArray(null);
+ G.uniform2i(loc(shader,'gridSize'),figureBuffer.grid.w,figureBuffer.grid.h);
  bind(shader,'hues',0,figureBuffer.color);bind(shader,'distances',1,figureBuffer.d);
  G.uniform1i(loc(shader,'hidden'),+hidden);
  G.drawArrays(G.TRIANGLES,0,3);
