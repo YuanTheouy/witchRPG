@@ -175,13 +175,15 @@ function changeLook(i,item){
  if(prev&&item&&['outfit','cut','pin'].every(k=>prev[k]===item[k])&&prev.palette.join()===item.palette.join())return;
  dressFigure(i,item,figures[i])
 }
-function drawFigures(target,pass){
+function drawFigures(target,pass,partyOnly=false){
  if(layer<2)return;
  const shader=figureProgram;
  params(shader,target,pass);
  bind(shader,'shadeMap',3,pass===1?dummyDepth:depth.d);
  for(const f of cast()){
   if(f.gone)continue;
+  const member=f===player||f===townies[0]||f===townies[1];
+  if(pass===0&&taproom.locked&&member!==partyOnly)continue;
   const model=figures[f.style],state=figurePose(f);
   state.anchor[1]+=(f.jump||0)+(f.lift||0);
   state.anchor[3]*=1-(f.fade||0);
@@ -189,13 +191,12 @@ function drawFigures(target,pass){
   state.turn[2]+=f.nod||0;
   state.mood[0]=Math.max(state.mood[0],f.flinch||0);
   for(const key of ['anchor','turn','motion','mood','gait','hands'])G.uniform4fv(loc(shader,key),state[key]);
-  const member=f===player||f===townies[0]||f===townies[1];
   G.uniform1f(loc(shader,'member'),member?1:.5);
   G.bindVertexArray(model.vao);
   G.drawElements(G.TRIANGLES,model.count,G.UNSIGNED_SHORT,0)
  }
 }
-function paintFigures(){
+function paintFigures(partyOnly=false){
  if(layer<2)return;
  // A second pixel of outline used to eat up the tiny earrings at street
  // scale. Only group pixels when the projected character has room for it.
@@ -209,16 +210,16 @@ function paintFigures(){
  figureBuffer.grid={buf:figureBuffer.buf,w,h};
  G.bindFramebuffer(G.FRAMEBUFFER,figureBuffer.buf);G.clearColor(0,0,0,0);
  G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);
- drawFigures(figureBuffer.grid,0)
+ drawFigures(figureBuffer.grid,0,partyOnly)
 }
-function overFigures(hidden){
+function overFigures(hidden,finalPass=false){
  const shader=outlineProgram;
  G.useProgram(shader);G.bindVertexArray(null);
  G.uniform2i(loc(shader,'gridSize'),figureBuffer.grid.w,figureBuffer.grid.h);
  bind(shader,'hues',0,figureBuffer.color);bind(shader,'distances',1,figureBuffer.d);
  G.uniform1i(loc(shader,'hidden'),+hidden);
  G.drawArrays(G.TRIANGLES,0,3);
- params(scene,targets,0)
+ if(!finalPass)params(scene,targets,0)
 }
 function drawHearts(){
  if(!pat||layer<2)return;

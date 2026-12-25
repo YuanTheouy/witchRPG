@@ -213,12 +213,15 @@ function advance(){
  }
  taproom.update()
 }
-let shadows,sparks;
+let shadows,sparks,partyShadows=0;
 function animate(){
+ partyShadows=0;
  for(const p of cast()){
   if(p.gone)continue;
   const h=heights[p.style];
-  shadow(p.x,foot(p.x,p.z)+.018,p.z,h*.245,h*.149,.78*(1-(p.fade||0)))
+  shadow(p.x,foot(p.x,p.z)+.018,p.z,h*.245,h*.149,.78*(1-(p.fade||0)));
+  // cast() puts the party first. Project their contacts with their feet.
+  if(taproom.locked&&(p===player||p===townies[0]||p===townies[1]))partyShadows=geo.length/12
  }
  if(aim){let [x,z]=aim.at(-1);shadow(x,foot(x,z)+.035,z,.24+.035*Math.sin(time*6),.23,1,12)}
  shadows=mesh(shadows);
@@ -236,7 +239,6 @@ function animate(){
  sparks=mesh(sparks);
 }
 let scene,post,world,targets,depth,reflection,through,texPlants,texHouses,texLeaves,texSod,texMat,dummyDepth;
-let streetDepth;
 function dimensions(){
  const ratio=innerWidth/innerHeight;
  let w=innerWidth,h=innerHeight;
@@ -247,8 +249,6 @@ function dimensions(){
  can.width=Math.round(dpr*w);can.height=Math.round(dpr*h);
  if(through)G.deleteTexture(through);
  through=tex(null,can.width,can.height);
- if(streetDepth)G.deleteTexture(streetDepth);
- streetDepth=realm?tex(null,can.width,can.height,true):null;
  targets=fb(can.width,can.height,false,targets);reflection=fb(Math.floor(can.width*.62),Math.floor(can.height*.62),false,reflection)
 }
 const uniformCache=new Map;
@@ -286,7 +286,7 @@ function props(mainPass=false){
   if(mainPass){
    overFigures(false);
    G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
-   draw(realm.ao);draw(shadows);
+   draw(realm.ao);draw(shadows,partyShadows);
    G.disable(G.BLEND);G.depthMask(true)
   }
   return
@@ -317,7 +317,7 @@ function props(mainPass=false){
   }
   overFigures(false);
   G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
-  if(layer===3)draw(world.ao);draw(shadows);
+  if(layer===3)draw(world.ao);draw(shadows,partyShadows);
   G.disable(G.BLEND);G.depthMask(true);
   if(mask)prepareSight()
  }
@@ -356,24 +356,27 @@ function renderWorld(){
  G.disable(G.DEPTH_TEST);params(post,null,3);
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
  const composite=realm?.indoor&&taproom.overlap;
- if(realm?.indoor)G.uniform2f(loc(post,'passage'),composite?taproom.amount:1,taproom.sill);
+ if(realm?.indoor)G.uniform1f(loc(post,'passage'),taproom.opacity);
  if(composite){
-  bind(post,'streetDepth',2,streetDepth);
   G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA)
  }
  G.bindVertexArray(null);G.drawArrays(G.TRIANGLES,0,3);
  if(composite)G.disable(G.BLEND);
- // During the overlap keep the street depth for objects on our side of
- // the jamb. Swap attachments on the GPU without copying the image.
- if(!realm?.indoor&&taproom.overlap){
-  [targets.d,streetDepth]=[streetDepth,targets.d];
-  G.bindFramebuffer(G.FRAMEBUFFER,targets.buf);
-  G.framebufferTexture2D(G.FRAMEBUFFER,G.DEPTH_ATTACHMENT,G.TEXTURE_2D,targets.d,0);
-  G.bindFramebuffer(G.FRAMEBUFFER,null)
- }
+}
+function drawPassingParty(){
+ // At the doorway the party is in front of both backgrounds. Render the
+ // same animated meshes once, with normal self-occlusion and outlines.
+ G.enable(G.DEPTH_TEST);
+ paintFigures(true);
+ G.disable(G.DEPTH_TEST);
+ params(scene,null,0);
+ G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
+ draw(shadows,0,partyShadows);
+ G.disable(G.BLEND);
+ overFigures(false,true)
 }
 function render(){
- if(taproom.locked)taproom.drawCross(renderWorld);
+ if(taproom.locked)taproom.drawCross(renderWorld,drawPassingParty);
  else renderWorld();
  drawDuel();
  if(realm)realm.update();

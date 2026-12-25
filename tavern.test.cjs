@@ -46,9 +46,8 @@ function test(){
   pairs++
  }
  console.log('Sight lines in both directions, full interior mesh and',pairs,'tavern routes OK');
- // Run the actual camera with a minimal input loop. Test each frame:
- // both passes must project each member to the very same point. The
- // street controller, room geometry and pose objects must all survive.
+ // Run the actual camera with a minimal input loop. Both backgrounds
+ // must stay fixed while a single party crosses between them.
  const noop=()=>{};
  Object.assign(globalThis,{
   can:{width:1280,height:720,focus:noop},document:{body:{classList:{add:noop,remove:noop,toggle:noop}}},
@@ -74,16 +73,28 @@ function test(){
   const before=sample(),step=player.step,original=realm;
   taproom.request(action);aim=null;taproom.update();
   assert(taproom.locked);equal(sample(),before);
-  let overlap=0,frames=0;
+  const cameras=new Map();
+  const shot=()=>[...cameraCenter(),lens*scale,eye,tilt,rise,reach,rightX,rightZ];
+  let overlap=0,frames=0,opacity=action==='enter'?0:1;
   while(taproom.locked){
-   const poses=[];
-   taproom.drawCross(()=>poses.push(sample()));
-   assert.equal(realm,original);
-   assert.equal(poses.length,taproom.overlap?2:1);
-   if(poses.length===2){equal(...poses);overlap++}
+   let draws=0,partyDraws=0;
+   const pose=sample();
+   taproom.drawCross(()=>{
+    if(!cameras.has(realm))cameras.set(realm,shot());
+    equal(shot(),cameras.get(realm));
+    draws++
+   },()=>{equal(sample(),pose);partyDraws++});
+   assert.equal(realm,original);equal(sample(),pose);
+   assert.equal(draws,taproom.overlap?2:1);
+   assert.equal(partyDraws,1);
+   if(draws===2)overlap++;
+   assert(action==='enter'?taproom.opacity>=opacity:taproom.opacity<=opacity);
+   opacity=taproom.opacity;
    time+=dt;taproom.advanceCross();
    assert(++frames<2/dt)
   }
+  assert.equal(cameras.size,2);
+  equal(shot(),cameras.get(realm));
   assert(overlap>3&&player.step>step);
   assert(members.every(p=>realm===town||realm.plan.free(p.x,p.z)))
  }
@@ -97,5 +108,5 @@ function test(){
   assert.equal(realm,town);assert.equal(streetView,street);
   equal([player.x,player.z,lens,tgtLens],[8.15,-3.8,distance,distance]);
  }
- console.log('Matched door projections, restored cameras and reused room at 60/30/20 Hz OK')
+ console.log('Fixed backgrounds, one continuous party, restored cameras and reused room at 60/30/20 Hz OK')
 }

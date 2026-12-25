@@ -8,10 +8,10 @@ const taproom=(()=>{
  const party=()=>[player,townies[0],townies[1]];
  // The floor plans meet at the sill. Keep the camera and walking poses
  // relative to this origin until all three walkers have crossed it.
- const sill=5.22, duration=1.16;
- // Covers the full blend range of the doorway in postF. Outside this
- // interval only one world needs drawing.
- const firstView=.11,lastView=.64;
+ const sill=5.22, duration=.96;
+ // Both backgrounds stay put. Only overlap them while the party
+ // crosses the sill, with one set of characters above both views.
+ const firstView=.30,lastView=.65;
  function relative(x,z,room){
   return room?[x,z-sill]:[x-door[0],z-door[1]]
  }
@@ -47,7 +47,7 @@ const taproom=(()=>{
    const finish=relative(x,z,!out);
    return {p,start,finish,side,point:start.slice()}
   });
-  cross={out,elapsed:0,amount:+out,source,target,paths,center:source.center};
+  cross={out,elapsed:0,amount:+out,source,target,paths,actors:source,center:source.center};
   document.body.classList.add('passing');
   $('innText').hidden=true;
   can.focus({preventScroll:true})
@@ -59,6 +59,12 @@ const taproom=(()=>{
   for(const {p,point} of cross.paths){
    p.x=dx+point[0];p.z=dz+point[1]
   }
+ }
+ function useView(view){
+  rightX=Math.cos(view.yaw);rightZ=-Math.sin(view.yaw);
+  tilt=Math.sin(view.pitch);rise=Math.cos(view.pitch);
+  eye=view.eye;reach=view.reach;lens=view.size;scale=1;
+  cross.center=view.center
  }
  function center(){
   const [cx,cz]=cross.center;
@@ -107,17 +113,15 @@ const taproom=(()=>{
   const c=cross;
   const t=Math.min(1,(c.elapsed+=dt)/duration);
   c.amount=c.out?1-t:t;
-  // Two views share a single moving eye. Interpolate in world units, with
-  // a closer look at the threshold, then ease back into the normal follow cam.
-  const a=c.source,b=c.target,k=curve(t,0,1),near=4*k*(1-k);
-  const arc=(u,v,mid)=>mix(u,v,k)+near*(mid-(u+v)*.5);
-  const yaw=arc(a.yaw,b.yaw,0);
-  const pitch=arc(a.pitch,b.pitch,.205);
-  rightX=Math.cos(yaw);rightZ=-Math.sin(yaw);
-  tilt=Math.sin(pitch);rise=Math.cos(pitch);
-  eye=arc(a.eye,b.eye,.956);reach=1/arc(1/a.reach,1/b.reach,1/15);
-  c.center=[arc(a.center[0],b.center[0],0),arc(a.center[1],b.center[1],-1.608)];
-  lens=Math.exp(arc(Math.log(a.size),Math.log(b.size),Math.log(4.13)));scale=1;
+  // Interpolate only the party projection between the captured endpoints.
+  // Never add a third zoom, angle or focus target at the door.
+  const a=c.source,b=c.target,k=curve(t,0,1);
+  c.actors={
+   center:a.center.map((x,i)=>mix(x,b.center[i],k)),
+   yaw:mix(a.yaw,b.yaw,k),pitch:mix(a.pitch,b.pitch,k),
+   eye:mix(a.eye,b.eye,k),reach:mix(a.reach,b.reach,k),size:mix(a.size,b.size,k)
+  };
+  useView(c.actors);
   for(const {p,side,start,finish,point} of c.paths){
    const lag=side===0 ? 0 : side>0 ? .098 : .164;
    const walk=clamp((t-lag)/(.91-lag*.55),0,1);
@@ -135,14 +139,22 @@ const taproom=(()=>{
   advanceWeather(dt);animateFigures();
   if(t>=1)finish()
  }
- // Render both live worlds only while the door is open. The indoor pass
- // composites directly over the street, using the depth of the actual room.
- function drawCross(draw){
-  const {amount,out}=cross;
+ // Use the last background's light and depth maps for the party.
+ function drawCross(draw,drawParty){
+  const c=cross;
+  function background(room){
+   align(room);
+   useView(room===c.out?c.source:c.target);
+   draw()
+  }
   try{
-   if(amount<lastView){align(false);draw()}
-   if(amount>firstView){align(true);draw()}
-  }finally{align(out)}
+   if(c.amount<lastView)background(false);
+   if(c.amount>firstView)background(true);
+   useView(c.actors);
+   drawParty()
+  }finally{
+   align(c.out);useView(c.actors)
+  }
  }
  function visible(){
   return !!realm&&!realm.indoor&&!realm.active&&realm.zoom<.06&&!fight&&!cross&&layer>1&&
@@ -207,8 +219,8 @@ const taproom=(()=>{
  return {prepare(){hall??=makeTavern()},center,drawCross,request,doorAt,insideClick,key,update,advanceCross,ui,
   cancel(){pending=null;$('innText').hidden=true},
   get locked(){return !!cross},
+  get opacity(){return cross?curve(cross.amount,firstView,lastView):1},
   get overlap(){return !!cross&&cross.amount>firstView&&cross.amount<lastView},
-  get sill(){return sill},
   get amount(){return cross?.amount??(realm?.indoor?1:0)},
   get open(){return cross?curve(cross.amount,0,.22):0}
  }
