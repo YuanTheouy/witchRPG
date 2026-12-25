@@ -1,6 +1,6 @@
 // Village geometry. Units in this file are local to each building or tree.
 // Only the masonry, timber and small painted details need texture coordinates.
-const ROOF=15, STONE=16, BARK=17, LEAF=18, TWIG=19, TIMBER=20;
+const ROOF=15, STONE=16, BARK=17, LEAF=18, TWIG=19, TIMBER=20, LIMEWASH=40,CANVAS_CLOTH=41;
 const unit=v=>mul(v,1/Math.max(1e-6,Math.hypot(...v)));
 const plus=(a,b,k=1)=>a.map((n,i)=>n+b[i]*k);
 function tri(a,b,c,n,tint,id){
@@ -114,6 +114,11 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
    const g=pt(wide,top,0),h=pt(-wide,top,0);
    quad(...[e,f,g,h].map(v=>point(...v)),norm,paint(tile),ROOF,[0,0,span,length]);
    // Projecting tiles, a darker fascia and individual rafter tails.
+   // A recessed soffit, a dark drip edge and the exposed rafter ends.
+   const underside=pt(-wide,eaves-.06,s*(half-.31));
+   const underEnd=pt(wide,eaves-.06,s*(half-.31));
+   quad(...[e,f,underEnd,underside].map(v=>point(...v)),[0,-1,0],paint(mul(oak,.58)),TIMBER,[0,0,span*.31,.13]);
+   bar(pt(-wide,eaves-.087,s*(half-.061)),pt(wide,eaves-.087,s*(half-.061)),.102,mul(oak,.536));
    bar(e,f,.152,oak);
    bar(pt(-wide,eaves+.052,s*(half+.045)),pt(wide,eaves+.052,s*(half+.045)),.075,mul(tile,1.184));
    const count=Math.ceil(span/.494);
@@ -168,7 +173,7 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
  const wall=inn?3.04:2.67, peak=inn?4.82:4.96, base=inn?.59:.51;
  const door=inn?-.401:mill?.81:.412;
  block(0,base/2,-depth/2,width+.13,base,depth+.12,stone,STONE);
- block(0,(wall+base)/2-.045,-depth/2,width,wall-base+.09,depth,lime,3);
+ block(0,(wall+base)/2-.045,-depth/2,width,wall-base+.09,depth,lime,LIMEWASH);
  entry(door,false);
  if(!inn){
   if(!mill)windowBay(-1.214,1.33,.837,.945,true);
@@ -205,7 +210,7 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
 
  // A shallow projection in front of the main ridge, with a sheltered entrance.
  if(inn){
-  block(door,2.46,.19,1.94,1.29,.47,lime,3);
+  block(door,2.46,.19,1.94,1.29,.47,lime,LIMEWASH);
   block(door,3.031,.447,1.978,.134,.146);
   roof(door,-.49,2.37,2.34,3.05,4.59,true);
   glass(door,3.63,.637,.56,.46);
@@ -316,7 +321,7 @@ function woodyPlant(kind,x,z,height,y,tone,seedId){
     let dy=-cos(Math.PI*f)*.777+d*slope*cos(a);
     if(j!==0&&j!==rows)dy+=(rand()-.5)*.331;
     // Recess the solid understory so the outside is defined by leaves.
-    const core=near?.707:far?1:.88;
+    const core=near?.811:far?1:.901;
     const p=[o[0]+cos(a)*d*w*h*core,o[1]+dy*r*h*core,o[2]+sin(a)*d*k*h*core];
     row.push([p,unit([d*cos(a),dy*1.35,d*sin(a)])])
    }
@@ -338,7 +343,7 @@ function woodyPlant(kind,x,z,height,y,tone,seedId){
    const across=[-dz,0,dx],up=[-dx*u,d,-dz*u];
    const tilt=(rand()-.5)*4.45;
    const offset=(v,s)=>[v[0]*h*w*s,v[1]*h*r*s,v[2]*h*k*s];
-   const pos=plus(o,offset([dx*d,u+slope*d*dx,dz*d],.77+.347*rand()));
+   const pos=plus(o,offset([dx*d,u+slope*d*dx,dz*d],.773+.281*rand()));
    const side=offset(plus(mul(across,cos(tilt)),up,sin(tilt)),(near?.393:.36)+rand()*.201);
    const out=offset(plus(mul(up,cos(tilt)),across,-sin(tilt)),.425+rand()*.254);
    const root=plus(plus(pos,out,-.84),offset(normal,-.217));

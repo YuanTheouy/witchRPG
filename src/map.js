@@ -1,3 +1,60 @@
+// Four tileable 128px paintings: roof, sawn oak, limewash and masonry.
+// The independent alpha plane carries a soft shadow pattern from the high
+// canopy. Generate once, without consuming the town's placement RNG.
+function townAtlas(){
+ const size=256,data=new Uint8Array(size*size*4);
+ const frac=x=>x-Math.floor(x),hash=(x,y)=>frac(Math.sin(x*147.81+y*31.43)*31257.37);
+ const bell=d=>Math.exp(-d*d);
+ for(let v=0;v<size;v++)for(let u=0;u<size;u++){
+  const x=u%128,y=v%128,i=(v*size+u)*4;
+  const a=hash(x,y),b=hash(x>>2,y>>1);
+  let l=1,r=1,g=1,s=1;
+  if(v<128&&u<128){
+   const row=y>>3,off=(x+(row%2)*4)&127,tx=off%8,ty=y%8;
+   const seed=hash(off>>3,row),rim=ty===7&&(tx===0||tx===7);
+   l=.68+.32*seed+.114*b+.11*(a-.5);
+   if(tx===0||ty===0||rim)l*=.57;
+   else if(ty===1||tx===1)l*=.79;
+   else if(ty>=6&&a>.22)l+=.208;
+   else if(tx===6)l+=.094;
+   if(seed<.12){r=.82;g=.91;s=1.18}
+   if(seed>.88){r=1.14;g=1.13;s=.97}
+   if(b>.88&&a>.38&&ty>2){r=.75;g=1.15;s=.91}
+  }else if(v<128){
+   const groove=x+.7*Math.sin(.098*y+x*.18)+1.34*Math.sin(.0491*y+x*.071);
+   const knot=bell(Math.hypot(((x+11)%32-16)*.31,((y+7)%64-32)*.132));
+   const line=Math.floor(groove+knot*4.35);
+   l=.676+.325*hash(line,7)+.093*a+.119*hash(line,y>>4);
+   if(frac(groove*.176+knot*.664)<.14)l*=.692;
+   if(knot>.82)l*=.52;
+   r=1.08;s=.901;
+  }else if(u<128){
+   const dust=hash(x>>3,y>>3);
+   l=.809+.087*a+.121*b+.127*dust;
+   if(dust<.23&&b<.23){l*=.69;s=.84}
+   if((x+Math.floor(Math.sin(y*.43)*1.7)+(y>>2))%37===0&&dust<.36)l*=.734
+  }else{
+   const row=y>>3,off=(x+(row%2)*8)%128,X=off%16,Y=y%8;
+   const seed=hash(off>>4,row);
+   l=.674+.447*seed+.125*(a-.5)+.096*b;
+   if(!X||!Y||((X===1||X===15)&&(Y===1||Y===7)))l*=.57;
+   else if(Y===1&&a>.16)l+=.181;
+   else if(Y===7||X===1)l*=.757;
+   if(b>.84&&seed<.28){r=.75;g=.918;s=.69}
+  }
+  data[i]=Math.min(255,Math.round(183*l*r));
+  data[i+1]=Math.min(255,Math.round(183*l*g));
+  data[i+2]=Math.min(255,Math.round(183*l*s));
+  const f=(u/256-.5)*10.5,t=v*Math.PI/128;
+  const streak=f+.053*Math.sin(t*5)+.016*Math.sin(t*17);
+  const opening=.347*bell(streak/1.986)+.505*bell((streak+.64)/.297)+.704*bell((streak-.37)/.154)
+    +.467*bell((streak+1.872)/.245)+.274*bell((streak-2.41)/.52)+.417*bell((streak+2.377)/.09);
+  const leaves=.737+.104*Math.sin(7*streak+t)+.12*Math.sin(17.4*streak-.2*Math.sin(t*7))+.133*Math.cos(3*t-1.47*streak);
+  data[i+3]=Math.round(255*Math.min(1,opening*leaves))
+ }
+ return {size,data}
+}
+
 function makeMaterial(){
  const b=document.createElement('canvas');b.width=b.height=256;
  const g=b.getContext('2d');g.imageSmoothingEnabled=false;

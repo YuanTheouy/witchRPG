@@ -157,6 +157,10 @@ void main(){
   c*=fill*mix(1.,.935,rain);
   if(flurry>0.)c=mix(c,c*vec3(.931,.965,1.012)+vec3(.019,.026,.045),flurry);
   c+=vec3(.98,.61,.31)*(.055+.08*eve)*lit*max(0.,nd);
+  // Catch sunlight only along the lit contour of the articulated mesh.
+  vec3 toEye=vec3(-right.y*angle.y,angle.x,right.x*angle.y);
+  float rim=(1.-smoothstep(.04,.53,dot(N,toEye)))*smoothstep(.02,.69,nd);
+  c+=vec3(.213,.159,.068)*rim*lit*(1.-eve)*(1.-rain)*(1.-flurry)*(1.-region.y);
  }
  if(indoor){
   float fire=1./(1.+.23*dot(p.xz-vec2(5.05,-3.38),p.xz-vec2(5.05,-3.38)));

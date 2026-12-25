@@ -8,6 +8,32 @@ vm.runInNewContext(sources+'\n('+check.toString()+')()',{
 });
 
 function check(){
+ // The four UV tiles must differ and the canopy must remain continuous
+ // when the light repeats. Regenerating an atlas must not move the town.
+ const atlas=townAtlas(),N=atlas.size;
+ assert.deepEqual(atlas.data,townAtlas().data);
+ assert.equal(N,256);assert.equal(atlas.data.length,N*N*4);
+ const faces=new Set();
+ let dark=0,open=0;
+ for(let j=0;j<N;j++){
+  const alpha=(u,v)=>atlas.data[4*(u+v*N)+3];
+  assert(Math.abs(alpha(j,0)-alpha(j,N-1))<38);
+  assert(Math.abs(alpha(0,j)-alpha(N-1,j))<6);
+  for(let i=0;i<N;i++){
+   dark+=+(alpha(i,j)<10);open+=+(alpha(i,j)>140)
+  }
+ }
+ assert(dark>9000&&open>1000);
+ for(const y of [0,128])for(const x of [0,128]){
+  const tones=new Set();
+  let sum=0;
+  for(let v=y;v<y+128;v++)for(let u=x;u<x+128;u++){
+   const red=atlas.data[4*(u+N*v)];tones.add(red);sum+=red
+  }
+  assert(tones.size>42);faces.add(sum)
+ }
+ assert.equal(faces.size,4);
+ console.log('Four repeatable pixel materials and continuous sun mask OK');
  const {size,data}=meadowTile();
  assert.deepEqual(data,meadowTile().data,'reloading keeps the same turf');
  assert.equal(data.length,size*size*4);
@@ -83,6 +109,7 @@ function check(){
    materials.add(home[i+8]);
    assert(Math.abs(home[i+2]+rotated[i])<1e-6&&Math.abs(home[i]-rotated[i+2])<1e-6)
   }
+  if(kind!=='tower')assert(materials.has(LIMEWASH));
   for(const id of [STONE,ROOF,TIMBER,27])assert(materials.has(id),kind+' missing '+id)
  }
  console.log('Rotated building volumes, window glass and roof geometry OK');

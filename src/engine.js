@@ -230,6 +230,21 @@ function animate(){
   const d=.50+1.24*light+.035*Math.sin(7*time+x);
   card(x,y-d/2,z+.04,d,d,10,mul([1.4,.62,.135],.10+light),[-1,-1,1,1]);
  }
+ // Motes drift in world space, so a camera move never drags the dust.
+ const daylight=(1-eve)*(1-rain)*(1-flurry)*(1-(realm?.zoom||0));
+ if(realm&&daylight>.02&&layer===3&&!fight){
+  for(let i=0;i<126;i++){
+   const z=10.3*Math.sin(i*71.07)-3.2+.23*Math.sin(i+time*.143);
+   const x=20.9*Math.sin(i*42.266)+.5*Math.cos(i+time*.238);
+   const y=1.954+1.59*Math.sin(time*.257+i*82.419);
+   const d=(x+.74*y-.195*z)/10.5;
+   const light=daylight*(1-curve(Math.abs(d-Math.round(d)),.05,.235))*(.55+.395*Math.sin(i+time*1.136));
+   if(light<.35)continue;
+   const w=(.026+.027*light)*clamp(lens/10,.5,1.15);
+   card(x,y,z,w,w,13,mul([1.37,1.15,.723],light),[-1,-1,1,1]);
+   card(x,y-w,z,w*3,w*3,10,mul([.68,.463,.21],light),[-1,-1,1,1])
+  }
+ }
  for(let i=0;i<340;i++){
   const x=24*Math.sin(i*55.73)+Math.sin(time*.32+i)*.55,z=-3+11*Math.sin(31.45*i),y=1.21+1.6*Math.cos(time*.34+i*152.4);
   const f=Math.max(0,Math.sin(time*1.7+223*i))*eve*(1-rain)*(1-flurry);
@@ -237,6 +252,7 @@ function animate(){
  }
  sparks=mesh(sparks);
 }
+let airProgram,airBuffer,townPaint;
 let scene,post,world,targets,depth,reflection,through,streetBuffer,texPlants,texHouses,texLeaves,texSod,texMat,dummyDepth;
 function dimensions(){
  const ratio=innerWidth/innerHeight;
@@ -253,6 +269,7 @@ function dimensions(){
   G.bindFramebuffer(G.FRAMEBUFFER,streetBuffer);
   G.framebufferTexture2D(G.FRAMEBUFFER,G.COLOR_ATTACHMENT0,G.TEXTURE_2D,through,0)
  }
+ if(!portraitStage)airBuffer=fb(Math.ceil(can.width/4),Math.ceil(can.height/4),false,airBuffer);
  targets=fb(can.width,can.height,false,targets);reflection=fb(Math.floor(can.width*.62),Math.floor(can.height*.62),false,reflection)
 }
 const uniformCache=new Map;
@@ -280,6 +297,7 @@ function params(p,b,pass){
  const fz=taproom.backdrop?taproom.door[1]:player.z;
  for(let [k,v] of Object.entries({t:time,eve,layer,lens:lens*scale,rain:indoor?0:rain,flurry:indoor?0:flurry,snowpack:indoor?0:snowpack,reach,foc:reach-((fz-cz)*rightX-(fx-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
  if(p===scene){
+  bind(p,'townPaint',10,townPaint);
   layoutParams(p);
   G.uniform2fv(loc(p,'sill'),taproom.door);
   if(realm&&!indoor)bind(p,'surface',6,world.surface);
@@ -362,7 +380,19 @@ function renderWorld(){
  if(!realm?.indoor&&layer===3&&flurry>.001)drawSnow();
  drawHearts();
  if(editing)drawPreview();
- G.disable(G.DEPTH_TEST);params(post,null,3);
+ G.disable(G.DEPTH_TEST);
+ const sunlit=!!airBuffer&&layer===3&&!realm?.indoor&&(realm?.zoom||0)<.999&&eve<.999&&rain<.999&&flurry<.999;
+ if(sunlit){
+  params(airProgram,airBuffer,8);
+  bind(airProgram,'deep',1,targets.d);
+  bind(airProgram,'pic',0,targets.color);
+  bind(airProgram,'townPaint',10,townPaint);
+  bind(airProgram,'shad',4,depth.d);
+  G.bindVertexArray(null);G.drawArrays(G.TRIANGLES,0,3)
+ }
+ params(post,null,3);
+ bind(post,'sunAir',5,sunlit?airBuffer.color:texMat);
+ G.uniform1i(loc(post,'sunlit'),+sunlit);
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
  const roomLight=taproom.light();
  G.uniform1f(loc(post,'roomLight'),roomLight);
@@ -489,6 +519,13 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>movingKeys.delete(e.code));window.addEventListener('blur',()=>{movingKeys.clear();endPat()});
 Promise.all([bld.decode(),tree.decode()]).then(()=>{
  scene=program(V,F);post=program(postV,postF);
+ if(!portraitStage)airProgram=program(postV,airF);
+ const {data:pixels,size:side}=townAtlas();
+ townPaint=tex(null,side,side,false,true);
+ G.texSubImage2D(G.TEXTURE_2D,0,0,0,side,side,G.RGBA,G.UNSIGNED_BYTE,pixels);
+ for(const axis of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T])G.texParameteri(G.TEXTURE_2D,axis,G.REPEAT);
+ G.generateMipmap(G.TEXTURE_2D);
+ G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
  // Average the source into coherent colour blocks before sampling on a pixel grid.
  function scenery(image){
   G.pixelStorei(G.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);

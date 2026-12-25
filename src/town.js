@@ -98,14 +98,51 @@ function buildTown(plan,bridge){
  function stall(x,z,col){sceneryPiece(()=>marketStall(x,z,col))}
  function marketStall(x,z,col){
   block(x,z,.991,.573);
-  for(const s of [-1,1])for(const k of [-1,1])
-   box(x+.717*s,.85,z+.318*k,.065,1.71,.076,dark,TIMBER);
-  box(x,.34,z,.1+1.61,.68,.76,wood,TIMBER);
+  // Open on every side. The goods, rails and hems have real depth
+  // so the stall also reads from the path behind it.
+  const plank=(a,y,b,w,h,d,c=wood,id=TIMBER)=>box(x+a,y,z+b,w,h,d,c,id);
+  const rand=plantRandom(x,z);
+  for(const s of [-1,1]){
+   for(const k of [-1,1]){
+    plank(.777*s,.848,.318*k,.078,1.714,.084,dark);
+    beam([x+.777*s,1.254,z+.318*k],[x+.522*s,1.576,z+.318*k],.061,wood,TIMBER)
+   }
+   plank(0,1.521,.536*s,1.984,.083,.067,dark);
+   beam([x+.778*s,1.54,z-.62],[x+.778*s,1.914,z],.073,dark,TIMBER);
+   beam([x+.778*s,1.54,z+.62],[x+.778*s,1.914,z],.073,dark,TIMBER)
+  }
+  plank(0,1.917,0,2.102,.094,.098,wood);
+  plank(0,.325,0,1.703,.618,.766,dark);
+  for(let i=-4;i<=4;i++)plank(i*.184,.321,0,.176,.586,.784,mul(wood,.65+.373*rand()));
+  plank(0,.117,0,1.726,.081,.819);
+  plank(0,.658,0,1.869,.093,.862);
   for(let j=0;j<7;j++){
    const u=x-.98+j*.28,v=u+.28,t=j%2?plaster:col;
-   for(const s of [-1,1])quad([u,1.54,z+.62*s],[v,1.54,z+.62*s],[v,1.93,z],[u,1.93,z],[0,.87,s*.47],t);
-   box(u+.14,1.456,z+.611,.275,.19,.045,t,3);
-   box(u+.14,.758,z+.217,.157,.202,.171,j%3?[.939,.364,.157]:[.624,.785,.226],3)
+   for(const s of [-1,1]){
+    const pt=(a,q)=>[a,1.935-.39*q-.084*Math.sin(q*Math.PI),z+.62*q*s];
+    for(let k=0;k<3;k++){
+     const a=k/3,b=(k+1)/3,n=unit([0,.62,s*(.39+.25*Math.cos(Math.PI*(a+b)*.5))]);
+     quad(pt(u,b),pt(v,b),pt(v,a),pt(u,a),n,t,CANVAS_CLOTH,[j/7,a,(j+1)/7,b])
+    }
+    plank(u-x+.14,1.468,.622*s,.279,.17,.045,t,CANVAS_CLOTH);
+    plank(u-x+.14,1.375,.622*s,.226,.057,.042,t,CANVAS_CLOTH);
+    plank(u-x+.14,1.352,.622*s,.157,.035,.04,t,CANVAS_CLOTH)
+   }
+  }
+  const fruit=[[.92,.265,.151],[.967,.653,.177],[.563,.728,.192]];
+  for(let j=-1;j<=1;j++){
+   const a=.538*j;
+   for(const s of [-1,1]){
+    plank(a,.77,s*.326,.513,.122,.047);
+    plank(a+s*.243,.77,0,.038,.147,.645,dark)
+   }
+   for(let k=-1;k<=1;k++)for(let i=-1;i<=1;i++){
+    const u=x+a+i*.143,d=z+k*.173,h=.807+rand()*.027;
+    const c=mul(fruit[j+1],.88+.24*rand());
+    frustum(u,d,.713,h-.713,.057,.086,6,c,3);
+    frustum(u,d,h,.068,.086,.046,6,mul(c,1.217),3);
+    box(u,h+.067,d,.054,.029,.033,[.294,.433,.133],3)
+   }
   }
  }
  stall(18.5,3.11,[.815,.245,.161]);stall(21.23,-2.94,[.184,.455,.481]);
