@@ -76,7 +76,9 @@ function restYaw(p){
  return p.dir*Math.PI/2
 }
 const guests=[];
-function cast(){return realm?.indoor?[player,townies[0],townies[1],...realm.patrons]:[player,...townies,...guests]}
+function cast(){
+ if(realm&&!realm.indoor&&taproom.backdrop)return [...townies.slice(2),...guests];
+ return realm?.indoor?[player,townies[0],townies[1],...realm.patrons]:[player,...townies,...guests]}
 function animateFigures(){
  const phase=curve(time-spinStart,0,2.66);
  for(const p of cast()){

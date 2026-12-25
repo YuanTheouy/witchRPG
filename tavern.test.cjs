@@ -67,6 +67,17 @@ function test(){
  taproom.prepare();
  globalThis.mesh=()=>assert.fail('room rebuilt while walking');
  const shot=()=>[...cameraCenter(),lens*scale,eye,tilt,rise,reach,rightX,rightZ];
+ // Normalized screen positions for all three pairs of boots. Merely
+ // checking each camera on its own misses jumps at the floor change.
+ function feet(){
+  const [x,z]=cameraCenter();
+  return members.map(p=>{
+   const dx=p.x-x,dz=p.z-z,h=foot(p.x,p.z)-eye;
+   const f=dz*rightX-dx*rightZ;
+   const k=reach/(lens*scale*(reach-h*tilt-f*rise));
+   return [k*(rightX*dx+rightZ*dz),k*(rise*h-tilt*f)]
+  })
+ }
  const pos=()=>members.map(p=>[p.x,p.z,foot(p.x,p.z),p.step]);
  function equal(a,b){assert.equal(a.length,b.length);for(let i=0;i<a.length;i++)assert(Math.abs(a[i]-b[i])<1e-7)}
  function cross(action){
@@ -81,18 +92,27 @@ function test(){
   const first=shot();
   taproom.update();
   assert(taproom.locked);equal(shot(),first);
-  let cuts=0,frames=0,open=false;
+  let transfers=0,frames=0,open=false,lit=+out,fadeFrames=0;
   while(taproom.locked){
-   const before=pos(),old=realm,view=shot();
+   const before=pos(),old=realm,view=shot(),lastFeet=feet();
    time+=dt;taproom.advanceCross();
-   const after=pos();
+   const after=pos(),light=taproom.light();
+   assert(sign*(light-lit)<=1e-7,'lighting changed direction');
+   if(light>.02&&light<.98)fadeFrames++;
+   lit=light;
    if(taproom.open>.96)open=true;
    for(const [x,z,y] of after){
     assert(realm.plan.free(x,z),[action,frames,x,z]);
     assert(y>=.02&&y<=.15)
    }
    if(old!==realm){
-    cuts++;
+    transfers++;
+    assert(light>.12&&light<.85,'floor transfer must be inside the reveal');
+    feet().forEach(([x,z],i)=>{
+     const [a,b]=lastFeet[i];
+     const error=Math.hypot(x-a,z-b);
+     assert(error<.003,[action,i,error])
+    });
     assert.equal(!!realm.indoor,!out);
     const porch=out?after:before,rug=out?before:after;
     assert( Math.abs(porch[0][0]-doorX)<.01 && porch[0][2]>.13 );
@@ -113,20 +133,47 @@ function test(){
    }
    assert(++frames<1/dt)
   }
-  assert.equal(cuts,1);assert(open);assert.equal(taproom.open,0);
+  assert.equal(transfers,1);assert.equal(lit,+!out);assert(fadeFrames>=4);assert(open);assert.equal(taproom.open,0);
   equal([player.x,player.z],[lookX,lookZ]);
   const view=shot();
   setCamera(curve(blend,0,1));equal(shot(),view)
  }
  let hall;
- for(const [fps,distance,street] of [[60,15.34,true],[30,4.65,true],[20,17.6,false]]){
+ for(const [fps,distance,street] of [[60,15.34,true],[30,4.65,true],[20,17.6,false],[60,6.2,false]]){
   dt=1/fps;streetView=street;blend=+street;lens=tgtLens=distance;
+  setCamera(blend);
+  const facing=[rightX,rightZ];
   cross('enter');
+  assert.equal(streetView,street);
+  equal([blend,lens,tgtLens,rightX,rightZ],[+street,distance,distance,...facing]);
+  assert(street?tilt<.5:tilt>.56);
   assert(realm.indoor);hall??=realm;assert.equal(realm,hall);
   equal([player.x,player.z],[0,3.58]);
   cross('leave');
   assert.equal(realm,town);assert.equal(streetView,street);
   equal([player.x,player.z,lens,tgtLens],[doorX,front,distance,distance]);
  }
- console.log('One cut per passage, grounded forward strides, stair heights, restored cameras and room reuse at 60/30/20 Hz OK')
+ // A view changed at the bar persists outside, including intermediate zoom.
+ for(const mode of [true,false]){
+  cross('enter');
+  streetView=mode;blend=+mode;lens=tgtLens=mode?5.2:16.8;
+  setCamera(blend);
+  const view=[rightX,rightZ,blend,lens,tgtLens];
+  cross('leave');
+  assert.equal(streetView,mode);equal([rightX,rightZ,blend,lens,tgtLens],view)
+ }
+ // A wide room can extend past either edge on a phone. The player
+ // must remain visible when walking all the way to the ends of the bar.
+ can.width=390;can.height=844;
+ for(const mode of [true,false]){
+  streetView=mode;blend=+mode;lens=tgtLens=15.34;
+  cross('enter');
+  for(const [x,z] of places){
+   player.x=lookX=x;player.z=lookZ=z;
+   const [u,v]=feet()[0];
+   assert(Math.abs(u)*can.height/can.width<.41&&Math.abs(v)<.41)
+  }
+  cross('leave')
+ }
+ console.log('Matched feet, continuous lighting, grounded steps, paired camera presets and zoom changes and room reuse at 60/30/20 Hz OK')
 }

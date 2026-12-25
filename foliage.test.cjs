@@ -51,6 +51,16 @@ function check(){
    lo=Math.min(lo,home[i+2]);hi=Math.max(hi,home[i+2]);
   }
   assert(hi-lo>.24*o.size);
+  if(kind==='oak'||kind==='maple'){
+   // The two wings must meet in both world and texture space, and
+   // the middle of the spray must stand proud of its outer corners.
+   const j=home.findIndex((v,i)=>i%12===8&&v===TWIG)-8;
+   assert(j>=0);
+   for(const i of [0,1,2,6,7])assert.equal(home[j+12+i],home[j+72+i]);
+   assert.equal(home[j+18]%1,.5);
+   const rib=[0,1,2].map(i=>home[j+12+i]-(home[j+i]+home[j+84+i])*.5);
+   assert(Math.hypot(...rib)>.01)
+  }
   if(!isTree(o)){
    let width=0,peak=0,foot=Infinity;
    for(let i=0;i<home.length;i+=12)if(home[i+8]===SPRIG){

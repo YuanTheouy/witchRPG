@@ -315,7 +315,9 @@ function woodyPlant(kind,x,z,height,y,tone,seedId){
     const d=sin(Math.PI*f)*(.737+rand()*.314);
     let dy=-cos(Math.PI*f)*.777+d*slope*cos(a);
     if(j!==0&&j!==rows)dy+=(rand()-.5)*.331;
-    const p=[o[0]+cos(a)*d*w*h,o[1]+dy*r*h,o[2]+sin(a)*d*k*h];
+    // Recess the solid understory so the outside is defined by leaves.
+    const core=near?.707:far?1:.88;
+    const p=[o[0]+cos(a)*d*w*h*core,o[1]+dy*r*h*core,o[2]+sin(a)*d*k*h*core];
     row.push([p,unit([d*cos(a),dy*1.35,d*sin(a)])])
    }
    loops.push(row)
@@ -336,12 +338,12 @@ function woodyPlant(kind,x,z,height,y,tone,seedId){
    const across=[-dz,0,dx],up=[-dx*u,d,-dz*u];
    const tilt=(rand()-.5)*4.45;
    const offset=(v,s)=>[v[0]*h*w*s,v[1]*h*r*s,v[2]*h*k*s];
-   const pos=plus(o,offset([dx*d,u+slope*d*dx,dz*d],.847+.207*rand()));
-   const side=offset(plus(mul(across,cos(tilt)),up,sin(tilt)),.36+rand()*.197);
+   const pos=plus(o,offset([dx*d,u+slope*d*dx,dz*d],.77+.347*rand()));
+   const side=offset(plus(mul(across,cos(tilt)),up,sin(tilt)),(near?.393:.36)+rand()*.201);
    const out=offset(plus(mul(up,cos(tilt)),across,-sin(tilt)),.425+rand()*.254);
-   const root=plus(plus(pos,out,-.84),offset(normal,-.177));
-   const tip=plus(plus(pos,out,.823),offset(normal,.128));
-   spray(root,tip,side,normal,mul(c,.861+.203*f+.103*rand()),TWIG,rand)
+   const root=plus(plus(pos,out,-.84),offset(normal,-.217));
+   const tip=plus(plus(pos,out,.823),offset(normal,near?.158:.128));
+   spray(root,tip,side,normal,mul(c,.861+.203*f+.103*rand()),TWIG,rand,near)
   }
  }
  const twist=tau*rand();
@@ -615,7 +617,7 @@ function foliageBrushes(){
     const a=j*2.39996,d=Math.sqrt(random()),u=Math.cos(a)*d,v=Math.sin(a)*d;
     const x=96+u*73,y=98+v*72;
     const ph=random()*2.2-1.1;
-    oval(x,y,ph,9+random()*9.5,.18-.216*v+.328*random())
+    oval(x,y,ph,6.9+random()*8.4,.18-.216*v+.328*random())
    }
    for(let j=0;j<17;j++){
     const a=j*2.39996,d=Math.sqrt(random());
@@ -623,7 +625,7 @@ function foliageBrushes(){
     const x=96+u*64,y=88+v*59,l=.462-.235*v+.259*random();
     for(let i=0;i<3;i++){
      const phi=a+(i-1)*1.37;
-     oval(x+Math.cos(phi)*10,y+Math.sin(phi)*10,phi,9.6+random()*6.63,l-.1+random()*.22)
+     oval(x+Math.cos(phi)*14,y+Math.sin(phi)*14,phi,9.4+random()*6.67,l-.1+random()*.22)
     }
    }
 
@@ -648,10 +650,21 @@ function foliageBrushes(){
  }
  return canvas
 }
-function spray(from,to,side,normal,tint,kind,rand){
+function spray(from,to,side,normal,tint,kind,rand,curved=false){
  const i=Math.floor(rand()*4);
  const a=rand()>.5?i+.01:i+.99;
  const bottom=mul(side,.81);
+ if(curved){
+  // A raised central rib and two receding wings. The two halves share
+  // the same atlas coordinates at the fold, even on mirrored sprays.
+  const lift=.294*Math.hypot(...side);
+  const base=plus(from,normal,.73*lift),tip=plus(to,normal,lift);
+  const axis=unit(side);
+  const n=s=>unit(plus(normal,axis,s*.29));
+  quad(plus(from,bottom,-1),base,tip,plus(to,side,-1),n(-1),tint,kind,[a,0,i+.5,1]);
+  quad(base,plus(from,bottom),plus(to,side),tip,n(1),tint,kind,[i+.5,0,i*2+1-a,1]);
+  return
+ }
  quad(plus(from,bottom,-1),plus(from,bottom),plus(to,side),plus(to,side,-1),
   normal,tint,kind,[a,0,i*2+1-a,1])
 }

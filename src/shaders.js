@@ -142,6 +142,7 @@ uniform bool customMap,scatter,softPaths;
 uniform vec3 keyColor;
 uniform int lightCount;
 uniform vec3 streetLamps[12];
+uniform vec2 sill;
 `+sharedGL+`
 float h(vec2 a){
  vec3 p=fract(vec3(a.xyx)*vec3(.1031,.11369,.13787));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);
@@ -263,7 +264,8 @@ vec3 paving(vec2 p,out float meadowMask){
  float rim=max(max(trim.x,trim.y),trim.x+trim.y+.086)+.033*(strand-.5);
  if(rim<.026&&border<.767+.297*b){
   vec3 slab=mix(vec3(.612,.578,.504),vec3(.825,.772,.655),a);
-  slab+=.055*(strand-.5)+.033*(noise(u*3.45)-.5);
+  slab+=.113*(strand-.5)+.079*(noise(u*3.45)-.5);
+  slab*=vec3(.94,.905,.892)*(.947+.098*h(u));
   float moss=smoothstep(.522,.872,border+.366*(strand-.5))*smoothstep(-.12,.025,rim);
   slab=mix(slab,meadow*.71,.83*moss);
   if(rim>-.028)slab*=fract(grid.y)<.31?1.08:.85;
@@ -452,10 +454,15 @@ void main(){
   if(id==TWIG||id==NEEDLE)level+=.491*(pigment-.477);
   if(pine)level+=.092*(noise(u*1.6)-.5);
   float q=floor(clamp(level,0.,.999)*6.)*.2;
-  vec3 deep=amber?vec3(.575,.144,.132):pine?vec3(.069,.223,.237):vec3(.117,.332,.257);
+  vec3 deep=amber?vec3(.408,.113,.089):pine?vec3(.069,.223,.237):vec3(.117,.332,.257);
   vec3 light=amber?vec3(.152,.181,.059):pine?vec3(.155,.185,.046):vec3(.182,.161,.051);
   base=mix(deep,base,min(1.,q*1.102))+light*max(0.,(q-.51)*1.754);
-  if(id==TWIG||id==NEEDLE)base*=.941+.144*pigment;
+  if(id==TWIG||id==NEEDLE){
+   float fleck=floor(clamp(pigment,0.,.999)*5.)*.25;
+   base*=.727+.418*fleck;
+   base+=vec3(.079,.064,.028)*smoothstep(.48,.75,level)*fleck;
+   if(amber)base*=vec3(.966,.891,.837);
+  }else base*=.81+.174*grain;
  }else if(id==BARK){
   vec2 bark=floor(vec2(v.x+.47*v.z,v.y)*19.)/19.;
   float stripe=noise(vec2(bark.x*7.+.46*sin(bark.y*2.),bark.y*.93));
@@ -509,6 +516,23 @@ void main(){
     float lip=smoothstep(-.218,-.02,v.y+.19*(grass.r-.5)+.21*(grass.g-.5));
     base=mix(base,pasture(v.xz,grass)*(.64+.36*lip),lip);
    }
+   // Rough retaining stones at West Bridge. Break the courses up with
+   // turf spilling over the wall, wet stone below and lichens above.
+   float quay=(1.-smoothstep(4.4,7.3,abs(v.x)))*(1.-smoothstep(4.,7.,abs(v.z)));
+   if(quay>0.&&region.x>.5&&v.y<-.01){
+    vec2 p=floor(vec2(v.z+.29*v.x,v.y)*25.)/25.;
+    float growth=noise(p*2.58);
+    vec2 g=p*vec2(1.46,3.43)+.13*growth;
+    g.x+=.5*mod(floor(g.y),2.);
+    vec2 f=abs(fract(g)-.5);
+    float seam=max(f.x,f.y)+.032*h(p);
+    vec3 brick=mix(vec3(.255,.279,.263),vec3(.723,.652,.509),.57*h(floor(g))+.43*growth);
+    brick*=.88+.181*h(p);
+    brick*=seam>.478?.53:fract(g.y)>.794?1.206:1.;
+    float moss=smoothstep(.21,.43,growth+v.y*.61+.19*(h(p)-.5));
+    brick=mix(brick,vec3(.188,.28,.117)*(.743+.44*h(p)),moss);
+    base=mix(base,brick,quay*smoothstep(.067,.251,-v.y));
+   }
    base*=.63+.37*smoothstep(-1.79,-.19,v.y);
   }else{
    vec3 shale=mix(vec3(.188,.239,.32),vec3(.674,.673,.645),pale);
@@ -529,7 +553,15 @@ void main(){
   if(f.x<.086||f.y<.14)base*=.64;
   if(f.y>.83)base+=.05;
  }else if(id==TIMBER){
-  base*=.91+.146*h(floor(v.xz*12.+v.y*3.));
+  vec3 p=floor(v*30.)/30.;
+  vec2 g=abs(nor.y)>.5?p.xz:vec2(p.x+p.z,p.y);
+  float streak=noise(g*vec2(9.,1.93)+.228*sin(g.y*3.));
+  base*=.69+.287*streak+.158*h(g)+.09*max(nor.y,0.);
+ }else if(id==3&&!indoor&&abs(nor.y)<.25&&base.r>.75&&base.g>.62&&base.b<.74){
+  // Limewash: broad stains in the plaster and cool wear at the base.
+  vec2 p=floor(vec2(v.x+v.z,v.y)*26.)/26.;
+  base*=vec3(.957,.914,.861)*(.787+.24*noise(p*2.48)+.109*h(p));
+  base*=.71+.29*smoothstep(.12,.97,v.y);
  }else if(id==0){
   base*=paving(v.xz,meadow);
  }else if(id==1||id==9){
@@ -622,12 +654,20 @@ void main(){
    light+=vec3(.712,.563,.287)*(.961+.045*sin(6.*t+float(i)*4.)) /(.98+dot(dist,dist)*(i==4?.42:1.76));
   }
   float sky=exp(-.22*dot(v.xz-vec2(-5.88,-3.82),v.xz-vec2(-5.88,-3.82)));
-  light+=vec3(.282,.617,.956)*sky;
+  light+=vec3(.336,.633,.921)*sky;
+  // Lattice cast from the window onto the floor, fixed in world space.
+  vec2 pane=q.xz-vec2(-4.63,-2.43)-vec2(.62,1.)*q.y;
+  pane.x-=pane.y*.57;
+  float spill=(1.-smoothstep(.76,1.16,abs(pane.x)))*(1.-smoothstep(1.29,1.93,abs(pane.y)));
+  vec2 lead=abs(fract(vec2(pane.x+.8*pane.y,pane.x-.8*pane.y))-.5);
+  float glass=smoothstep(.024,.132,min(lead.x,lead.y))*smoothstep(.016,.095,abs(pane.x));
+  light+=vec3(.25,.49,.72)*spill*(.26+.74*glass)*max(nor.y,0.);
   if(id==35){
    float f=fract(q.z*2.29),line=floor(q.z*2.29);
    float j=fract(q.x*.346+.33*line);
    float grain=noise(q.xz*vec2(1.37,21.8));
-   base*=.87+.19*grain+.089*h(q.xz);
+   base*=.729+.288*grain+.147*h(q.xz)+.102*noise(q.xz*2.);
+   base*=.70+.30*smoothstep(0.,1.7,5.16-abs(v.z));
    if(f<.083||j<.016)base*=.43;
    else if(f>.928)base*=1.154;
    if(abs(j-.037)<.012&&(abs(f-.22)<.043||abs(f-.78)<.043))base*=.57;
@@ -641,7 +681,11 @@ void main(){
    else if(abs(medal-.641)<.044||abs(medal-.434)<.023||medal<.084)base=gold;
    else if(medal<.59)base=vec3(.212,.352,.369);
    else if(u.x<.1||abs(u.x-.915)<.063)base=plum;
-   base*=.8+.24*h(q.xz);
+   if(edge>.27&&medal>.705){
+    vec2 sprig=abs(fract((u-vec2(.2,.04))*vec2(2.16,2.27))-.5);
+    if(sprig.x+sprig.y<.19)base=mix(base,gold,.28);
+   }
+   base*=.75+.275*h(q.xz);
   }
   if(id==37){
    base*=.86+.224*noise(q.xz*vec2(1.48,20.)+q.y*18.5)+.076*h(q.xy+q.z);
@@ -657,7 +701,11 @@ void main(){
    if(a<0.)discard;
    col=vec4(mix(vec3(.984,.229,.042),vec3(1.53,1.21,.374),smoothstep(.04,.432,a)),1.);return;
   }
-  col=vec4(base*light,1.);return;
+  float wall=smoothstep(5.15,8.28,abs(v.x));
+  float edge=smoothstep(4.12,6.10,v.z);
+  light*=1.-.56*wall-.44*edge*(1.-wall);
+  float smoke=.123*smoothstep(1.9,10.,-along(v-cam)+3.);
+  col=vec4(mix(base*light,vec3(.598,.388,.277),smoke),1.);return;
  }
  if(!lit){col=vec4(reveal(base),1.);return;}
  vec3 sun=sunDir();
@@ -695,7 +743,14 @@ void main(){
  if(customMap){
   for(int i=0;i<lightCount;i++)lamps+=lamp(streetLamps[i],.72,1.);
  }else lamps+=lamp(vec3(9.39,1.4,-4.62),.72,1.)+lamp(vec3(-13.84,1.7,-5.6),1.5,1.3)+lamp(vec3(15.5,1.55,-3.9),1.,1.12);
- lighting+=(.022+lampLevel*.74)*lamps;
+ lighting+=(.116+lampLevel*.69)*lamps;
+ if(swing>0.){
+  // Light from the occupied room falls across the opening stone steps.
+  vec2 delta=v.xz-sill;
+  float beam=1.-smoothstep(.35,.61,abs(delta.x-.09*delta.y));
+  float strip=beam*smoothstep(-.11,.18,delta.y)*(1.-smoothstep(.56,1.91,delta.y));
+  lighting+=vec3(1.,.544,.207)*swing*(strip*.884+.18/(1.+dot(delta,delta)))*exp(-1.52*abs(v.y-.16));
+ }
  if(id==0||id==1||id==14||id>=HERB||id==LEAF||id==TWIG||id==BARK){
  float edge=region.x>.5?smoothstep(4.95,9.5,along(v-cam))*(1.-region.y):smoothstep(1.95,5.9,v.z);lighting*=mix(vec3(1.),vec3(.59,.65,.77),edge);
  }
@@ -707,8 +762,10 @@ void main(){
  vec3 tint=base*lighting;
  if(id==27){
   float glint=step(.67,fract((uv.x-uv.y*.724)*4.05));
+  float hearth=1.-smoothstep(2.2,3.4,length(v.xz-sill));
+  float paneLight=mix(.104,.52+.116*noise(floor(v.xy*8.)),hearth*step(.5,region.x));
   tint=mix(base*vec3(.88,.969,1.12)+vec3(.117,.128,.103)*glint,
-    vec3(1.377,.753,.249)+vec3(.259,.248,.138)*glint,.104+.896*lampLevel);
+    vec3(1.377,.814,.319)+vec3(.259,.248,.138)*glint,mix(paneLight,1.,lampLevel));
  }
  if(id==11)tint=mix(vec3(.975,.855,.557),c,lampLevel);
  if((id==0||id==21)&&rain>.01){
@@ -740,7 +797,7 @@ void main(){
  float z=-along(v-cam);
  float fog=1.-exp(-max(0.,z-3.25)*(.034+.024*rain+.036*flurry)-.055*max(0.,z-9.));
  if(region.x>.5)fog*=1.-region.y;
- vec3 fogC=mix(mix(vec3(.785,.866,.783),vec3(.614,.739,.774),rain),vec3(.205,.316,.54),eve);
+ vec3 fogC=mix(mix(vec3(.601,.668,.64),vec3(.614,.739,.774),rain),vec3(.205,.316,.54),eve);
  fogC=mix(fogC,mix(vec3(.798,.868,.941),vec3(.214,.303,.506),eve),flurry);
  tint=mix(tint,fogC,fog);
  if(pass==6)tint=mix(tint,vec3(.48,.96,.8),.23);
@@ -754,7 +811,10 @@ void main(){st=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(st*2.-1.,
 const postF=`#version 300 es
 precision highp float;
 in vec2 st;
-uniform sampler2D pic,deep;
+uniform sampler2D pic,deep,streetPlate;
+uniform float roomLight;
+uniform sampler2D walkers;
+uniform ivec2 walkerGrid;
 out vec4 col;
 `+sharedGL+`
 float rand(vec2 a){vec3 p=fract(a.xyx*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
@@ -793,11 +853,51 @@ float streaks(vec2 p,float speed){
  vec2 f=fract(coord)*vec2(22.,89.)-vec2(2.+18.*seed,14.+57.*rand(cell+19.));
  return step(.45,seed)*step(abs(f.x),.69)*clamp(1.-abs(f.y)/10.,0.,1.);
 }
+// Shade the town beyond the open facade. World and room projections
+// meet at the threshold. No translated screen-space character layer.
+vec3 thresholdLight(vec3 color,float depth){
+ if(roomLight<=0.)return color;
+ // The figure buffer only protects the party's lighting. All characters
+ // retain the depth and projection of the ground in the active scene.
+ if(roomLight<1.){
+  ivec2 at=ivec2(st*vec2(walkerGrid));
+  if(texelFetch(walkers,at,0).a>.9)return color;
+ }
+ float edge=length((st-.5)*vec2(1.15,1.45));
+ float dim=smoothstep(0.,.82,roomLight);
+ float shade=clamp(1.-dim*(.71+.3*edge),.065,1.);
+ vec3 town=indoor?texture(streetPlate,st).rgb:color;
+ if(indoor&&dim>0.){
+  vec2 off=dim*vec2(res.y/270.)/res;
+  vec3 blur=texture(streetPlate,st+off*vec2(.5,1.)).rgb+texture(streetPlate,st-off*vec2(.5,1.)).rgb;
+  blur+=texture(streetPlate,st+off*vec2(1.,-.5)).rgb+texture(streetPlate,st-off*vec2(1.,-.5)).rgb;
+  town=mix(town,blur*.25,.76*dim);
+ }
+ town=town*shade*mix(vec3(1.),vec3(.75,.88,1.),dim)+vec3(.011,.009,.028)*dim;
+ if(!indoor)return town;
+ if(depth>149.){
+  // Ground the lower rim and steps in the street with a soft contact shadow.
+  float shade=0.;
+  for(int j=1;j<=4;j++){
+   float d=float(j);
+   shade+=step(depthAt(st+vec2(0.,d*d*.0028)),149.);
+  }
+  return town*(1.-.164*shade*dim);
+ }
+ // Fade the facade over the whole room. The carpet leads the back wall
+ // slightly. There is no moving mask following the player's silhouette.
+ float floorMix=smoothstep(.39,.96,roomLight+.105*(.54-st.y));
+ return mix(town,color,floorMix);
+}
 void main(){
  vec3 src=texture(pic,st).rgb;
- if(layer<2.5){col=vec4(src,1.);return;}
+ if(layer<2.5){col=vec4(thresholdLight(src,depthAt(st)),1.);return;}
  float dp=depthAt(st);
- float amount=smoothstep(7.,17.,abs(dp-foc))*(1.-region.y)*texture(pic,st).a;
+ // Keep the party, threshold and walkable tiles in one sharp plane.
+ float span=dp-foc;
+ float farField=indoor?smoothstep(3.6,10.,span)*.48:smoothstep(3.75,13.,span);
+ float nearField=smoothstep(2.05,indoor?6.:7.,-span);
+ float amount=max(nearField,farField)*(1.-region.y)*texture(pic,st).a;
  vec2 px=vec2(res.y/780.)/res;
  // Atmospheric depth, with very little blur on the playable banks.
  vec3 clr=src;
@@ -812,22 +912,32 @@ void main(){
   vec3 soft=vec3(0.);
   for(int i=0;i<8;i++){
    dir=mat2(.7071,.7071,-.7071,.7071)*dir;
-   soft+=texture(pic,st+px*dir*amount*1.56).rgb;
+   soft+=texture(pic,st+px*dir*amount*(1.04+.326*float(i))).rgb;
   }
-  clr=mix(src,soft*.125,.77*amount);
+  clr=mix(src,soft*.125,.91*amount);
  }
  if(indoor){
   vec2 a=2.*st-1.;
   vec3 outColor=(clr+bloom*.074)*clamp(1.063-.202*dot(a,a),.56,1.);
-  col=vec4(outColor+vec3(.012,.005,.019),1.);return;
+  col=vec4(thresholdLight(outColor+vec3(.012,.005,.019),dp),1.);return;
  }
- clr+=bloom*(.010+.063*eve);
+ clr+=bloom*(.053+.029*eve);
+ if(region.x>.5){
+  float afternoon=(1.-eve)*(1.-flurry)*(1.-rain);
+  float lum=dot(clr,vec3(.255,.65,.095));
+  vec3 stage=mix(vec3(lum),clr,.894);
+  stage*=mix(vec3(.79,.82,.908),vec3(1.069,.979,.848),smoothstep(.206,.812,lum));
+  stage+=vec3(.016,.007,.0);
+  clr=mix(clr,stage,afternoon*(1.-region.y));
+  clr*=1.-.215*nearField*(1.-region.y);
+ }
  float shaft=st.x+.37*st.y+cam.x*.015;
  float gleam=exp(-pow(abs(shaft-.62)*4.,2.));
- float dust=(.042+.065*pow(max(0.,sin(33.*shaft+.08*sin(.27*t))),4.))*gleam;
+ float dust=(.051+.073*pow(max(0.,sin(33.*shaft+.08*sin(.27*t))),4.))*gleam;
+ dust+=.074*gleam*pow(max(0.,sin(69.*shaft+.5*sin(188.*shaft))),3.)*(1.-region.y);
  clr+=vec3(1.,.826,.463)*dust*smoothstep(-1.,12.,dp-foc)*(1.-rain)*(1.-eve)*(1.-flurry);
  vec2 a=st*2.-1.;
- float vignette=clamp(1.044-.092*dot(a,a),.76,1.);
+ float vignette=clamp(1.055-(.092+.098*region.x*(1.-region.y))*dot(a,a),.66,1.);
  if(region.x>.5){
   clr=mists(clr,dp);
   clr=mix(clr,clr*vec3(1.032,1.057,1.016),region.y);
@@ -837,6 +947,6 @@ void main(){
   vec2 p=floor(st/px)+vec2(cam.x*32.,-cam.z*21.);
   clr+=rain*vec3(.58,.72,.81)*(.395*streaks(p,422.)+.25*streaks(p*1.48,535.));
  }
- col=vec4(clr,1.);
+ col=vec4(thresholdLight(clr,dp),1.);
 }
 `;

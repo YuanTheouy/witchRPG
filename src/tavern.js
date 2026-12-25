@@ -2,14 +2,72 @@
 // clock and input. A pending crossing owns one specific walk command.
 const taproom=(()=>{
  const [,x,z,h,[u,v]]=streetHouses[0];
- const door=[x-.401*h/5.42,z+.18],outside=[door[0],v],inside=[0,4.45];
+ const door=[x-.401*h/5.42,z+.18],outside=[door[0],v],inside=[0,4.23];
  const entry=$('innDoor'),exit=$('innExit');
  let pending=null,cross=null,home=null,hall=null,expires=0;
  const party=()=>[player,townies[0],townies[1]];
- // Only one world owns the party at any instant. Finish a step on one
- // floor, cut on the stride, then take the next step on the other floor.
  const unit=h/5.42;
  const roomStop=[0,3.58];
+ // Pin both real floors to the same point on the screen at the sill.
+ // Screen distances are in viewport heights, independent of aspect ratio.
+ let backdrop=false,plate=null;
+ const rug=4.45;
+ function captureAnchor(){
+  if(home.anchor&&home.lens===lens&&home.blend===blend)return;
+  const center=streetCenter(...outside);
+  home.anchor=[0,1,2].map(i=>{
+   const [px,pz]=threshold(false,i);
+   return project(px,.02+stepHeightAt(px,pz),pz,center)
+  });
+  home.lens=lens;home.blend=blend
+ }
+ function floorOffset(i){
+  const [x,y]=home.anchor[i];
+  const span=lens*scale,dy=.042-eye;
+  const along=(dy*rise+y*span*(1-dy*tilt/reach))/(tilt+y*span*rise/reach);
+  const across=x*span*(1-(dy*tilt+along*rise)/reach);
+  return [across*rightX-along*rightZ,across*rightZ+along*rightX]
+ }
+ function roomCenter(){
+  const [dx,dz]=floorOffset(0);
+  // Follow play further inside, leaving the sill still for the handoff.
+  const follow=1-curve(lens,5.4,12);
+  // Portrait screens cannot show the full width of the cutaway.
+  const track=Math.max(follow,1-curve(can.width/can.height,.68,1.32));
+  const side=lookX*mix(.53,1,track);
+  const walk=Math.min(0,lookZ-roomStop[1]);
+  // Keep the barkeeper in shot at portrait zoom.
+  const forward=walk*mix(.64,1,track)-.79*follow*curve(-walk,1.32,4.12);
+  return [side-dx,rug+forward-dz]
+ }
+ // Keep the actual street, including its weather, in the dim periphery.
+ // Reuse the full-size occlusion texture, unused in the room. Rebuild
+ // on entry, on resize, or before leaving with a different camera.
+ function streetPlate(draw){
+  if(!realm?.indoor||plate===through)return;
+  const saved={realm,layer,lookX,lookZ};
+  try{
+   backdrop=true;
+   realm=home.controller;layer=home.layer;
+   [lookX,lookZ]=outside;
+   setCamera(curve(blend,0,1));
+   draw();
+   home.plateLens=lens;home.plateBlend=blend;
+   plate=through
+  }finally{
+   backdrop=false;
+   ({realm,layer,lookX,lookZ}=saved);
+   setCamera(curve(blend,0,1))
+  }
+ }
+ // The doorway stays lit while the street falls into shade. The room
+ // is revealed in place, initially at the sill, then across the floor.
+ function light(){
+  if(backdrop)return 0;
+  if(!cross)return realm?.indoor?1:0;
+  const t=(cross.elapsed-cross.cut)*(cross.out?-1:1);
+  return curve(t,-.145,.20)
+ }
  function stepHeightAt(px,pz){
   // Match the two stone treads at the front of the inn (scenery.js).
   const width=Math.abs(px-door[0])/unit,depth=(pz-z)/unit;
@@ -19,23 +77,28 @@ const taproom=(()=>{
  }
  // Narrow the formation a little between the two entrance posts.
  function spacing(px,pz){
-  const distance=realm.indoor?Math.hypot(px,pz-4.65):Math.hypot(px-door[0],pz-v);
+  const distance=realm.indoor?Math.hypot(px,Math.max(0,roomStop[1]-pz)):Math.hypot(px-door[0],pz-v);
   return mix(.79,partySpacing,curve(distance,.32,1.04))
  }
  function threshold(room,i){
   const side=i===0?0:i===1?1:-1;
-  if(room)return [side*.72,i?4.67:4.58];
-  return [door[0]+side*.72,i?v-.52:z+.44*unit]
+  if(!room)return [door[0]+side*.66,z+(i?.654:.44)*unit];
+  if(!i)return [0,rug];
+  // Reproject each companion's own step. Stay between the doorposts
+  // even if the player changed the interior magnification or angle.
+  const [ax,az]=floorOffset(0),[bx,bz]=floorOffset(i);
+  return [side*clamp(side*(bx-ax),.57,.86),rug+clamp(bz-az,-.21,.27)]
  }
  function start(){
   aim=approach=pending=null;
   endPat();
   const out=!!realm.indoor;
   if(!out){
-   home={controller:realm,lens,tgtLens,streetView,blend,layer};
-   hall.clearTrail()
-  }
-  cross={out,walkers:party(),elapsed:0,cut:out?.18:.40,arrived:false};
+   home={controller:realm,layer};
+   hall.heading=realm.heading||0;
+   hall.clearTrail();plate=null
+  }else if(Math.abs(home.plateLens-lens)>.001||home.plateBlend!==blend)plate=null;
+  cross={out,walkers:party(),elapsed:0,cut:out?.24:.40,arrived:false,focus:[lookX,lookZ]};
   document.body.classList.add('passing');
   $('innText').hidden=true;
   can.focus({preventScroll:true})
@@ -44,10 +107,9 @@ const taproom=(()=>{
   const {out,walkers}=cross;
   if(out){
    realm=home.controller;
-   ({lens,tgtLens,streetView,blend,layer}=home);home=null
+   layer=home.layer;home=null
   }else{
    realm=hall;layer=3;
-   lens=tgtLens=10.45;streetView=true;blend=1;
    $('dispatch').hidden=true
   }
   // Frame the landing, not the previous player position. Releasing the
@@ -56,8 +118,7 @@ const taproom=(()=>{
   setCamera(curve(blend,0,1));
   walkers.forEach((p,i)=>{
    [p.x,p.z]=threshold(!out,i);
-   p.dir=out?0:2;p.yaw=p.direction=p.dir*Math.PI/2;
-   p.gaze=p.drag=0
+   p.dir=out?0:2;p.direction=p.dir*Math.PI/2
   });
   cross.arrived=true;
   $('camera').lastElementChild.textContent=streetView?'街景':'俯瞰';
@@ -75,7 +136,7 @@ const taproom=(()=>{
   if(!pending){
    if(!realm?.indoor&&(movingKeys.has('ArrowUp')||movingKeys.has('KeyW'))&&
     Math.abs(player.x-door[0])<.37&&player.z<=v&&visible())start();
-   if(realm?.indoor&&Math.abs(player.x)<1.05&&player.z>4.59&&(movingKeys.has('ArrowDown')||movingKeys.has('KeyS')))start();
+   if(realm?.indoor&&Math.abs(player.x)<1.05&&player.z>4.37&&(movingKeys.has('ArrowDown')||movingKeys.has('KeyS')))start();
    return
   }
   const {dest,path,action}=pending;
@@ -100,7 +161,13 @@ const taproom=(()=>{
  function advanceCross(){
   const c=cross;
   c.elapsed+=dt;
-  if(!c.arrived&&c.elapsed>=c.cut)changeFloor();
+  if(!c.arrived){
+   const delay=c.out?0:.10;
+   const ease=clamp((c.elapsed-delay)/(c.cut-delay-.056),0,1);
+   const end=c.out?inside:outside;
+   lookX=mix(c.focus[0],end[0],ease);lookZ=mix(c.focus[1],end[1],ease);
+   if(c.elapsed>=c.cut){c.elapsed=c.cut;changeFloor()}
+  }
   const sinceCut=c.elapsed-c.cut;
   c.walkers.forEach((p,i)=>{
    if(!c.arrived){
@@ -110,13 +177,13 @@ const taproom=(()=>{
     if(!i&&!c.out&&c.elapsed<.10){
      p.moving=false;p.dir=2;return
     }
-    walkTo(p,x,c.out?Math.max(z,p.z):Math.min(z,p.z),i?2.45:3.8,dt);
+    walkTo(p,x,i?z:c.out?Math.max(z,p.z):Math.min(z,p.z),3.8,dt);
     if(!p.moving)p.dir=c.out?0:2
    }else{
     const side=i===0?0:i===1?1:-1;
-    const delay=c.out&&i?.14:0;
+    const delay=c.out&&i?.10:0;
     const seconds=clamp(sinceCut-delay,0,dt);
-    const speed=i?(c.out?2.32:3.65):3.25;
+    const speed=i?(c.out?3.11:3.65):3.25;
     walkTo(p,lookX+spacing(lookX,lookZ)*side,lookZ+.142*side,speed,seconds)
    }
   });
@@ -130,10 +197,14 @@ const taproom=(()=>{
   return !!realm&&!realm.indoor&&!realm.active&&realm.zoom<.06&&!fight&&!cross&&layer>1&&
    player.z>z+.16&&rightX>.25&&Math.hypot(player.x-u,player.z-v)<11.9
  }
- function pin(px,py,pz){
-  const [cx,cz]=cameraCenter(),dx=px-cx,dz=pz-cz;
+ function project(px,py,pz,[cx,cz]){
+  const dx=px-cx,dz=pz-cz;
   const d=dz*rightX-dx*rightZ,q=reach/((reach-(py-eye)*tilt-d*rise)*lens*scale);
-  return [.5+q*(rightX*dx+rightZ*dz)*can.height/can.width,.5-q*(rise*(py-eye)-tilt*d)]
+  return [q*(rightX*dx+rightZ*dz),q*(tilt*d-rise*(py-eye))]
+ }
+ function pin(px,py,pz){
+  const [x,y]=project(px,py,pz,cameraCenter());
+  return [.5+x*can.height/can.width,.5+y]
  }
  function doorAt(e){
   if(!visible())return false;
@@ -146,7 +217,9 @@ const taproom=(()=>{
   entry.hidden=true;exit.hidden=true;
   if(realm?.indoor){
    exit.hidden=!!cross;
-   if(time>expires)$('innText').hidden=true
+   const text=$('innText');
+   if(time>expires)text.hidden=true;
+   if(!text.hidden)text.classList.toggle('closeUp',lens<8)
   }else if(visible()&&pending?.action!=='enter'){
    const [a,b]=pin(door[0],1.85,door[1]);
    if(a*can.clientWidth>45&&(1-a)*can.clientWidth>45&&b>.13&&b<.78){
@@ -186,10 +259,13 @@ const taproom=(()=>{
   }
   return ['KeyM','KeyG','KeyC','KeyT','KeyN','Digit1','Digit2','Digit3'].includes(code)
  }
- return {prepare(){hall??=makeTavern()},stepHeightAt,spacing,request,doorAt,insideClick,key,update,advanceCross,ui,
+ return {prepare(){hall??=makeTavern()},roomCenter,light,streetPlate,stepHeightAt,spacing,request,doorAt,insideClick,key,update,advanceCross,ui,
   cancel(){pending=null;$('innText').hidden=true},
+  captureAnchor,door,
+  get backdrop(){return backdrop},
   get locked(){return !!cross},
   get open(){
+   if(backdrop)return 1;
    if(!cross||realm.indoor)return 0;
    return cross.out?1-curve(cross.elapsed-cross.cut,.265,.46):curve(cross.elapsed,0,.18)
   }
@@ -277,6 +353,14 @@ function makeTavern(){
   wood(s*4.478,.37,5.143,6.59,.085,.313,oak);
   wood(s*1.233,.429,5.136,.316,.86,.331);
   wood(s*1.233,.894,5.136,.395,.089,.368,brass);
+  wood(s*1.233,.723,5.136,.35,.096,.363,trim);
+  wood(s*1.233,.197,5.136,.37,.192,.369,dark);
+  // Inset panels beneath the cutaway rail.
+  for(let j=0;j<12;j++){
+   const dx=s*(1.62+j*.532);
+   wood(dx,.127,5.28,.49,.354,.042,j%3?trim:oak);
+   wood(dx,.11,5.31,.407,.258,.04,dark)
+  }
   wood(s*7.66,.613,0,.267,1.25,10.4,trim);
   wood(s*7.66,1.259,0,.304,.087,10.4,dark);
   for(let j=-2;j<=2;j++)wood(s*7.65,.706,j*2.27,.346,1.554,.27,dark);
@@ -294,7 +378,7 @@ function makeTavern(){
  for(const dx of [-.497,.497]){
   const x=-5.9+dx;
   wood(x,1.994,-4.849,1.05,1.949,.15,dark);
-  glow(x,1.976,-4.752,.848,1.653,.049,[.362,.757,1.14]);
+  glow(x,1.976,-4.752,.848,1.653,.049,[.518,.716,.895]);
   for(let j=-2;j<=2;j++){
    const y=1.985+j*.348;
    for(const s of [-1,1])rod([x-.403,y,-4.699],[x+.401,y+s*.343,-4.699],.029,trim)
@@ -382,6 +466,39 @@ function makeTavern(){
    }
   }
  }
+ // Hops drying on the beam above the bottle racks. Keep the center
+ // open to frame the brass moon, and the walkable floor unobstructed.
+ const herbs=plantRandom(-4,23);
+ for(const x of [-2.982,1.699]){
+  for(let j=0;j<8;j++){
+   const a=j/8-.5,b=a+.125;
+   const cord=u=>[x+u*2.36,3.185-.293*Math.cos(Math.PI*u),-4.34];
+   rod(cord(a),cord(b),.038,trim);
+   const [px,py,pz]=cord(a+.06);
+   for(let k=0;k<6;k++){
+    const dx=px+herbs()*.22-.11,dy=py-herbs()*.33;
+    const leaf=k%3?[.376,.508,.167]:[.692,.661,.287];
+    pot(dx,dy,pz+herbs()*.127,.008,.09,.153,leaf,3,5)
+   }
+   if(j%3===1)pot(px,py-.43,pz,.043,.139,.218,[.793,.343,.124],3,6)
+  }
+ }
+ // The keeper's ledger and a stack of coins beside the serving space.
+ wood(-1.025,.938,-2.018,.644,.049,.407,wine);
+ for(const s of [-1,1]){
+  wood(-1.025+.154*s,.971,-2.018,.293,.032,.381,ivory);
+  for(let j=0;j<5;j++)wood(-1.025+.157*s,.989,-2.154+.064*j,.171+.062*herbs(),.004,.014,trim)
+ }
+ for(let i=0;i<3;i++)pot(-.49+.116*i,.934,-2.18+.094*(i%2),.065,.063,.028+i*.024,brass);
+ for(const s of [-1,1]){
+  for(let j=0;j<9;j++){
+   const z=-3.55+j*.95;
+   wood(s*7.493,.608,z,.073,.978,.83,dark);
+   wood(s*7.435,.623,z,.045,.846,.716,oak)
+  }
+  wood(s*7.47,.238,.02,.149,.287,10.16,dark);
+  wood(s*7.46,1.078,.02,.136,.057,10.16,brass)
+ }
  // An elevated strip of floor behind the counter keeps the keeper visible.
  wood(-.66,.196,-3.378,6.476,.38,1.49,trim);
  for(const x of [-4.59,4.52]){
@@ -391,13 +508,13 @@ function makeTavern(){
  for(const [x,z,w,d] of shade)shadow(x,.027,z,w,d,.722);
  shadow(-.68,.024,-1.48,4.84,1.37,.662);
  const ao=mesh();
- const patrons=[{style:3,lift:.396,x:-.654,z:-3.45,dir:0,step:0},{style:4,x:-5.284,z:-.329,dir:1,step:0,facing:.53},{style:2,x:5.68,z:-.68,dir:3,step:0,facing:-.78}];
+ const patrons=[{style:3,lift:.396,x:-.654,z:-2.959,dir:0,step:0},{style:4,x:-5.284,z:-.329,dir:1,step:0,facing:.53},{style:2,x:5.68,z:-.68,dir:3,step:0,facing:-.78}];
  for(const p of patrons)block(p.x,p.z,.311,.311);
  function fire(old){
   const halo=(x,y,z,d,c)=>card(x,y-d/2,z,d,d,10,c,[-1,-1,1,1]);
   for(const [x,y,z,d] of lamps)halo(x,y,z+.02,d,[.266+.061*Math.sin(8*time+z),.163,.056]);
   halo(5.05,.816,-3.51,3.211,[.441+.078*Math.sin(8.6*time),.21,.043]);
-  halo(-5.9,2.15,-4.429,3.81,[.046,.104,.216]);
+  halo(-5.9,2.15,-4.429,4.47,[.088,.145,.203]);
   for(let i=0;i<31;i++){
    const f=(time*.49+i*.413)%1;
    halo(5.05+.655*Math.sin(i*43+f),.48+f*1.258,-3.52,.077,[2.83,1.174,.22])

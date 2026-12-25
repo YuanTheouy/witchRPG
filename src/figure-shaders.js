@@ -152,7 +152,7 @@ void main(){
   c*=.93+.11*cos(10.*a);
  }
  if(kind==3)c=color*(.88+.36*light);
- if(layer>2.5){
+ if(layer>2.5&&!indoor){
   vec3 fill=mix(vec3(1.025,.983,.963),vec3(.676,.735,1.01),eve);
   c*=fill*mix(1.,.935,rain);
   if(flurry>0.)c=mix(c,c*vec3(.931,.965,1.012)+vec3(.019,.026,.045),flurry);
@@ -160,7 +160,8 @@ void main(){
  }
  if(indoor){
   float fire=1./(1.+.23*dot(p.xz-vec2(5.05,-3.38),p.xz-vec2(5.05,-3.38)));
-  c=c*vec3(1.17,1.012,.898)+vec3(.253,.117,.02)*fire;
+  c=c*vec3(1.045,.927,.86)+vec3(.225,.104,.026)*fire;
+  c-=.58*max(c-.842,vec3(0.));
  }
  col=vec4(c,member);
 }`;
