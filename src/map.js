@@ -175,6 +175,9 @@ function makeMap(){
   box(x,h-.082,0,.267,.16,range(2.36,2.51),mul([1.04,1.03,.98],range(.91,1.09)));
   box(x-.105,h+.003,0,.022,.012,2.37,[.86,.73,.52],3);for(let s of [-1,1])box(x,h+.008,s*.945,.065,.041,.065,[.28,.22,.18],3);
  }
+ // Keep the deck in the underlay. Posts and ropes can then fade in
+ // front of an actor without exposing the river through the floor.
+ const deckCount=geo.length/12;
  for(let s of [-1,1]){
   box(0,-.17,s*.9,8.94,.22,.244,[.63,.54,.48]);
   for(let x of [-4.2,-3.7,3.7,4.2]){
@@ -196,7 +199,7 @@ function makeMap(){
   }
  }
  lamp(-4.34,deck(4.3),1.14,1.51);lamp(4.34,deck(4.3),-1.13,1.51);
- const bridge=mesh();
+ const bridge=mesh();bridge.deckCount=deckCount;
  if(!sceneData)for(const [k,x,z,h,door] of streetHouses)house(k,x,z,h,0,1,door);
  house(3,-2.4,-16.63,4.45,.03,.91);house(2,4,-17.6,3.7);
  house(2,-9.8,-15.8,4.76,0,.78);house(1,-5.9,-22.4,7.8,0,.88);house(0,1.3,-24,5.23);house(2,8,-22,4.7);
@@ -263,11 +266,11 @@ function makeMap(){
   const x=range(-19,19),z=range(-10,8);
   if(Math.abs(z)<1.2+rnd()*.4||Math.abs(x)<bank(z)+.23||(z<0&&(Math.abs(x-8.4)<1.15||Math.abs(x+14)<1.1||Math.abs(x-16)<1)))continue;
   const stand=.5+.24*Math.sin(x*1.58+z)+.26*Math.sin(z*2.72-x*.53);
-  const h=range(.095,.19)*(.87+stand*.71);
-  const tint=pick([[.388,.542,.246],[.591,.701,.307],[.487,.645,.284]]);
+  const h=range(.09,.159)*(.52+stand*1.12);
+  const tint=pick([[.454,.622,.283],[.638,.733,.347],[.544,.687,.316]]);
   const rand=plantRandom(x,z);
-  sward(x,z,h,tint,rand,5+Math.floor(stand*6));
-  if(stand>.49)sward(x+.34,z+.12,h*.87,tint,rand,6);
+  if(stand>.29)sward(x,z,h,tint,rand,3+Math.floor(stand*5));
+  if(stand>.63)sward(x+.34,z+.12,h*.87,tint,rand,6);
   if(rnd()>.92)blossom(x,0,z,h*1.59,pick([[1.38,1.32,.95],[1,.59,.17],[1.09,.81,.21]]),rand)
  }
  plant(1,19.63,-3.83,7.48,0,.6);plant(2,21.62,-3.26,5.1,0,.74);
@@ -280,7 +283,7 @@ function makeMap(){
   sward(x,z,.213,[.446,.582,.225],rand,14);
   for(let j=0;j<12;j++){
    const xx=x+range(-.38,.38),zz=z+range(-.21,.21),yy=range(.13,.32);
-   if(j%3!==0)blossom(xx,-.015,zz,yy+.108,col,rand);
+   if(j%3===0)blossom(xx,-.015,zz,yy+.089,col,rand);
   }
  }
  // Only the hand-placed fences have fixed positions in this scene.

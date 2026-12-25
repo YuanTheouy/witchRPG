@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>西桥 · 人物工坊</title>
+<style>
+:root{color-scheme:dark;--ink:#10191c;--rail:#182427;--line:#344042;--faint:#97aaa8;--gold:#f2cf8e;--ivory:#f5f1df;--teal:#a3d7c2}
+*{box-sizing:border-box}
+body{background:var(--ink);margin:0;color:var(--ivory);font:14px/1.5 system-ui,"PingFang SC",sans-serif}
+h1,h2,p{margin:0}button,input,select{font:inherit;color:inherit;min-width:0}
+button,input:not([type=range]),select{border:1px solid var(--line);border-radius:5px;background:#213034;padding:8px 12px}
+button,select,[type=range],[type=color]{cursor:pointer}
+button:hover,select:hover{background:#304246;border-color:#77827b}
+button[aria-pressed=true],.chosen{color:var(--gold);background:#433c2e;border-color:#927745}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold)}
+header,.row,.rail-title,.tools,.modes,.sizes{display:flex;align-items:center;gap:9px}
+header{background:#141e21;border-bottom:1px solid var(--line);min-height:68px;padding:12px 23px}
+h1,h2{font-family:"Songti SC","STSong",serif;font-weight:600;letter-spacing:.09em}
+h1{font-size:20px;white-space:nowrap}header svg{width:33px;height:33px;color:var(--gold);margin-right:3px}
+#state{flex:1;margin-left:14px;color:var(--teal);font-size:12px}
+.primary,.primary:hover{background:var(--gold);color:#2c2314;border-color:var(--gold);font-weight:600}
+.primary:hover{filter:brightness(1.1)}
+main{display:grid;grid-template-columns:210px minmax(340px,1fr) 307px;height:calc(100dvh - 68px);min-height:615px}
+aside{display:flex;flex-direction:column;background:var(--rail);padding:21px 16px;gap:13px;overflow:auto}
+aside:first-child{border-right:1px solid var(--line)}
+aside:last-child{padding:21px;border-left:1px solid var(--line);gap:14px}
+h2{font-size:18px}.rail-title{justify-content:space-between}.caption,small{font-size:12px;color:var(--faint)}
+.rail-title small{font-variant-numeric:tabular-nums}
+#library{overflow-y:auto;min-height:118px;flex:1}
+#library button{display:flex;align-items:center;text-align:left;width:100%;padding:9px 8px;gap:10px;margin-bottom:4px}
+#library button:not(.chosen){background:transparent;border-color:transparent}
+#library button:hover{background:#ffffff0c}
+#library span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:20px}
+#library small{display:block;font-size:11px}
+#library i{width:33px;height:33px;flex:none;border:2px solid #d7ceaf55;border-radius:50%;box-shadow:0 0 0 2px #0d151888}
+.row>*{flex:1}.row button{padding:7px 4px}
+#remove{color:#d9a99c}button:disabled{opacity:.42;cursor:default}
+p{font-size:12px;color:var(--faint);line-height:1.75}
+section{display:flex;flex-direction:column;position:relative;padding:17px;gap:17px;min-width:0}
+#stage{user-select:none;-webkit-user-select:none;position:relative;overflow:hidden;border-radius:8px;flex:1;background:#233536;touch-action:none;cursor:grab;isolation:isolate}
+#stage:active{cursor:grabbing}iframe{width:100%;height:100%;pointer-events:none;border:0;display:block;user-select:none}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#08142087,transparent 19%,transparent 77%,#071119b3);box-shadow:inset 0 0 0 1px #e1ca8738;border-radius:inherit}
+#title{position:absolute;left:25px;top:21px;z-index:1;text-shadow:0 2px 4px #070e12;font-size:24px;overflow-wrap:anywhere;max-width:60%}
+#hint{position:absolute;bottom:16px;left:0;width:100%;text-align:center;letter-spacing:.13em;font-size:12px;z-index:1;pointer-events:none;color:#ffeac9}
+.tools{position:absolute;right:16px;top:17px;z-index:2}.tools button{padding:6px 10px;background:#0a171acf;border:1px solid #fff3;font-size:13px}
+.modes{align-self:center;background:#182427;padding:5px;gap:3px;border:1px solid var(--line);border-radius:8px;max-width:100%}
+.modes button{white-space:nowrap;padding:8px clamp(10px,1.5vw,27px)}
+.modes button:not([aria-pressed=true]){background:transparent;border-color:transparent}
+.controls{display:grid;grid-template-columns:1fr;gap:9px}
+label{display:grid;align-items:center;grid-template-columns:63px 1fr;color:#bacec8;font-size:13px;gap:8px}
+input:not([type=range]),select{color:var(--ivory);font-size:14px;width:100%;height:37px;padding:5px 8px;background:#101c1f}
+input[type=range]{accent-color:var(--gold);width:100%;margin:0}
+.sizes label{flex:auto}.sizes output{min-width:38px;text-align:right;color:var(--gold);font-size:12px}
+#colors{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+#colors label{display:flex;align-items:center;gap:6px;font-size:12px}
+#colors input{width:33px;height:32px;padding:1px;border:1px solid #efdbac4a}input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-webkit-color-swatch{border:0;border-radius:3px}
+hr{border:none;border-top:1px solid var(--line);width:100%;margin:3px 0}
+#bind{color:var(--gold)}
+#loading{margin:auto;position:absolute;inset:47% 0 auto;text-align:center}
+@media(max-width:930px){
+header{flex-wrap:wrap;padding:11px 16px;gap:7px}#state{flex:auto}header button{font-size:13px}
+main{height:auto;min-height:0;grid-template-columns:minmax(0,1fr) 275px}
+section{grid-column:1;grid-row:1;min-height:465px}aside:first-child{grid-row:2;grid-column:1/-1}#library{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));max-height:300px}
+}
+@media(max-width:625px){
+main{display:flex;flex-direction:column}section{order:-1;padding:10px;gap:8px;min-height:410px;height:58dvh}
+aside:first-child{padding:12px 15px;gap:9px}#library{min-height:68px;display:flex}#library button{flex:none;width:145px}
+header h1{font-size:17px}#state{flex:1;min-width:115px}header button{padding:6px 8px}
+#title{font-size:19px;left:15px}header svg{width:24px}
+}
+</style>
+<body>
+<header>
+<svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 2a16 16 0 1 0 16 17A13.5 13.5 0 0 1 18 2Z"/><path fill="currentColor" stroke="none" d="M26 2l1.8 6.2L34 10l-6.2 1.8L26 18l-1.8-6.2L18 10l6.2-1.8z"/></svg>
+<h1>西桥 · 人物工坊</h1><span id="state" role="status">正在装入西桥</span>
+<button id="import">导入角色库</button><input type="file" id="file" accept=".json,application/json" hidden>
+<button id="export">导出角色库</button><button class="primary" id="play">导出试玩 ↗</button>
+</header>
+<main inert>
+<aside>
+<div class="rail-title"><h2>角色库</h2><small id="count"></small></div>
+<div id="library"></div>
+<div class="row"><button id="copy">＋ 复制</button><button id="remove">移除</button></div>
+<hr>
+<label for="slot">出场位置<select id="slot"></select></label>
+<button id="bind">安排出场</button>
+<p>小队和居民各有三个位置。选中角色后可以替换出场人选，未出场的保留在库里。</p>
+</aside>
+<section>
+<div id="stage">
+<iframe id="view" title="西桥三维人物预览" tabindex="-1"></iframe>
+<h2 id="title"></h2><div class="tools"><button id="night">切至暮蓝</button><button id="zoom">近景</button></div>
+<div id="hint">左右拖动查看全身　·　双击回正</div>
+<div id="loading">正在编织衣装…</div>
+</div>
+<div class="modes" id="modes"><button aria-pressed="true" data-key="idle">待机</button><button data-key="walk">跑动</button><button data-key="spin">转身</button><button data-key="pet">摸头</button></div>
+</section>
+<aside>
+<div class="rail-title"><h2>造型</h2><button id="reset">还原原型</button></div>
+<div class="controls">
+<label>姓名<input id="name" maxlength="12" autocomplete="off"></label>
+<label>发型<select id="cut"></select></label><label>头饰<select id="pin"></select></label>
+<label>衣装<select id="outfit"></select></label>
+</div>
+<hr>
+<div class="rail-title"><h2>配色</h2><small>点色块修改</small></div>
+<div id="colors"></div>
+<hr>
+<div class="rail-title"><h2>比例与动作</h2></div>
+<div class="controls" id="ranges"></div>
+<p>改动自动保存到本机。跨设备可导出角色库 JSON，再用地图工坊的「导入」换装。</p>
+</aside>
+</main>
+<script>
+'use strict';
+const runtime=__RUNTIME__,fittingCode=__FITTING__;
+__TOOLS__
+</script></body></html>

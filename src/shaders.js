@@ -62,7 +62,10 @@ flat in highp int id;
 out vec4 col;
 uniform sampler2D plants,houses,reflected,mat;
 uniform sampler2DShadow shad;
-uniform vec3 party[3];
+uniform int cutaway;
+uniform highp sampler2D behind;
+// Screen centre (pixels), horizontal depth and inverse projected height.
+uniform vec4 sight[3];
 uniform sampler2D surface;
 uniform bool customMap,scatter,softPaths;
 uniform vec3 keyColor;
@@ -140,11 +143,17 @@ vec3 paving(vec2 p,out float meadowMask){
  if(u.y< -10.)d=10.;
  float clump=noise(u*.57)+.27*noise(u*1.33);
  float strand=h(u);
- float field=clump+.094*(noise(u*3.6)-.5)+.072*(strand-.5);
- float sun=floor(6.*smoothstep(.29,1.,field))/6.;
- vec3 meadow=mix(vec3(.281,.445,.264),vec3(.617,.701,.32),sun);
- meadow+=vec3(.038,.037,.013)*step(.73,noise(u*6.3)+strand*.24);
- if(strand>.976)meadow*=1.12;
+ // Low contrast within a stand. Ragged blade tips are concentrated at
+ // boundaries, where the eye needs to see a change of plant height.
+ float edgeNoise=noise(u*4.);
+ float field=.79*noise(u*.34)+.22*noise(u*.91)+.088*(edgeNoise+strand-1.);
+ float sun=floor(4.*smoothstep(.24,.77,field))*.25;
+ vec3 meadow=mix(vec3(.372,.537,.302),vec3(.654,.741,.353),sun);
+ vec2 blades=floor(u*vec2(12.,7.));
+ float tip=h(blades);
+ float crest=step(.49,tip)*step(.52,edgeNoise+.162*strand);
+ meadow+=vec3(.047,.055,.015)*(crest+strand-.5);
+ if(tip>.972&&field>.51)meadow+=vec3(.112,.097,.025);
  float border=d+.38*(noise(u*2.)-.5)+.29*(strand-.5)+.37*(noise(u*.65)-.5);
  meadowMask=smoothstep(.52,1.12,border);
  if(border>1.18)return meadow;
@@ -270,6 +279,27 @@ vec3 settled(vec3 tint,vec3 base,vec3 normal,float shade,float meadow,vec3 lamps
  ice+=lamps*vec3(.89,.66,.32)*(.38+.62*eve);
  return mix(tint,ice,cover);
 }
+// Take the largest of the three overlapping masks to avoid visible seams.
+// Distance is measured along the horizontal camera axis, so high branches
+// behind the party never cut out just because the camera looks downwards.
+vec3 reveal(vec3 tint){
+ if(cutaway==0)return tint;
+ float open=0.;
+ for(int i=0;i<3;i++){
+  vec4 m=sight[i];
+  vec2 a=(gl_FragCoord.xy-m.xy)*m.w;
+  vec2 q=a*vec2(1.27,.94);
+  float r2=dot(q,q);
+  if(cutaway==2)r2*=1.72;
+  if(r2>=1.24)continue;
+  float front=along(v-cam)-m.z;
+  float fade=smoothstep(.085,.36,front)*(1.-smoothstep(.185,1.24,r2));
+  open=max(fade,open);
+ }
+ if(open<=0.)return tint;
+ vec3 road=texelFetch(behind,ivec2(gl_FragCoord.xy),0).rgb;
+ return mix(tint,road,.861*open);
+}
 void main(){
  float meadow=0.;
  vec3 base=c;
@@ -316,34 +346,38 @@ void main(){
   float band=floor(4.*clamp(patchLight-.155+.19*nor.y,0.,.99))/3.;
   base=mix(base*vec3(.57,.62,.72)+vec3(.021,.045,.075),base*vec3(1.31,1.19,.97),band);
  }else if(id==LEAF||id==TWIG){
-  vec3 p=floor(v*21.)/21.;
-  vec2 u=p.xz+vec2(.48,-.77)*p.y;
-  float small=noise(u*8.7);
-  float clump=noise(u*3.25);
-  float f=.43*small+.57*clump;
-  float edge=dot(nor,normalize(vec3(-.475,.79,.53)));
-  float q=floor(clamp(.48+.345*edge+.87*(f-.5),0.,.998)*6.)*.2;
-  vec3 deep=base.r>base.g?vec3(.362,.149,.141):vec3(.09,.211,.202);
-  base=mix(deep,base,smoothstep(.0,.88,q));
-  base+=vec3(.175,.142,.056)*step(.93,q)*(.51+.49*step(.42,small));
-  base+=vec3(.113,.086,.037)*step(.71,f);
+  // World-locked islands of sunlight wrap the crown instead of speckling
+  // every leaf. Spruce, maple and oak each have a distinct shadow colour.
+  vec3 p=floor(v*16.)/16.;
+  vec2 u=p.xz+vec2(.41,-.83)*p.y;
+  bool amber=base.r>base.g,pine=base.b>base.g*.65;
+  float grain=noise(u*3.7),broad=noise(u*1.41);
+  float edge=dot(nor,vec3(-.44,.845,.26));
+  float level=.35+.43*edge+.27*(broad-.5)+.31*(grain-.5);
+  if(pine)level=.175+.58*edge+.13*(broad-.5);
+  float q=floor(clamp(level,0.,.999)*5.)*.25;
+  vec3 deep=amber?vec3(.469,.193,.116):pine?vec3(.061,.207,.209):vec3(.121,.322,.184);
+  vec3 light=amber?vec3(.162,.167,.034):pine?vec3(.091,.108,.076):vec3(.237,.178,.044);
+  base=mix(deep,base,min(1.,q*1.24))+light*max(0.,(q-.58)*2.1);
+  if(!pine&&grain>.667&&q>.45)base+=light*.374;
  }else if(id==BARK){
-  vec2 bark=floor(vec2(v.x+.47*v.z,v.y)*24.)/24.;
-  float stripe=noise(vec2(bark.x*11.+.6*sin(bark.y*2.),bark.y*1.38));
-  float grain=noise(bark*vec2(23.,3.4));
-  base*=.65+.145*floor(stripe*3.+grain*1.8);
-  float moss=(1.-smoothstep(.24,1.49,v.y))*(.53+.72*grain);
-  base=mix(base,vec3(.28,.392,.19),smoothstep(.45,.85,moss)*.87);
+  vec2 bark=floor(vec2(v.x+.47*v.z,v.y)*19.)/19.;
+  float stripe=noise(vec2(bark.x*7.+.46*sin(bark.y*2.),bark.y*.93));
+  base*=.87+.109*floor(stripe*3.3);
+  float moss=(1.-smoothstep(.17,.92,v.y))*(.49+.75*stripe);
+  base=mix(base,vec3(.306,.389,.17),smoothstep(.53,.91,moss)*.62);
  }else if(id==ROOF){
   vec2 p=floor(uv*26.)/26.;
   vec2 row=p*vec2(4.11,4.36);
   row.x+=.5*mod(floor(row.y),2.);
   vec2 f=fract(row);
   float hue=h(floor(row));
-  base*=.78+.318*hue+.095*h(p)+.076*noise(p*2.7);
+  float lip=.871+.114*(1.-pow(abs(f.x-.5)*2.,2.));
+  base*=.871+.212*hue+.035*h(p)+.074*noise(p*2.7);
+  if(f.y>lip)base*=.78;
   if(f.x<.102)base*=.81;
-  if(f.y<.151)base*=.635;
-  if(f.y>.793)base+=vec3(.092,.059,.034);
+  if(f.y<.137)base*=.774;
+  if(f.y>.748&&f.y<=lip)base+=vec3(.101,.064,.036);
   if(hue<.035)base*=vec3(.79,.898,.83);
  }else if(id==21){
   base=court(int(c.r+.5));
@@ -432,15 +466,7 @@ void main(){
   w=mix(w,vec3(.924,.96,.833),min(1.,foam*(.53+.31*shade))*(1.-.7*eve));
   col=vec4(w,1.);return;
  }
- float opacity=1.;
- if(pass==4){
-  for(int i=0;i<3;i++){
-   vec4 p=project(party[i]);
-   vec2 offset=(gl_FragCoord.xy-(p.xy/p.w*.5+.5)*res)*lens*p.w/(reach*res.y);
-   opacity=min(opacity,smoothstep(.81,1.62,length(offset*vec2(1.12,.9))));
-  }
- }
- if(!lit){col=vec4(base,opacity);return;}
+ if(!lit){col=vec4(reveal(base),1.);return;}
  vec3 sun=sunDir();
  float diffuse=max(0.,dot(nor,sun));
  float backscatter=0.;
@@ -481,6 +507,11 @@ void main(){
   lighting*=mix(vec3(1.),vec3(.86,.946,1.06),flurry);
  }
  vec3 tint=base*lighting;
+ if(id==27){
+  float glint=step(.67,fract((uv.x-uv.y*.724)*4.05));
+  tint=mix(base*vec3(.88,.969,1.12)+vec3(.117,.128,.103)*glint,
+    vec3(1.377,.753,.249)+vec3(.259,.248,.138)*glint,.104+.896*lampLevel);
+ }
  if(id==11)tint=mix(vec3(.975,.855,.557),c,lampLevel);
  if((id==0||id==21)&&rain>.01){
   vec2 puddle=floor(v.xz*19.)/19.;
@@ -514,7 +545,7 @@ void main(){
  fogC=mix(fogC,mix(vec3(.798,.868,.941),vec3(.214,.303,.506),eve),flurry);
  tint=mix(tint,fogC,fog);
  if(pass==6)tint=mix(tint,vec3(.48,.96,.8),.23);
- col=vec4(tint,opacity);
+ col=vec4(reveal(tint),1.);
 }
 `;
 const postV=`#version 300 es

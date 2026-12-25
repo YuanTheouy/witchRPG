@@ -20,6 +20,16 @@ function test(){
   clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),mix:(a,b,k)=>a*(1-k)+b*k,
   foot:(x,z)=>0
  });
+ const set=roleNames.map((_,i)=>costume(i));
+ assert.deepEqual(readRoster(set),set);
+ assert.throws(()=>readRoster(set.slice(0,5)));
+ for(const bad of [{name:' '},{palette:['fff']},{pin:-1},{cut:6},{height:Infinity},{tempo:0},{face:1.5}]){
+  assert.throws(()=>readCostume({...set[0],...bad}))
+ }
+ const variant=readCostume({...set[2],pin:5,cut:1,outfit:0,face:.97,height:.93});
+ const dressed=makeFigure(2,variant);
+ assert(dressed.faces.every(i=>i<dressed.points.length/12)&&dressed.points.every(Number.isFinite));
+ assert.notEqual(dressed.points.length,makeFigure(2).points.length);
  const fullHeights=[];
  for(let i=0;i<heights.length;i++){
   const {points,faces}=makeFigure(i);
@@ -83,5 +93,14 @@ function test(){
  turnAround();tick(79);assert(figurePose(moon).turn[0]<Math.PI);
  tick(1);assert(Math.abs(figurePose(moon).turn[0]-Math.PI)<.02);
  tick(85);assert(Math.abs(figurePose(moon).turn[0]-2*Math.PI)<.001);
+ moon.moving=true;moon.direction=Math.PI*.5;
+ tick(2);assert(figurePose(moon).turn[1]>.15,'look before finishing the turn');
+ tick(24);const a=figurePose(moon);
+ assert(a.gait[0]>.95&&a.gait[1]>.9);
+ moon.step=Math.PI/.904;
+ assert(figurePose(moon).gait[1]<-.9,'boots alternate with distance');
+ moon.moving=false;tick(5);assert(figurePose(moon).gait[2]>.31);
+ tick(60);assert(Math.abs(figurePose(moon).gait[2])<.001,'recoil settles');
+ console.log('Outfit slots, validation, steering, stride & settle OK');
  console.log('3D mesh indices, resident and doorway scale, depth, head picking at three distances, continuous steering, release, planted feet and turn OK')
 }

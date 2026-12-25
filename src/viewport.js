@@ -102,6 +102,7 @@ function environment(){
  document.querySelector('#loc b').textContent=sceneData.name
 }
 function display(level,paint=true){
+ for(let i=0;i<6;i++)changeLook(i,level.roster?.[i]);
  sceneData=level;if(paint)syncTerrain();syncLayout();if(paint)paintSurface();
  environment();resetSpawn()
 }
@@ -131,7 +132,7 @@ addEventListener('keydown',e=>{
 addEventListener('scene-ready',()=>{
  play(false);
  const thumbs=thumbnails();
- window.studio={view,kit,terraceH,maxTier,heightAt,buildable,tileKey,suggestFlight,resolveFlights,
+ window.studio={view,kit,readRoster,terraceH,maxTier,heightAt,buildable,tileKey,suggestFlight,resolveFlights,
   target(x,y){return onTerrain(h=>unproject(x,y,h))||unproject(x,y)},
   sculpt(){syncTerrain();syncLayout();paintSurface()},
   stairAt(x,z){return slopes.get(tileKey(x,z))?.key},preview,thumbs,initialMap,display,projectPoint,unproject,pickAt,walkable,shape,edge,play,

@@ -50,7 +50,7 @@ function mesh(dynamic){
  for(let i=0;i<4;i++){G.enableVertexAttribArray(i);G.vertexAttribPointer(i,3,G.FLOAT,false,48,i*12)}
  let count=geo.length/12;geo=[];return {vao,b,count}
 }
-function draw(m){G.bindVertexArray(m.vao);G.drawArrays(G.TRIANGLES,0,m.count)}
+function draw(m,start=0,count=m.count-start){G.bindVertexArray(m.vao);G.drawArrays(G.TRIANGLES,start,count)}
 function tex(src,w,h,dep=false,filter=false){
  const a=G.createTexture();G.bindTexture(G.TEXTURE_2D,a);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,filter?G.LINEAR:G.NEAREST);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MAG_FILTER,filter?G.LINEAR:G.NEAREST);
  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_WRAP_S,G.CLAMP_TO_EDGE);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_WRAP_T,G.CLAMP_TO_EDGE);
@@ -174,7 +174,7 @@ function animate(){
  }
  sparks=mesh(sparks);
 }
-let scene,post,world,targets,depth,reflection,texPlants,texHouses,texMat,dummyDepth;
+let scene,post,world,targets,depth,reflection,through,texPlants,texHouses,texMat,dummyDepth;
 function dimensions(){
  const ratio=innerWidth/innerHeight;
  let w=innerWidth,h=innerHeight;
@@ -183,6 +183,8 @@ function dimensions(){
  const m=document.querySelector('main');m.style.width=w+'px';m.style.height=h+'px';
  const dpr=Math.min(devicePixelRatio||1,1800/w,1100/h,2);
  can.width=Math.round(dpr*w);can.height=Math.round(dpr*h);
+ if(through)G.deleteTexture(through);
+ through=tex(null,can.width,can.height);
  targets=fb(can.width,can.height,false,targets);reflection=fb(Math.floor(can.width*.62),Math.floor(can.height*.62),false,reflection)
 }
 const uniformCache=new Map;
@@ -203,12 +205,35 @@ function params(p,b,pass){
  for(let [k,v] of Object.entries({t:time,eve,layer,lens:lens*scale,rain,flurry,snowpack,reach,foc:reach-((player.z-cz)*rightX-(player.x-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
  if(p===scene){
   layoutParams(p);
-  bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);
+  bind(p,'behind',7,through);bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);
   bind(p,'shad',4,pass===1?dummyDepth:depth.d);bind(p,'reflected',5,pass===0?reflection.color:texMat);
  }
 }
+// The same three projected masks work across placed and baked scenery.
+function sightlines(){
+ let l=can.width,r=0,b=can.height,t=0;
+ const [cx,cz]=cameraCenter();
+ for(const [i,p] of [player,townies[0],townies[1]].entries()){
+  const h=heights[p.style],y=foot(p.x,p.z)+h*.52+(p.jump||0);
+  const x=p.x-cx,z=p.z-cz;
+  const f=z*rightX-x*rightZ,d=reach-(y-eye)*tilt-f*rise;
+  const k=can.height*reach/(lens*scale*d);
+  const u=can.width*.5+k*(x*rightX+z*rightZ),v=can.height*.5+k*((y-eye)*rise-f*tilt);
+  G.uniform4f(loc(scene,'sight['+i+']'),u,v,p.gone?1e4:f,1/(k*h));
+  const pad=1.25*k*h;
+  l=Math.min(l,u-pad);r=Math.max(r,u+pad);b=Math.min(b,v-pad);t=Math.max(t,v+pad)
+ }
+ // Preserve just the patch of road, shadows and characters under the
+ // mask. Every foreground surface blends against that same clean pixel.
+ bind(scene,'behind',7,through);
+ l=Math.max(0,Math.floor(l));b=Math.max(0,Math.floor(b));
+ r=Math.min(can.width,Math.ceil(r));t=Math.min(can.height,Math.ceil(t));
+ if(r>l&&t>b)G.copyTexSubImage2D(G.TEXTURE_2D,0,l,b,l,b,r-l,t-b)
+}
 function props(mainPass=false){
- draw(world.ground);draw(world.bridge);
+ const mask=mainPass&&!editing&&layer>1.5;
+ draw(world.ground);
+ draw(world.bridge,0,mask?world.bridge.deckCount:world.bridge.count);
  for(const m of blocks.values())draw(m);
  // Only the hidden part of the party gets a faint silhouette behind a high
  // retaining wall. No ghost in the shadow map, reflection or edit view.
@@ -218,41 +243,45 @@ function props(mainPass=false){
   overFigures(true);
   G.disable(G.BLEND);G.depthMask(true);G.depthFunc(G.LESS)
  }
- if(layer>1.5){draw(world.buildings);draw(world.fixtures);
+ if(mainPass){
+  draw(world.water);
+  if(layer<2)return;
+  overFigures(false);
+  G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
+  if(layer===3)draw(world.ao);draw(shadows);
+  G.disable(G.BLEND);G.depthMask(true);
+  if(!editing)sightlines()
+ }
+ if(layer>1.5){
+  if(mask){
+   G.uniform1i(loc(scene,'cutaway'),2);
+   draw(world.bridge,world.bridge.deckCount)
+  }
+  G.uniform1i(loc(scene,'cutaway'),+mask);
+  draw(world.buildings);draw(world.fixtures);
   if(sceneData)G.uniform1i(loc(scene,'scatter'),1);
   draw(world.vegetation);
   if(sceneData)G.uniform1i(loc(scene,'scatter'),0);
-  if(mainPass)overFigures(false);drawLayout(false)}
-}
-// Only soften the area of the near roof that would hide a party member.
-function drawCorners(){
- if(layer===1)return;
- // Keep the nearest surface so rear walls don't shine through the tiles.
- G.colorMask(false,false,false,false);draw(world.corners);drawLayout(true);
- G.colorMask(true,true,true,true);G.depthFunc(G.EQUAL);
- G.uniform1i(loc(scene,'pass'),4);
- for(const [i,p] of [player,townies[0],townies[1]].entries()){
-  G.uniform3f(loc(scene,'party['+i+']'),p.x,foot(p.x,p.z)+heights[p.style]*.51,p.z);
+  drawLayout(false);draw(world.corners);drawLayout(true);
+  G.uniform1i(loc(scene,'cutaway'),0);
  }
- G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);draw(world.corners);drawLayout(true);
- G.disable(G.BLEND);G.depthFunc(G.LESS)
 }
+
 function render(){
  animate();G.enable(G.DEPTH_TEST);G.depthMask(true);G.disable(G.BLEND);
  G.clearColor(mix(.84,.17,eve),mix(.88,.26,eve),mix(.92,.41,eve),1);
  if(layer===3){
  params(scene,depth,1);G.clear(G.DEPTH_BUFFER_BIT);props();
- draw(world.corners);drawLayout(true);drawFigures(depth,1);
+ drawFigures(depth,1);
  params(scene,reflection,2);G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);props();
- draw(world.corners);drawLayout(true);drawFigures(reflection,2);
+ drawFigures(reflection,2);
  }
  paintFigures();
  G.clearColor(mix(.84,.17,eve),mix(.88,.26,eve),mix(.92,.41,eve),1);
- params(scene,targets,0);G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);props(true);draw(world.water);
- G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
- if(layer===3)draw(world.ao);if(layer>1)draw(shadows);
+ params(scene,targets,0);G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);props(true);
+ G.depthMask(false);G.enable(G.BLEND);
  G.blendFunc(G.SRC_ALPHA,G.ONE);if(layer===3)draw(sparks);
- G.disable(G.BLEND);G.depthMask(true);drawCorners();
+ G.disable(G.BLEND);G.depthMask(true);
  if(layer===3&&flurry>.001)drawSnow();
  drawHearts();
  if(editing)drawPreview();

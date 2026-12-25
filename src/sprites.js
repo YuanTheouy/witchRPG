@@ -17,9 +17,28 @@ const looks=[
  ['3b2739','35213c','9d3749','cf4340','dd593a','ffb764'],
  ['bc8276','522535','b13a4d','79243a','cc4531','ffd484']
 ];
-function makeFigure(style){
+// Style is the actor's slot. Clothing, haircut and ornament can be swapped
+// independently without changing the party or combat IDs.
+const wardrobe=/*WARDROBE*/[];
+const originalHeights=heights.slice();
+const expression=[1,.84,.93,1.12,.85,1.15];
+const roleNames=['月亮魔女','雪魔女','旅店店员','驿道居民','北门居民','花魔女'];
+function costume(i){
+ return {name:roleNames[i],outfit:i,cut:i,pin:i,palette:looks[i].slice(),
+  height:originalHeights[i],face:1,tempo:expression[i]}
+}
+function readCostume(raw){
+ if(!raw||typeof raw.name!=='string'||!raw.name.trim()||[raw.outfit,raw.cut,raw.pin].some(x=>!Number.isInteger(x)||x<0||x>5)
+  ||!Array.isArray(raw.palette)||raw.palette.length!==6||!raw.palette.every(c=>typeof c==='string'&&/^[0-9a-f]{6}$/i.test(c))
+  ||!Number.isFinite(raw.height)||!Number.isFinite(raw.face)||!Number.isFinite(raw.tempo)
+  ||raw.height<.78||raw.height>1.06||raw.face<.87||raw.face>1.1||raw.tempo<.7||raw.tempo>1.3)throw Error('人物数据不完整或参数超出范围');
+ const {name,outfit,cut,pin,palette,height,face,tempo}=raw;
+ return {name:name.trim().slice(0,12),outfit,cut,pin,palette:palette.slice(),height,face,tempo}
+}
+function makeFigure(slot,profile=wardrobe[slot]){
+ const style=profile?.outfit??slot,cut=profile?.cut??style,pin=profile?.pin??style;
  const moon=style===MOON,snow=style===SNOW,flower=style===BLOOM;
- const [hair,dress,edge,bow,iris,gold]=looks[style];
+ const [hair,dress,edge,bow,iris,gold]=profile?.palette??looks[style];
  const witch=moon||snow||flower;
  const BODY=0,HEAD=1,FALL=2,HEM=3,BOW=4;
  const HAIR=1,SKIN=2,BRASS=3;
@@ -67,8 +86,12 @@ function makeFigure(style){
  const both=fn=>{fn(-1);fn(1)};
  // Ankle boots emerge on each stride. The hem is gathered near the waist.
  both(s=>{
-  oval(s<0?5:6,'261d29',s*.119,.115,.045,.104,.112,.155);
-  oval(s<0?5:6,'54313a',s*.119,.104,.098,.099,.084,.105)
+  const leg=s<0?5:6;
+  rings(leg,'342534',0,10,[[s*.128,.064,0,.092,.109],[s*.13,.244,0,.093,.092],[s*.12,.455,0,.08,.08]]);
+  oval(leg,'261d29',s*.131,.056,.057,.107,.054,.17);
+  oval(leg,'754637',s*.131,.101,.083,.103,.076,.139);
+  oval(leg,edge,s*.131,.182,.008,.098,.026,.11);
+  oval(leg,gold,s*.131,.142,.132,.036,.021,.027,0,BRASS)
  });
  const flare=flower?.404:style===4?.301:.365;
  const plait=(p,a,v)=>{
@@ -169,7 +192,8 @@ function makeFigure(style){
  });
  // Back and independently swinging side pieces. The cap, cheek locks and
  // long ends overlap in depth, leaving the face open even from above.
- const end=moon?.245:snow?.44:flower?.579:.72;
+ const long=cut===MOON,braids=cut===SNOW,curls=cut===BLOOM;
+ const end=long?.277:braids?.44:curls?.579:cut===3?.504:.72;
  rings(FALL,hair,HAIR,36,[
   [0,end+.028,-.285,.02,.01],[0,end,-.267,.307,.165],
   [0,end+.117,-.259,.416,.225],[0,.887,-.231,.456,.3],
@@ -179,7 +203,7 @@ function makeFigure(style){
    p[1]+=w*(.047*cos(a*7)+.028*sin(a*5));p[2]+=w*.048*sin(a*9);return p
   });
  both(s=>{
-  const x=s*(snow?.438:moon?.392:.416),y=moon?.432:snow?.56:flower?.69:.802;
+  const x=s*(braids?.438:long?.392:.416),y=long?.432:braids?.56:curls?.69:.802;
   rings(FALL,hair,HAIR,14,[
    [x*.91,y,.202,0,0],[x,y+.082,.189,.06,.07],
    [x*1.018,y+.232,.147,.09,.108],[s*.421,1.043,.149,.095,.155],
@@ -192,20 +216,20 @@ function makeFigure(style){
     [s*.351,1.27,.303,.081,.108],[s*.294,1.461,.273,.078,.125],
     [s*.284,1.598,.226,.041,.052]]);
   }
-  if(snow){
+  if(braids){
    for(let j=0;j<4;j++)
     oval(FALL,hair,s*(.393+.024*cos(j*3)),.54+j*.129,-.084,.126,.14,.15,s*.25,HAIR);
    oval(FALL,bow,s*.394,.444,-.084,.101,.041,.094);
    oval(FALL,hair,s*.406,.356,-.087,.078,.121,.082,s*.29,HAIR)
   }
-  if(flower){
+  if(curls){
    oval(FALL,hair,s*.418,.881,-.089,.162,.204,.196,.22*s,HAIR);
    oval(FALL,hair,s*.475,.75,-.116,.117,.148,.138,-s*.53,HAIR);
   }
  });
  // Broad, tapered bangs. No painted-on silhouette or view-specific textures.
- const bangs=moon?[[-.28,-.301,1.206,.124],[-.115,-.154,1.256,.135],[.024,.034,1.172,.12],[.225,.284,1.234,.143]]:
-  snow?[[-.24,-.312,1.182,.131],[-.072,-.166,1.265,.143],[.072,.016,1.214,.131],[.251,.33,1.177,.161]]:
+ const bangs=long?[[-.28,-.301,1.206,.124],[-.115,-.154,1.256,.135],[.024,.034,1.172,.12],[.225,.284,1.234,.143]]:
+  braids?[[-.24,-.312,1.182,.131],[-.072,-.166,1.265,.143],[.072,.016,1.214,.131],[.251,.33,1.177,.161]]:
   [[-.253,-.322,1.162,.125],[-.128,-.082,1.271,.169],[.026,.107,1.254,.149],[.237,.376,1.165,.123]];
  for(const [root,tip,y,w] of bangs){
   const z=x=>Math.sqrt(.519**2-x*x)-.003;
@@ -218,7 +242,7 @@ function makeFigure(style){
  // than with the trailing ends of the hair.
  if(witch){
   const sheen=moon?'674361':snow?'daf2fc':'bd6851';
-  const s=snow?-1:1;
+  const s=braids?-1:1;
   rings(HEAD,hair,HAIR,10,[
    [-.04*s,1.79,-.018,.071,.05],[-.017*s,1.832,.038,.045,.033],
    [.038*s,1.87,.065,.029,.025],[.106*s,1.883,.077,.023,.018],
@@ -231,7 +255,7 @@ function makeFigure(style){
     [sign*.477,high-.127,.185,.061,.081],
     [sign*.477,high+.05,.157,.052,.068],
     [sign*.449,1.275,.178,.064,.073],[sign*.406,1.465,.087,0,0]]);
-   if(moon||snow){
+   if(long||braids){
     const x=sign*.413;
     // A narrow jewelled tie and a bead at the end of each lock.
     oval(FALL,bow,x,.688,.245,.082,.029,.048,sign*.16);
@@ -253,7 +277,7 @@ function makeFigure(style){
   })
  }
  // A split silk bow is anchored on the nape. Only its ends lag the turn.
- if(witch||style===3){
+ if(witch||cut===3){
   const size=moon?1:snow?.87:.73;
   both(s=>{
    oval(HEAD,bow,s*.238*size,1.245,-.497,.251*size,.151*size,.089,s*.297);
@@ -266,7 +290,29 @@ function makeFigure(style){
   oval(HEAD,edge,0,1.216,-.564,.097,.089,.067);
   oval(HEAD,gold,0,1.219,-.624,.042,.044,.019,0,BRASS)
  }
- if(moon){
+ if(witch){
+  // A short mantle floats clear of the sleeves, with two asymmetric tails.
+  // Its two colours and clasp survive at the standard street pixel size.
+  const silk=moon?'e5af63':snow?'e6f9ff':'ffc891';
+  for(const s of [-1,1]){
+   const d=flower?.422:moon?.335:.38;
+   rings(BOW,edge,0,10,[
+    [s*(d+.076),.276+.042*s,-.324,0,0],[s*d,.403,-.388,.088,.049],
+    [s*.241,.639,-.289,.115,.062],[s*.18,.841,-.135,.097,.093]]);
+   thread(BOW,silk,.013,[[s*(d+.021),.356+.035*s,-.381],[s*(d+.062),.435,-.393],[s*.295,.592,-.354]]);
+  }
+ }
+ if(long||braids||curls){
+  // Overlapping swept locks frame the back in three-quarter views.
+  for(let i=-2;i<=2;i++){
+   const x=i*.149,y=end+Math.abs(i)*.044+.036*sin(i*4.4);
+   rings(FALL,hair,HAIR,11,[
+    [x+.068,y,-.358,0,0],[x+.016,y+.117,-.41,.089,.097],
+    [x,.828,-.455+.047*Math.abs(i),.129,.122],
+    [x*.892,1.275,-.407,.127,.12],[x*.7,1.564,-.294,.041,.027]])
+  }
+ }
+ if(pin===MOON){
   // Off-centre crescent and a tiny gold drop, with a clear round crown.
   const path=[];
   for(let i=0;i<=16;i++){
@@ -279,7 +325,7 @@ function makeFigure(style){
   oval(HEAD,gold,-.452,1.187,.304,.027,.056,.022,0,BRASS);
   thread(HEAD,gold,.009,[[-.452,1.201,.304],[-.451,1.304,.319]]);
   both(s=>oval(HEAD,edge,s*.47,1.292,.219,.086,.038,.052,s*.21))
- }else if(flower){
+ }else if(pin===BLOOM){
   for(const [x,y,z,k] of [[-.362,1.392,.443,1.29],[-.46,1.241,.327,.8],[.437,1.237,.316,.67]]){
    for(let i=0;i<5;i++){
     const a=tau*i/5;
@@ -290,7 +336,7 @@ function makeFigure(style){
   }
   oval(HEAD,'6a8846',-.441,1.483,.298,.047,.128,.052,.74);
   oval(HEAD,'8ba44e',-.309,1.481,.395,.044,.086,.042,-.31)
- }else if(snow){
+ }else if(pin===SNOW){
   const x=.369,y=1.397,z=.451;
   oval(HEAD,'356796',x,y,z-.056,.121,.127,.042);
   for(let i=0;i<6;i++){
@@ -359,11 +405,11 @@ function makeFigure(style){
     oval(BODY,'e84e53',x,1.638,.706,.105,.155,.105,0,BRASS)
    }
   }
- }else if(style===4){
+ }else if(pin===4){
   oval(HEAD,'43546e',0,1.605,0,.519,.286,.523);
   oval(HEAD,edge,0,1.491,.028,.559,.069,.548);
   oval(HEAD,gold,0,1.54,.555,.053,.074,.029)
- }else if(style===2){
+ }else if(pin===2){
   oval(HEAD,dress,-.086,1.679,0,.487,.207,.449,.13);
   oval(HEAD,edge,-.042,1.584,0,.475,.058,.481,.114)
  }else oval(HEAD,hair,.302,1.658,-.215,.213,.22,.21,0,HAIR);

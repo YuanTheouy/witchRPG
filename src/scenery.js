@@ -27,6 +27,75 @@ function building(kind,x,z,height,y,tone,redTile=false){
  function side(f,b,w,h,a,rect){
   panel([a,b,f-w/2],[a,b,f+w/2],[a,b+h,f+w/2],[a,b+h,f-w/2],rect,Math.sign(a))
  }
+ // Window boxes, casements and the arched entry are separate volumes.
+ // The same builder also supplies side-on views and rotated editor pieces.
+ const brass=[.99,.71,.309],iron=[.164,.158,.202],slate=[.202,.392,.411];
+ const sash=inn?[.26,.416,.52]:slate;
+ function glass(a,b,f,w,h){
+  block(a,b,f,w+.142,h+.134,.089,oak);
+  block(a,b,f+.055,w,h,.033,[.232,.374,.441],27);
+  block(a,b,f+.094,.048,h+.06,.057,trim);
+  block(a,b+.032,f+.094,w+.042,.048,.058,trim);
+  block(a,b-h/2-.065,f+.035,w+.272,.095,.282,trim);
+ }
+ function windowBay(a,b,w,h,flowers){
+  glass(a,b,.078,w,h);
+  for(const s of [-1,1]){
+   const dx=a+s*(w/2+.168);
+   block(dx,b,.102,.19,h+.088,.063,sash);
+   for(const t of [-1,1])block(dx,b+t*h*.314,.15,.205,.044,.031,iron)
+  }
+  if(!flowers)return;
+  const sill=b-h*.5-.05;
+  block(a,sill,.275,w+.13,.168,.251,oak);
+  block(a,sill+.057,.29,w+.195,.058,.282,trim);
+  const rand=plantRandom(a,b);
+  for(let j=0;j<7;j++){
+   const k=a+(j/6-.5)*w;
+   block(k,sill+.124+rand()*.051,.332,.132,.119,.144,[.29,.479,.187],3);
+   blossom(...point(k,sill+.117,.359),(.151+rand()*.109)*scale,
+    mul(j%3===0?[1.43,1.214,.78]:[1.46,.343,.259],tone),rand)
+  }
+ }
+ function entry(a,wide){
+  const w=wide?.535:.436,level=wide?1.30:1.155;
+  const arch=(r,j)=>[a+r*Math.cos(j*Math.PI/10),level+r*Math.sin(j*Math.PI/10),.145];
+  for(let i=0;i<10;i++){
+   tri(point(a,level,.079),point(...arch(w,i)),point(...arch(w,i+1)),[0,0,1],paint(iron),3);
+   const p=arch(w+.079,i),q=arch(w+.079,i+1);
+   beam(point(...p),point(...q),scale*(i===4||i===5?.224:.185),paint(mul(stone,.92+.11*(i%2))),STONE)
+  }
+  for(const s of [-1,1])block(a+s*(w+.079),level*.5,.118,.19,level,.244,stone,STONE);
+  block(a,level*.5,.089,2*w,level,.081,iron);
+  for(let i=0;i<7;i++){
+   const dx=w*(i-3)/3.5,top=level+Math.sqrt(w*w-dx*dx)-.042;
+   block(a+dx,top*.5,.142,w*.263,top,.069,mul(inn?trim:slate,.875+.113*(i%3)))
+  }
+  for(const b of [.355,level*.81]){
+   block(a-w*.536,b,.191,w*.795,.074,.042,iron);
+   block(a-w*.246,b,.224,.042,.056,.031,brass,3)
+  }
+  block(a+w*.594,.759,.204,.083,.208,.043,iron);
+  block(a+w*.594,.779,.256,.085,.093,.073,brass,3);
+  block(a,level+.074,.19,.21,.21,.034,iron);
+  block(a,level+.074,.216,.132,.132,.028,[.38,.57,.64],27)
+ }
+ function pennant(a,b,f,w,h,cloth){
+  const p=(u,v)=>point(a+u*w,b+v*h,f);
+  bar([a-w*.75,b,f],[a+w*.75,b,f],.061,trim);
+  quad(p(-.5,-.83),p(.5,-.83),p(.5,0),p(-.5,0),[0,0,1],paint(cloth));
+  tri(p(-.5,-.829),p(.5,-.829),p(0,-1),[0,0,1],paint(cloth),3);
+  for(const s of [-1,1]){
+   const x=a+w*.437*s;
+   bar([x,b,f+.012],[x,b-.84*h,f+.012],.024,brass);
+   bar([x,b-.84*h,f+.012],[a,b-.975*h,f+.012],.024,brass)
+  }
+  const stars=[[0,.305],[.07,.083],[.265,0],[.07,-.077],[0,-.305],[-.07,-.077],[-.265,0],[-.07,.083]];
+  for(let j=0;j<8;j++){
+   const star=i=>point(a+stars[i%8][0]*w,b-h*.449+stars[i%8][1]*w,f+.027);
+   tri(point(a,b-h*.449,f+.027),star(j),star(j+1),[0,0,1],paint(brass),3)
+  }
+ }
  // Continuous ridges, two steep planes and a closed gable at either end.
  function roof(cx,cz,span,depth,eaves,top,cross=false){
   const pt=(a,b,c)=>cross?[cx+c,b,cz+a]:[cx+a,b,cz+c];
@@ -37,7 +106,14 @@ function building(kind,x,z,height,y,tone,redTile=false){
    const e=pt(-wide,eaves,s*half),f=pt(wide,eaves,s*half);
    const g=pt(wide,top,0),h=pt(-wide,top,0);
    quad(...[e,f,g,h].map(v=>point(...v)),norm,paint(tile),ROOF,[0,0,span,length]);
-   bar(e,f,.157,oak);
+   // Projecting tiles, a darker fascia and individual rafter tails.
+   bar(e,f,.152,oak);
+   bar(pt(-wide,eaves+.052,s*(half+.045)),pt(wide,eaves+.052,s*(half+.045)),.075,mul(tile,1.184));
+   const count=Math.ceil(span/.494);
+   for(let j=0;j<count;j++){
+    const dx=(j+.5)*span/count-wide;
+    bar(pt(dx,eaves-.098,s*(half-.02)),pt(dx,eaves+.082,s*(half-.406)),.106,trim);
+   }
    for(const end of [-wide,wide])bar(pt(end,eaves,s*half),pt(end,top,0),.13,trim);
    const a=s*(wide-.13),b=half-.11;
    tri(...[pt(a,eaves-.05,-b),pt(a,eaves-.05,b),pt(a,top-.06,0)].map(v=>point(...v)),
@@ -46,11 +122,21 @@ function building(kind,x,z,height,y,tone,redTile=false){
    bar(pt(a,eaves,0),pt(a,top-.1,0),.135);
    for(let k of [-1,1])bar(pt(a,eaves,k*b*.75),pt(a,eaves+rise*.55,0),.092);
   }
-  bar(pt(-wide-.08,top,0),pt(wide+.08,top,0),.166,trim)
+  bar(pt(-wide-.08,top,0),pt(wide+.08,top,0),.174,mul(tile,.76));
+  const caps=Math.ceil(span/.448);
+  for(let i=0;i<caps;i++){
+   const a=i*span/caps-wide;
+   bar(pt(a,top+.06,0),pt(a+span/caps-.023,top+.06,0),.151,mul(tile,1.06+.149*(i%2)))
+  }
  }
  if(tower){
   block(0,2.65,-1.6,3.18,5.30,3.2,stone,STONE);
-  front(0,.012,3.17,5.25,.022,[980,202,1206,569]);
+  entry(0,true);
+  for(const s of [-1,1]){
+   pennant(.953*s,4.821,.22,.515,1.913,[.519,.153,.207]);
+   block(0,3.57+s*1.41,.039,3.26,.128,.201,mul(stone,.78),STONE)
+  }
+  for(let j=0;j<3;j++)block(0,2.762+j*.693,.051,.147,.441,.086,iron,3);
   for(const sign of [-1,1]){
    for(let j=0;j<2;j++)block(sign*1.49,2.64,-.14-j*2.93,.32,5.28,.37,stone,STONE);
   }
@@ -76,8 +162,16 @@ function building(kind,x,z,height,y,tone,redTile=false){
  const door=inn?-.401:mill?.81:.412;
  block(0,base/2,-depth/2,width+.13,base,depth+.12,stone,STONE);
  block(0,(wall+base)/2-.045,-depth/2,width,wall-base+.09,depth,lime,3);
- const rect=inn?[151,313,660,544]:mill?[979,842,1350,1049]:[141,887,563,1046];
- front(0,.04,width-.11,wall-.03,.074,rect);
+ entry(door,false);
+ if(!inn){
+  if(!mill)windowBay(-1.214,1.33,.837,.945,true);
+  windowBay(mill?1.923:1.705,1.327,.508,.805,false);
+  for(const s of [-1,1]){
+   const edge=s*(half-.045);
+   bar([edge,1.868,.093],[edge-s*.663,wall-.105,.093],.119);
+   block(s*half,.365,.022,.227,.709,.251,stone,STONE)
+  }
+ }
  const windowRect=inn?[169,448,229,506]:[215,899,296,968];
  for(const s of [-1,1]){
   for(let j=0;j<3;j++)block(s*half,wall*.5,-depth*j*.5,.135,wall,.16);
@@ -105,22 +199,20 @@ function building(kind,x,z,height,y,tone,redTile=false){
  // A shallow projection in front of the main ridge, with a sheltered entrance.
  if(inn){
   block(door,2.46,.19,1.94,1.29,.47,lime,3);
-  front(door,1.823,1.90,1.25,.436,[245,288,454,399]);
+  block(door,3.031,.447,1.978,.134,.146);
   roof(door,-.49,2.37,2.34,3.05,4.59,true);
-  front(door,3.35,.80,.667,.601,[293,174,405,256]);
+  glass(door,3.63,.637,.56,.46);
   block(door,3.348,.61,1,.1,.28,trim);
   block(door,1.803,.365,2.09,.148,.49);
-  for(let a of [-2.14,1.353]){
-   block(a,.759,.165,.692,.147,.321,trim);
-   block(a,2.053,.165,.72,.147,.321,trim);
-   for(let b of [.834,2.126]){
-    block(a,b,.197,.658,.087,.254,[.224,.388,.139],3);
-    for(let j=0;j<6;j++){
-     const mid=a-.273+.11*j;
-     block(mid,b+.064*Math.sin(j*1.77),.327,.124,.135,.095,[.29,.457,.169],3);
-     if(j%2===1)block(mid,b+.094,.365,.084,.075,.085,[1.08,.34,.202],3)
-    }
-   }
+  for(const a of [-1.872,1.545]){
+   windowBay(a,1.136,.558,.578,true);
+   windowBay(a,2.395,.596,.589,true)
+  }
+  for(const s of [-1,1])glass(door+.636*s,2.426,.47,.322,.654);
+  pennant(door,3.041,.63,.658,1.105,[.149,.309,.431]);
+  for(const s of [-1,1]){
+   block(1.545+s*.735,1.793,.102,.106,2.381,.161);
+   bar([1.54+s*.738,2.446,.118],[1.54+s*.338,2.941,.118],.099)
   }
   for(let s of [-1,1]){
    block(door+s*.91,2.46,.433,.138,1.32,.135);
@@ -134,11 +226,11 @@ function building(kind,x,z,height,y,tone,redTile=false){
   for(let i of [-1,1])block(-half-.611+.189*i,2.362,-.38,.034,.286,.037);
   block(-half-.611,1.924,-.38,.66,.717,.088,trim);
   front(-half-.611,1.611,.558,.62,-.324,[317,269,374,339]);
-  front(door,.086,1.33,1.642,.181,[277,414,424,559]);
+  block(door,1.703,.356,2.112,.071,.55,trim);
   block(door,.071,.38,1.57,.142,.64,stone,STONE);
   block(door,.027,.79,1.74,.055,.32,stone,STONE);
   roof(1.476,-.64,1.32,1.13,3.53,4.38,true);
-  front(1.476,3.526,.545,.391,-.041,[534,172,590,230]);
+  glass(1.476,3.736,-.016,.329,.282);
   block(1.476,3.47,.014,.78,.101,.285,trim)
  }else{
   block(door,.06,.23,1.33,.12,.52,stone,STONE);
@@ -150,6 +242,17 @@ function building(kind,x,z,height,y,tone,redTile=false){
     bar(rim(j),rim(j+1),.132,trim);
     if(j%2===0)bar([-1.77,1.13,.36],rim(j),.105)
    }
+  }
+ }
+ // Climbing vines hang in unequal strands from just one corner.
+ const rand=plantRandom(width,depth);
+ for(let j=0;j<5;j++){
+  const x0=(inn?1:-1)*(half-.019-j*.144),len=4+Math.floor(rand()*10);
+  for(let k=0;k<len;k++){
+   const a=x0+.075*Math.sin(k*1.2+j),b=wall-.19-.096*k+.046*rand(),f=.193+.035*rand();
+   const tint=paint(mul([.444,.615,.224],.664+.436*rand()));
+   quad(point(a,b-.142,f+.046),point(a+.098,b-.027,f),point(a,b+.067,f),point(a-.099,b-.019,f),
+    [0,.542,.841],tint,HERB)
   }
  }
  const stack=inn?-1.83:1.61;
@@ -178,8 +281,8 @@ function woodyPlant(kind,x,z,height,y,tone,seedId){
  const rand=plantRandom(seedId??x,seedId==null?z:kind);
  const h=height, pt=(a,b,c)=>[x+h*a,y+h*b,z+h*c];
  const tau=2*Math.PI,sin=Math.sin,cos=Math.cos;
- const wood=gold?[.61,.491,.364]:[.458,.304,.223];
- const palette=gold?[.915,.514,.162]:pine?[.244,.446,.315]:[.432,.577,.255];
+ const wood=gold?[.61,.491,.364]:[.522,.328,.216];
+ const palette=gold?[.982,.589,.183]:pine?[.238,.496,.402]:[.495,.698,.244];
  const color=mul(palette,.34+.66*tone);
  function limb(a,b,r1,r2){
   const axis=unit(plus(b,a,-1)),r=unit([axis[1],-axis[0],0]);
@@ -188,7 +291,7 @@ function woodyPlant(kind,x,z,height,y,tone,seedId){
   const count=near?7:5;
   for(let i=0;i<count;i++){
    const t=i*tau/count,v=vec(t),w=vec(t+tau/count);
-   quad(plus(a,v,r1*h),plus(a,w,r1*h),plus(b,w,r2*h),plus(b,v,r2*h),vec(t+Math.PI/count),mul(wood,(.66+.42*rand())*tone),BARK,[0,0,1,Math.hypot(...plus(a,b,-1))]);
+   quad(plus(a,v,r1*h),plus(a,w,r1*h),plus(b,w,r2*h),plus(b,v,r2*h),vec(t+Math.PI/count),mul(wood,(.81+.202*rand())*tone),BARK,[0,0,1,Math.hypot(...plus(a,b,-1))]);
   }
  }
  // Sculpt lobes with several rings of unequal radius, then break their outline
@@ -204,9 +307,9 @@ function woodyPlant(kind,x,z,height,y,tone,seedId){
     const a=spin+i*tau/n;
     const f=j/rows;
     let d=conifer?[0,1,.56,0][j]:sin(Math.PI*f);
-    d*=.84+rand()*.30;
+    d*=.934+rand()*.173;
     let dy=conifer?[-.38,-.79,.18,1][j]:-cos(Math.PI*f);
-    if(j!==0&&j!==rows)dy+=(rand()-.5)*.47;
+    if(j!==0&&j!==rows)dy+=(rand()-.5)*.246;
     const p=[o[0]+cos(a)*d*w*h,o[1]+dy*r*h,o[2]+sin(a)*d*k*h];
     const normal=unit([d*cos(a),conifer?(j===0?-.63:.48+f*.21):dy*1.27,d*sin(a)]);
     loop.push([p,normal]);
@@ -221,15 +324,15 @@ function woodyPlant(kind,x,z,height,y,tone,seedId){
    if(j<rows-1)for(const [p,n] of [a,d,e])geo.push(...p,...n,0,0,LEAF,...c)
   }
   if((!near&&!middle&&z<8)||h<2.35)return;
-  const sprays=!near?12:conifer?22:w<.08?21:68;
+  const sprays=!near?4:w<.14?9:19;
   for(let i=0;i<sprays;i++){
    const a=tau*rand(),u=rand()*1.72-.81;
    const d=conifer?.93-(u+.81)*.43:.927*Math.sqrt(1-u*u);
    const v=unit([cos(a)*d,conifer?.56:u,sin(a)*d]);
    const p=[o[0]+cos(a)*d*w*h,o[1]+u*r*h,o[2]+sin(a)*d*k*h];
    const angle=a+.45*(rand()-.5);
-   const side=mul([-sin(angle),.26*sin(3*a),cos(angle)],(.021+.023*rand())*h);
-   const out=mul([cos(a)*.79,conifer?-.98:u*.75+.55*rand()-.22,sin(a)*.79],(.017+.025*rand())*h);
+   const side=mul([-sin(angle),.26*sin(3*a),cos(angle)],(.013+.017*rand())*h);
+   const out=mul([cos(a)*.79,conifer?-.98:u*.75+.55*rand()-.22,sin(a)*.79],(.011+.016*rand())*h);
    const t=plus(p,out);
    const root=plus(p,v,-h*.021);
    quad(plus(root,side,-1),plus(root,side),plus(t,side,.86),plus(t,side,-.86),v,mul(c,.889+.258*rand()),TWIG,[-1,-1,1,1])
@@ -237,33 +340,34 @@ function woodyPlant(kind,x,z,height,y,tone,seedId){
  }
  const twist=tau*rand();
  if(pine&&near){
-  // Stagger the whorls. Each sloping bough fans out into forked needles.
-  limb(pt(0,-.02,0),pt(.014,.91,.008),.043,.009);
-  for(let j=0;j<7;j++){
-   const f=j/6,high=.345+f*.57,w=.23*(1-.78*f),count=11-j;
-   const col=mul(color,.78+.373*f);
-   tuft(pt(.014*f,high,.006*f),w*.72,.135-f*.071,w*.69,col,true);
-   for(let i=0;i<count;i++){
-    const a=twist+2.4*j+tau*(i+.25*rand())/count;
-    const d=w*(.77+rand()*.4),s=sin(a),c=cos(a),fall=d*(.26+.34*rand());
-    const start=pt(.011*f,high+.024,.006*f);
-    const outer=plus(start,[c*d,-fall,s*d],h);
-    const bough=mul(col,.85+.28*rand());
-    const mid=plus(start,plus(outer,start,-1),.56);
-    const side=mul([-s,0,c],h*d*.35);
-    const top=plus(mid,[0,.042,0],h);
-    const normal=unit([c,.65,s]);
-    for(const sign of [-1,1]){
-     const end=plus(mid,side,sign);
-     tri(top,start,end,normal,bough,LEAF);
-     tri(top,outer,end,normal,bough,LEAF);
-     for(let l=0;l<5;l++){
-      const root=plus(top,plus(outer,top,-1),l*.193);
-      const tip=plus(plus(root,[d*c,-fall-.026,d*s],.29*h),side,sign*(1.03-.163*l));
-      const span=mul([d*c,-fall,d*s],.118*h);
-      quad(plus(root,span,-1),plus(root,span),plus(tip,span,.36),plus(tip,span,-.36),normal,mul(bough,1.09),TWIG,[-1,-1,1,1])
-     }
+  // Broad scalloped skirts overlap vertically. Alternate the azimuth of
+  // their tips, keeping the little triangular pockets of deep shadow.
+  limb(pt(0,-.025,0),pt(.009,.947,0),.057,.009);
+  for(let j=0;j<5;j++){
+   const f=j/4,b=.215+.538*f,w=.243-.138*f;
+   const n=26-2*j,spin=twist+j*1.71;
+   const fans=[[],[],[],[]],col=mul(color,.81+.36*f);
+   for(let i=0;i<n;i++){
+    const a=spin+tau*i/n,s=sin(a),c=cos(a),tip=i%2;
+    const r=w*(.78+.25*tip)*(.938+rand()*.124);
+    const drop=tip?-.036-rand()*.032:.016;
+    const row=(k,rad,dy,shade,ny)=>{
+     const p=pt(.01*f+c*rad,b+dy,s*rad);
+     fans[k].push([p,unit([c,ny,s]),mul(col,shade)])
+    };
+    row(0,0,.045,.43,-2);row(1,r,drop,.7+.094*tip,.25);
+    row(2,r*.64,.11+drop*.33,1.08+.081*tip,.61);
+    row(3,0,.248+.049*(1-f),1.32,1.1);
+    if(tip){
+     const p=fans[1][i][0],a=fans[2][i][0],side=mul([-s,0,c],w*h*.134);
+     quad(plus(p,side,-.24),plus(p,side,.24),plus(a,side),plus(a,side,-1),unit([c,.65,s]),mul(col,.895),TWIG,[-1,-1,1,1])
     }
+   }
+   for(let k=0;k<3;k++)for(let i=0;i<n;i++){
+    const next=(i+1)%n,[a,b]=fans.slice(k,k+2);
+    const emit=([p,v,t])=>geo.push(...p,...v,0,1,LEAF,...t);
+    if(k){emit(a[i]);emit(a[next]);emit(b[i])}
+    if(k<2){emit(a[next]);emit(b[next]);emit(b[i])}
    }
   }
   return
@@ -278,7 +382,7 @@ function woodyPlant(kind,x,z,height,y,tone,seedId){
   }
   return
  }
- const radius=gold?.028:.053;
+ const radius=gold?.037:.064;
  const root=pt(0,-.021,0),fork=pt(.045,.211,-.005),bend=pt(-.029,.383,-.023),top=pt(.051,.764,.021);
  if(near){
   // A continuously joined trunk with a flared base and a crook at the fork.
@@ -297,7 +401,7 @@ function woodyPlant(kind,x,z,height,y,tone,seedId){
    }
    if(prev)for(let i=0;i<14;i++){
     const m=(i+1)%14,a=tau*(i+.5)/14+twist+dy*.92;
-    quad(prev[i],prev[m],ring[m],ring[i],unit([cos(a),.16,sin(a)]),mul(wood,tone*(.87+.147*cos(i*4))),BARK)
+    quad(prev[i],prev[m],ring[m],ring[i],unit([cos(a),.16,sin(a)]),mul(wood,tone*(.96+.044*cos(i*4))),BARK)
    }
    prev=ring
   }
@@ -312,39 +416,34 @@ function woodyPlant(kind,x,z,height,y,tone,seedId){
   limb(pt(.014,.086,0),knee,radius*.562,.017);
   limb(knee,toe,.019,.003)
  }
- const spread=gold?.646:1.116;
- const count=near?13:7;
+ // The silhouette comes from three or four interlocking masses. Small
+ // clusters hug the lower edge, leaving space below to read the trunk.
+ const spread=gold?.72:1.016;
+ const count=near?9:6;
  for(let i=0;i<count;i++){
   const a=twist+i*2.39996,f=i/count;
-  const R=(.229+rand()*.146)*(1.-.325*f)*spread;
-  // Open up the lower canopy around the fork, especially on the near side.
-  const lift=oak?.032*Math.max(0.,sin(a))+.025*(1.-f):.0;
-  const at=pt(R*cos(a),.495+.335*f+rand()*.098+lift,R*sin(a));
-  const joint=pt(R*cos(a)*.712,.385+.29*f+lift*.548,R*sin(a)*.71);
+  const R=(.246+rand()*.049)*(1.-.596*f)*spread;
+  const lift=.018*sin(3*a)+.041*Math.max(0,sin(a));
+  const at=pt(R*cos(a),.536+.297*f+rand()*.044+lift,R*sin(a));
+  const joint=pt(R*cos(a)*.662,.428+.283*f+lift*.66,R*sin(a)*.662);
   if(near){
-   const branch=f<.23?plus(fork,plus(bend,fork,-1),.388+f):plus(bend,plus(top,bend,-1),f*.7-.204);
-   const elbow=plus(plus(branch,plus(joint,branch,-1),.57),[-.023*sin(a),-.026,.023*cos(a)],h);
-   limb(branch,elbow,radius*.492,radius*.424);
-   limb(elbow,joint,radius*.431,radius*.284);
-   limb(joint,at,radius*.29,.006);
-   if(oak){
-    const sprig=plus(joint,[-sin(a)*.099,.073+.022*cos(a*4),cos(a)*.099],h);
-    limb(joint,sprig,.014,.005);
-    tuft(sprig,.106,.069,.101,mul(color,.8+.22*f));
+   const branch=plus(bend,plus(top,bend,-1),f*.57-.154);
+   const elbow=plus(plus(branch,plus(joint,branch,-1),.48),[-.018*sin(a),-.028,.018*cos(a)],h);
+   limb(branch,elbow,radius*.55,radius*.402);
+   limb(elbow,joint,radius*.417,radius*.27);
+   limb(joint,at,radius*.29,.014);
+  }else limb(plus(bend,plus(top,bend,-1),f*.7),at,radius*.49,.009);
+  const w=(.15+rand()*.062)*spread,light=.81+.23*f-.084*cos(a);
+  if(near){
+   for(let side of [-1,1]){
+    const offset=plus(at,[-sin(a)*w*.61*side,-.056+.028*side,cos(a)*w*.61*side],h);
+    tuft(offset,w*.72,.079+rand()*.014,w*.68,mul(color,light*(.82+rand()*.196)));
    }
-  }else{
-   // A distant crown still needs a physical connection to its trunk.
-   limb(plus(bend,plus(top,bend,-1),f*.7),at,radius*.49,.009)
   }
-  const w=(.117+rand()*.077)*spread;
-  if(near){
-   const offset=plus(at,[-sin(a)*w*.66,-.061,cos(a)*w*.66],h);
-   tuft(offset,w*.64,.063,w*.61,mul(color,.71+.30*f));
-  }
-  tuft(at,w,(gold?.081:.049)+.061*rand(),w*(.73+.34*rand()),mul(color,.74+f*.32+rand()*.125))
+  tuft(at,w,.114+rand()*.034,w*.954,mul(color,light+.052))
  }
- tuft(pt(.068,.89,-.053),.203*spread,.132,.2*spread,mul(color,1.137));
- tuft(pt(-.06,.725,-.03),.161*spread,.116,.18*spread,mul(color,.832))
+ tuft(pt(.022,.87,-.016),.203*spread,.143,.22*spread,mul(color,1.154));
+ tuft(pt(-.085,.763,-.056),.211*spread,.147,.19*spread,mul(color,1.089))
 }
 
 // The same local coordinates work for a brush in the editor and for the
@@ -361,11 +460,11 @@ function sward(x,z,h,tint,rand,rows=7,y=0){
  for(let i=0;i<rows;i++){
   const a=i*2.4+phase,r=h*2.4*Math.sqrt(i/rows);
   const dx=x+r*Math.cos(a),dz=z+.67*r*Math.sin(a);
-  const height=h*(.69+rand()*.63)*(1-.44*i/rows),w=h*(.95+rand()*.75);
+  const height=h*(.82+rand()*.41)*(1-.33*i/rows),w=h*(1.22+rand()*.71);
   const p=[dx,y-.018,dz],tip=[dx+height*(.14+rand()*.24),y+height,dz-.027];
   const side=[w*Math.cos(a+.9),0,w*Math.sin(a+.9)];
   quad(plus(p,side,-1),plus(p,side),plus(tip,side),plus(tip,side,-1),
-    [.14,.93,.24],mul(tint,.856+.244*rand()),BLADE,[0,0,9+Math.floor(6*rand()),1])
+    [.14,.93,.24],mul(tint,.856+.244*rand()),BLADE,[0,0,6+Math.floor(4*rand()),1])
  }
 }
 function blossom(x,y,z,size,color,rand){
@@ -422,5 +521,5 @@ function undergrowth(kind,x,z,h,y,tone,seedX=x,seedZ=z){
    blossom(p[0],p[1],p[2],size*(.99+.3*rand()),tint,rand)
   }
  }
- if(detail)sward(x,z,h*.24,pigment,rand,8,y)
+ if(detail)sward(x,z,h*.175,pigment,rand,8,y)
 }

@@ -60,6 +60,7 @@ function normalise(m){
  const level={version:m.version,name:m.name.trim(),objects,tiles:cells(m.tiles,1,4),walls:cells(m.walls,1,1),
  terraces:cells(m.terraces??{},1,m.version===3?api.maxTier:1,true),stairs:cells(m.stairs??{},0,3,true),
  start:{x:m.start.x,z:m.start.z},dusk:!!m.dusk,rain:!!m.rain&&m.snow!==true,snow:m.snow===true};
+ if(m.roster!=null)level.roster=api.readRoster(m.roster);
  api.resolveFlights(level,true);
  return level
 }
@@ -559,7 +560,13 @@ async function importMap(file){
  if(!file)return;
  try{
   if(file.size>1024*1024)throw Error('文件超过 1 MB，请选择地图 JSON');
-  const next=normalise(JSON.parse(await file.text()));replaceMap(next);toast('已导入地图，可撤销')
+  const raw=JSON.parse(await file.text());
+  if(raw?.type==='westbridge-wardrobe-v1'){
+   const roster=api.readRoster(raw.roster);
+   M.roster=roster;api.display(M,false);commit();
+   toast('已换装三名魔女和三名居民，可撤销');return
+  }
+  const next=normalise(raw);replaceMap(next);toast('已导入地图，可撤销')
  }catch(e){toast(e instanceof SyntaxError?'文件不是有效的 JSON 地图':e.message)}
 }
 function shortcuts(e){

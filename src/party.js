@@ -85,7 +85,14 @@ function animateFigures(){
   const d=shortest(facing-prev);
   p.yaw=editing?rest:prev+d*(1-Math.exp(-dt*(active?14:12)));
   const goal=p.moving?1:0;
-  p.walk=mix(p.walk??0,goal,1-Math.exp(-dt*17));
+  const atRest=!(pat||p.facing!=null||time-spinStart<2.66);
+  p.ease=mix(p.ease??0,+atRest,1-Math.exp(-dt*11));
+  const walking=p.walk??0;
+  p.walk=mix(walking,goal,1-Math.exp(-dt*(goal?12:16)));
+  // Recoil is a single damped landing when the last foot plants.
+  if(!goal&&p.wasMoving)p.brake=time;
+  p.wasMoving=!!goal;
+  p.gaze=mix(p.gaze??0,clamp(d,-.53,.53),1-Math.exp(-dt*25));
   const spin=p===player||p===townies[0]||p===townies[1]?phase:0;
   const drift=spin*(1-spin)*2.6;
   p.drag=mix(p.drag??0,clamp(-d*.62-drift,-.6,.6),1-Math.exp(-dt*9))
@@ -93,12 +100,28 @@ function animateFigures(){
 }
 function figurePose(f){
  const style=f.style,t=time+style*1.814;
- const stride=Math.sin(f.step*1.31)*(f.walk||0),lift=Math.abs(stride);
+ const tempo=wardrobe[style]?.tempo??expression[style]??1;
+ const gait=f.walk||0,beat=f.step*.904;
+ const stride=Math.sin(beat)*gait,plant=Math.cos(beat)*gait;
+ const lift=Math.abs(plant);
+ const stop=Math.max(0,time-(f.brake??-20)),settle=Math.sin(stop*19)*Math.exp(-stop*8);
+ const idle=(1-gait)*(f.ease??0);
+ // Distinct pauses: Bloom waves, Snow warms both hands and Moon
+ // adjusts a stray lock. Ease out when a gesture, walk or fight begins.
+ const quiet=idle*curve(time-(f.brake??-5),.25,.73);
+ const gesture=quiet*curve(Math.sin(.92*tempo*t-.68),.57,.97);
+ const glance=Math.sin(t*1.57*tempo)*curve(Math.cos(t*1.19*tempo),.18,.77)*idle;
  const vel=f.drag||0,phase=curve(time-spinStart,0,2.66);
  const spin=f===player||f===townies[0]||f===townies[1]?phase:0;
  const yaw=(f.yaw??restYaw(f))+2*Math.PI*spin;
  let nod=-.192+.018*Math.cos(t*2.46),roll=.018*Math.sin(t*2.11),turn=.04*Math.sin(t*1.72);
- let blink=+((t+.27)%(3.75+.17*style)<.112),joy=0;
+ turn+=(f.gaze||0)*.73+.278*glance;
+ nod+=gesture*(style===SNOW?.215:-.061);
+ roll+=gesture*(style===BLOOM?-.117:.087);
+ roll+=-.104*stride+.069*glance+.043*settle;
+ nod+=.057*lift+.073*settle+.056*glance;
+ const when=(t+.27)%(3.75+.17*style);
+ let blink=1-curve(Math.abs(when-.092),.018,.092),joy=0;
  if(pat?.friend===f){
   const u=time-pat.start;
   joy=curve(u,0,.19)*curve(pat.until-time,0,.38);
@@ -110,12 +133,14 @@ function figurePose(f){
   nod+=joy*(.045+.08*Math.cos(u*6.8)+pat.dy*.22*guide);
   blink=Math.max(blink,joy)
  }
- const breath=Math.sin(t*2.41);
+ const breath=Math.sin(t*2.41*tempo);
  return {
   anchor:[f.x,foot(f.x,f.z),f.z,heights[style]/1.83],
   turn:[yaw,turn-vel*.28,nod,roll],
-  motion:[stride,lift,vel-.22*stride-.18*turn,Math.sin(t*2)+stride],
-  mood:[blink,joy,breath*.009-.033*joy+.022*joy*Math.sin(t*6.8),-.054*stride+.008*breath]
+  motion:[stride,lift,vel-.255*stride-.21*turn+.157*settle,Math.sin(t*2)+stride*1.3],
+  gait:[gait,plant*tempo,settle,wardrobe[style]?.face??1],
+  hands:[style===MOON?gesture:0,style===SNOW?gesture:0,style===BLOOM?gesture:0,Math.sin(t*10.5)],
+  mood:[blink,joy,breath*.017-.051*joy+.029*joy*Math.sin(t*6.8),.044*stride+.016*breath]
  }
 }
 let figures,figureProgram,outlineProgram,heartProgram,figureBuffer;
@@ -123,16 +148,32 @@ function initFigures(){
  figureProgram=program(figureV,figureF);
  outlineProgram=program(postV,figureComposite);
  heartProgram=program(postV,heartsF);
- figures=heights.map((_,i)=>{
-  const {points,faces}=makeFigure(i);
-  const vao=G.createVertexArray();
-  G.bindVertexArray(vao);
-  G.bindBuffer(G.ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ARRAY_BUFFER,points,G.STATIC_DRAW);
-  for(let n=0;n<4;n++){G.enableVertexAttribArray(n);G.vertexAttribPointer(n,3,G.FLOAT,false,48,n*12)}
-  G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ELEMENT_ARRAY_BUFFER,faces,G.STATIC_DRAW);
-  G.bindVertexArray(null);
-  return {vao,count:faces.length}
- })
+ if(sceneData?.roster)wardrobe.splice(0,6,...readRoster(sceneData.roster));
+ figures=heights.map((_,i)=>dressFigure(i,wardrobe[i]))
+}
+function readRoster(value){
+ if(!Array.isArray(value)||value.length!==6)throw Error('需要完整的六人阵容');
+ return value.map(readCostume)
+}
+function dressFigure(i,item,model){
+ heights[i]=item?.height??originalHeights[i];
+ const m=model||{vao:G.createVertexArray(),vertex:G.createBuffer(),index:G.createBuffer()};
+ const {points,faces}=makeFigure(i,item);
+ G.bindVertexArray(m.vao);
+ G.bindBuffer(G.ARRAY_BUFFER,m.vertex);G.bufferData(G.ARRAY_BUFFER,points,G.STATIC_DRAW);
+ for(let n=0;n<4;n++){G.enableVertexAttribArray(n);G.vertexAttribPointer(n,3,G.FLOAT,false,48,n*12)}
+ G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,m.index);G.bufferData(G.ELEMENT_ARRAY_BUFFER,faces,G.STATIC_DRAW);
+ G.bindVertexArray(null);
+ m.count=faces.length;
+ return m
+}
+function changeLook(i,item){
+ const prev=wardrobe[i];
+ if(!prev&&!item)return;
+ wardrobe[i]=item;
+ heights[i]=item?.height??originalHeights[i];
+ if(prev&&item&&['outfit','cut','pin'].every(k=>prev[k]===item[k])&&prev.palette.join()===item.palette.join())return;
+ dressFigure(i,item,figures[i])
 }
 function drawFigures(target,pass){
  if(layer<2)return;
@@ -147,7 +188,7 @@ function drawFigures(target,pass){
   state.mood[3]+=f.lean||0;
   state.turn[2]+=f.nod||0;
   state.mood[0]=Math.max(state.mood[0],f.flinch||0);
-  for(const key of ['anchor','turn','motion','mood'])G.uniform4fv(loc(shader,key),state[key]);
+  for(const key of ['anchor','turn','motion','mood','gait','hands'])G.uniform4fv(loc(shader,key),state[key]);
   const member=f===player||f===townies[0]||f===townies[1];
   G.uniform1f(loc(shader,'member'),member?1:.5);
   G.bindVertexArray(model.vao);

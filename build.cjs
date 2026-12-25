@@ -66,3 +66,12 @@ if (!shell || shell[1].length < html.length) throw Error('Incomplete editor bund
 new Script(shell[1], { filename: 'editor.html' });
 fs.writeFileSync(path.join(out, 'editor.html'), editor);
 console.log('Built dist/editor.html');
+
+const atelier=source('atelier.html')
+  .replace('__RUNTIME__', () => escaped(html))
+  .replace('__FITTING__', () => escaped(source('fitting.js')))
+  .replace('__TOOLS__', () => source('atelier.js'));
+new Script(source('fitting.js'));
+new Script(atelier.match(/<script>([\s\S]*?)<\/script>/)[1], {filename:'atelier.html'});
+fs.writeFileSync(path.join(out,'atelier.html'), atelier);
+console.log('Built dist/atelier.html');

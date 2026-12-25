@@ -8,6 +8,8 @@ layout(location=3) in vec3 paint;
 uniform vec4 anchor;  // foot x,y,z and scale
 uniform vec4 turn;    // body yaw, head yaw, pitch, roll
 uniform vec4 motion;  // stride, step lift, hair follow-through, bow sway
+uniform vec4 hands;
+uniform vec4 gait;    // movement, alternating lift, stop recoil, face width
 uniform vec4 mood;    // blink, delight, bob, sway
 out vec3 color,p,n,rest;
 flat out highp int kind;
@@ -21,6 +23,9 @@ void main(){
  color=paint;kind=int(part.y+.5);n=norm;p=rest=pos;
  if(joint==1||joint==2||joint==4){
   float f=joint==1?0.:smoothstep(0.,.93,1.37-p.y);
+  p.x*=gait.w;
+  p.z-=f*(gait.x*.155+.071*motion.y+.072*gait.z);
+  p.y+=f*(.066*motion.y+.041*motion.x*sign(p.x));
   // Let long hair trail the head, with much less pitch than the crown.
   bend(p.xy,n.xy,vec2(0.,1.23),turn.w*(1.-.59*f)+motion.z*f*.26);
   bend(p.yz,n.yz,vec2(1.26,0.),turn.z*(1.-f));
@@ -29,19 +34,37 @@ void main(){
   p.y+=mood.z*(1.-.55*f);
  }else if(joint==3){
   float d=smoothstep(0.,.57,.69-p.y);
-  p.x+=motion.x*.058*d;p.z-=motion.y*.064*d;
+  p.x+=motion.x*.058*d;p.z-=gait.x*.108*d;
+  p.y+=d*(.056+.057*gait.x+.07*max(0.,sign(p.x)*motion.x));
+  p.y+=d*motion.y*.036;
   bend(p.zx,n.zx,vec2(0.),motion.x*d*.23);
  }else if(joint==5||joint==6){
   float s=joint==5?-1.:1.;
-  p.y+=max(0.,s*motion.x)*.085;p.z+=s*motion.x*.31;
+  // Lift only the returning foot. At full stride the planted boot
+  // counter-travels along the ground as the body moves forward.
+  float up=max(0.,s*gait.y);
+  float ankle=1.-smoothstep(.17,.46,p.y);
+  bend(p.yz,n.yz,vec2(.091,0.),-.328*up);
+  p.y+=up*.188*ankle;p.z+=s*motion.x*.348*ankle;
  }else if(joint>6){
   float s=joint==7?-1.:1.;
-  bend(p.yz,n.yz,vec2(.77,.04),s*motion.x*.43);
-  p.x+=s*motion.y*max(0.,.78-p.y)*.59;
-  p.y+=mood.y*.034;
+  float cuff=smoothstep(.0,.384,.801-p.y);
+  p.x+=s*cuff*(gait.x*.278+.038*motion.y+.102*mood.y);
+  p.z-=cuff*gait.x*.226;
+  p.y+=cuff*(mood.y*.131+.037*motion.y+.038*gait.z+mood.z*1.3);
+  bend(p.yz,n.yz,vec2(.77,.04),s*motion.x*.863-.131*gait.x-.31*mood.y);
+  float wave=s>0.?hands.z:0.,tuck=s<0.?hands.x:0.;
+  // Carry the cuffs out in front of the collar before lifting them.
+  p.z+=cuff*(.18*tuck+.161*hands.y+.123*wave);
+  p.x+=s*cuff*(.351*tuck+(.579+.077*hands.w)*wave);
+  p.y+=cuff*(.683*tuck+.493*hands.y+(.593+.074*hands.w)*wave);
  }
- if(joint!=5&&joint!=6)p.y+=motion.y*.052;
- bend(p.xy,n.xy,vec2(0.,.32),mood.w);
+ if(joint!=5&&joint!=6){
+  p.y+=motion.y*.091-gait.z*.092;
+  bend(p.xy,n.xy,vec2(0.,.32),mood.w);
+  bend(p.yz,n.yz,vec2(.32,0.),gait.x*.087+.058*gait.z);
+  bend(p.zx,n.zx,vec2(0.),motion.x*(joint==1?.035:.129));
+ }
  bend(p.zx,n.zx,vec2(0.),turn.x);
  p=anchor.xyz+p*anchor.w;
  if(pass==1)gl_Position=vec4(shadowCoord(p),1.);
@@ -71,13 +94,13 @@ vec3 face(){
  float dx=x-.177;
  vec3 ink=vec3(.174,.096,.148);
  if(abs(dx)<.075&&abs(y-1.29-.012*(1.-dx*dx*171.))<.009)skin=mix(skin,ink,.55);
- if(mood.x>.45){
+ if(mood.x>.72){
   float line=1.174+mix(-.014,.022,mood.y)*(1.-pow(abs(dx)*14.,2.));
   if(abs(dx)<.082&&abs(y-line)<.016)return ink;
  }else{
-  vec2 uv=vec2(dx/.060,(y-1.187)/.084);
+  vec2 uv=vec2(dx/.067,(y-1.187)/(.091*(1.-.74*mood.x)));
   float r=dot(uv,uv);
-  float lash=1.254-.017*uv.x*uv.x+.002*uv.x;
+  float lash=1.264-.021*uv.x*uv.x+.003*uv.x-.072*mood.x;
   if((abs(dx)<.072&&abs(y-lash)<.017)||(dx>.054&&dx<.087&&abs(y-1.222-dx*.29)<.011))return ink;
   if(r<1.){
    if(distance(uv,vec2(-.32,.36))<.327||distance(uv,vec2(.36,-.44))<.154)return vec3(1.,1.,.963);
@@ -90,6 +113,7 @@ vec3 face(){
  }
  // Keep the slight smile continuous even when it is one pixel high.
  float line=abs(y-1.059-(.19+.32*mood.y)*(x-.019));
+ if(mood.y>.52&&length(vec2(x*18.,(y-1.052)*26.))<1.)return y<1.047?vec3(.981,.485,.493):vec3(.538,.194,.237);
  if(x<.043)return mix(vec3(.59,.211,.242),skin,smoothstep(.01-pen,.012+pen,line));
  return skin;
 }

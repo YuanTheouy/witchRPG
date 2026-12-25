@@ -10,6 +10,10 @@ const guards={
 if(!sceneData&&!editing)guests.push(...Object.values(guards));
 const team={...guards,witch:player,hunter:townies[0],traveler:townies[1]};
 const names={knight:'守桥骑士',witch:'月亮魔女',traveler:'花魔女',hunter:'雪魔女',a:'枪卫',b:'刺客',c:'咒术师'};
+for(const id of ['witch','hunter','traveler']){
+ const look=wardrobe[team[id].style];
+ if(look)names[id]=look.name
+}
 let fight=null,approach=null;
 const enabledDuel=()=>!sceneData&&!editing&&layer>1;
 function enemyAt(e){

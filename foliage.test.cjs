@@ -32,5 +32,17 @@ function check(){
   if(kind==='flower')required.push(BLOOM_HEAD);
   for(const id of required)assert(materials.has(id),kind+' missing material '+id)
  }
+ for(const kind of ['cottage','inn','tower','mill']){
+  const o={kind,id:18,size:kit[kind][1],x:0,z:0,yaw:0};
+  const home=model(o),rotated=model({...o,yaw:90});
+  assert(home.length===rotated.length&&home.every(Number.isFinite));
+  const materials=new Set();
+  for(let i=0;i<home.length;i+=12){
+   materials.add(home[i+8]);
+   assert(Math.abs(home[i+2]+rotated[i])<1e-6&&Math.abs(home[i]-rotated[i+2])<1e-6)
+  }
+  for(const id of [STONE,ROOF,TIMBER,27])assert(materials.has(id),kind+' missing '+id)
+ }
+ console.log('Rotated building volumes, window glass and roof geometry OK');
  console.log('Tree, shrub and flower volumes, deterministic variation, translation, elevation and rotation OK')
 }
