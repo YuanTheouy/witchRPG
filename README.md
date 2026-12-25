@@ -2,7 +2,15 @@
 
 西桥是一个可行走的 WebGL 2.5D 场景原型。小队从松林驿道出发，沿木桥经过旅店到达北门。可以在同一个场景里切换斜阳和暮蓝，查看光照、倒影和景深。
 
-当前可探索范围是桥和两岸街道。远岸是布景，室内与战斗尚未接入。
+当前可探索范围是桥和两岸街道。远岸是布景，室内尚未开放。地图行走与战斗目前各自独立运行。
+
+## 战斗试玩
+
+[在线试玩西桥一维战斗](https://witchrpg-westbridge-line.supportivebutterfly4096.chatgpt.site/) · [战斗源码与测试](battle/) · [站位规则](battle/line-demo/)
+
+在仓库根目录运行 `node battle/line-demo/build.cjs`，再打开 `battle/line-demo/西桥-一维战斗.html`。按 **2** 或 **4** 切换魔女站位，观察骑士能否挡下突袭。
+
+想调整技能、装备和战术条件，可以直接打开六格原型 `battle/index.html`。
 
 ## 本地运行
 
