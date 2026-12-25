@@ -50,7 +50,6 @@ function setCamera(f){
  }
 }
 function cameraCenter(){
- if(taproom.locked)return taproom.center();
  if(realm?.indoor){
   const q=1-curve(lens,5.4,10.45);
   return [lookX*Math.max(q*.88,1-curve(can.width/can.height,1.04,1.54)),lookZ*.76*q-.2]
@@ -117,15 +116,15 @@ const player={x:0,z:0,dir:0,step:0,style:MOON,moving:false};
 const townies=[
  {x:partySpacing,z:.10,style:SNOW,dir:3,step:0},
  {x:-partySpacing,z:-.10,style:BLOOM,dir:1,step:0},
- {x:7.36,z:-2.83,style:2,dir:1,step:0},
+ {x:6.94,z:-2.62,style:2,dir:1,step:0},
  {x:14.9,z:-2.92,style:4,dir:0,step:0},
  {x:-14.8,z:-4.6,style:3,dir:0,step:0},
 ];
 let lookX=0,lookZ=0,lens=wideLens,tgtLens=wideLens,layer=3,eve=0,blue=false,time=0,dt=0,mtime=0,aim=null,pause=false;
 const movingKeys=new Set;
 function foot(x,z){
- if(taproom.locked)return mix(.02,.042,taproom.amount);
  if(realm?.indoor)return .042;
+ if(realm){const step=taproom.stepHeightAt(x,z);if(step)return step+.02}
  if(realm&&realm.plan.onDeck(x,z)&&Math.abs(z)>1.04)return .065;
  return Math.abs(x)<=4.52&&Math.abs(z)<=1.28?deck(x)+.03:.02+heightAt(x,z)}
 function valid(x,z){
@@ -177,7 +176,7 @@ function advance(){
   let f=townies[i],side=i===0?1:-1;
   if(pat?.friend===f){f.moving=false;continue}
   let tx=clamp(p.x+partySpacing*side,-19,19),tz=Math.abs(tx)<6?.1*side:clamp(p.z*.62+.21*side,-1.22,1.44);
-  if(realm)[tx,tz]=realm.follow(f,i,p.x+side*partySpacing,p.z+side*.142);
+  if(realm)[tx,tz]=realm.follow(f,i,p.x+side*taproom.spacing(p.x,p.z),p.z+side*.142);
   else if(blocks.size)[tx,tz]=followTarget(f,i,tx,tz);
   let a=tx-f.x,b=tz-f.z,r=Math.hypot(a,b);
   f.moving=r>(blocks.size ? .001 : .024);
@@ -213,15 +212,12 @@ function advance(){
  }
  taproom.update()
 }
-let shadows,sparks,partyShadows=0;
+let shadows,sparks;
 function animate(){
- partyShadows=0;
  for(const p of cast()){
   if(p.gone)continue;
   const h=heights[p.style];
   shadow(p.x,foot(p.x,p.z)+.018,p.z,h*.245,h*.149,.78*(1-(p.fade||0)));
-  // cast() puts the party first. Project their contacts with their feet.
-  if(taproom.locked&&(p===player||p===townies[0]||p===townies[1]))partyShadows=geo.length/12
  }
  if(aim){let [x,z]=aim.at(-1);shadow(x,foot(x,z)+.035,z,.24+.035*Math.sin(time*6),.23,1,12)}
  shadows=mesh(shadows);
@@ -286,7 +282,7 @@ function props(mainPass=false){
   if(mainPass){
    overFigures(false);
    G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
-   draw(realm.ao);draw(shadows,partyShadows);
+   draw(realm.ao);draw(shadows);
    G.disable(G.BLEND);G.depthMask(true)
   }
   return
@@ -317,7 +313,7 @@ function props(mainPass=false){
   }
   overFigures(false);
   G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
-  if(layer===3)draw(world.ao);draw(shadows,partyShadows);
+  if(layer===3)draw(world.ao);draw(shadows);
   G.disable(G.BLEND);G.depthMask(true);
   if(mask)prepareSight()
  }
@@ -355,29 +351,10 @@ function renderWorld(){
  if(editing)drawPreview();
  G.disable(G.DEPTH_TEST);params(post,null,3);
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
- const composite=realm?.indoor&&taproom.overlap;
- if(realm?.indoor)G.uniform1f(loc(post,'passage'),taproom.opacity);
- if(composite){
-  G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA)
- }
- G.bindVertexArray(null);G.drawArrays(G.TRIANGLES,0,3);
- if(composite)G.disable(G.BLEND);
-}
-function drawPassingParty(){
- // At the doorway the party is in front of both backgrounds. Render the
- // same animated meshes once, with normal self-occlusion and outlines.
- G.enable(G.DEPTH_TEST);
- paintFigures(true);
- G.disable(G.DEPTH_TEST);
- params(scene,null,0);
- G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
- draw(shadows,0,partyShadows);
- G.disable(G.BLEND);
- overFigures(false,true)
+ G.bindVertexArray(null);G.drawArrays(G.TRIANGLES,0,3)
 }
 function render(){
- if(taproom.locked)taproom.drawCross(renderWorld,drawPassingParty);
- else renderWorld();
+ renderWorld();
  drawDuel();
  if(realm)realm.update();
  taproom.ui();

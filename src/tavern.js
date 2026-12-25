@@ -2,88 +2,66 @@
 // clock and input. A pending crossing owns one specific walk command.
 const taproom=(()=>{
  const [,x,z,h,[u,v]]=streetHouses[0];
- const door=[x-.401*h/5.42,z+.18],outside=[u,v],inside=[0,4.45];
+ const door=[x-.401*h/5.42,z+.18],outside=[door[0],v],inside=[0,4.45];
  const entry=$('innDoor'),exit=$('innExit');
  let pending=null,cross=null,home=null,hall=null,expires=0;
  const party=()=>[player,townies[0],townies[1]];
- // The floor plans meet at the sill. Keep the camera and walking poses
- // relative to this origin until all three walkers have crossed it.
- const sill=5.22, duration=.96;
- // Both backgrounds stay put. Only overlap them while the party
- // crosses the sill, with one set of characters above both views.
- const firstView=.30,lastView=.65;
- function relative(x,z,room){
-  return room?[x,z-sill]:[x-door[0],z-door[1]]
+ // Only one world owns the party at any instant. Finish a step on one
+ // floor, cut on the stride, then take the next step on the other floor.
+ const unit=h/5.42;
+ const roomStop=[0,3.58];
+ function stepHeightAt(px,pz){
+  // Match the two stone treads at the front of the inn (scenery.js).
+  const width=Math.abs(px-door[0])/unit,depth=(pz-z)/unit;
+  if(depth<.06||depth>.95||width>.87)return 0;
+  if(width<=.785&&depth<=.70)return .142*unit;
+  return depth>=.63?.055*unit:0
  }
- function view(room){
-  const [cx,cz]=cameraCenter();
-  return {center:relative(cx,cz,room),yaw:Math.atan2(-rightZ,rightX),
-   pitch:Math.atan2(tilt,rise),eye,reach,size:lens*scale}
+ // Narrow the formation a little between the two entrance posts.
+ function spacing(px,pz){
+  const distance=realm.indoor?Math.hypot(px,pz-4.65):Math.hypot(px-door[0],pz-v);
+  return mix(.79,partySpacing,curve(distance,.32,1.04))
+ }
+ function threshold(room,i){
+  const side=i===0?0:i===1?1:-1;
+  if(room)return [side*.72,i?4.67:4.58];
+  return [door[0]+side*.72,i?v-.52:z+.44*unit]
  }
  function start(){
   aim=approach=pending=null;
   endPat();
-  const out=!!realm.indoor,members=party();
-  const source=view(out);
+  const out=!!realm.indoor;
   if(!out){
    home={controller:realm,lens,tgtLens,streetView,blend,layer};
    hall.clearTrail()
   }
-  const end=out?outside:[0,3.58];
-  // Evaluate the real destination projection, including the player's zoom
-  // and heading. Restore simulation state before the first rendered frame.
-  const saved={realm,lookX,lookZ,lens};
-  realm=out?home.controller:hall;[lookX,lookZ]=end;
-  lens=out?home.lens:10.45;
-  setCamera(out?curve(home.blend,0,1):1);
-  const target=view(!out);
-  ({realm,lookX,lookZ,lens}=saved);
-  setCamera(curve(blend,0,1));
-  const paths=members.map((p,i)=>{
-   const start=relative(p.x,p.z,out);
-   const side=i===0?0:i===1?1:-1;
-   const x=end[0]+partySpacing*side;
-   const z=end[1]+(out ? .142*side : i ? .25 : 0);
-   const finish=relative(x,z,!out);
-   return {p,start,finish,side,point:start.slice()}
-  });
-  cross={out,elapsed:0,amount:+out,source,target,paths,actors:source,center:source.center};
+  cross={out,walkers:party(),elapsed:0,cut:out?.18:.40,arrived:false};
   document.body.classList.add('passing');
   $('innText').hidden=true;
   can.focus({preventScroll:true})
  }
- function align(room){
-  const dx=room?0:door[0],dz=room?sill:door[1];
-  realm=room?hall:home.controller;
-  layer=room?3:home.layer;
-  for(const {p,point} of cross.paths){
-   p.x=dx+point[0];p.z=dz+point[1]
-  }
- }
- function useView(view){
-  rightX=Math.cos(view.yaw);rightZ=-Math.sin(view.yaw);
-  tilt=Math.sin(view.pitch);rise=Math.cos(view.pitch);
-  eye=view.eye;reach=view.reach;lens=view.size;scale=1;
-  cross.center=view.center
- }
- function center(){
-  const [cx,cz]=cross.center;
-  return realm.indoor?[cx,cz+sill]:[cx+door[0],cz+door[1]]
- }
- function finish(){
-  const {out}=cross;
-  align(!out);
+ function changeFloor(){
+  const {out,walkers}=cross;
   if(out){
-   ({lens,tgtLens,streetView,blend}=home);home=null
+   realm=home.controller;
+   ({lens,tgtLens,streetView,blend,layer}=home);home=null
   }else{
+   realm=hall;layer=3;
    lens=tgtLens=10.45;streetView=true;blend=1;
    $('dispatch').hidden=true
   }
-  lookX=player.x;lookZ=player.z;cross=null;
+  // Frame the landing, not the previous player position. Releasing the
+  // controls at the end must not start a second camera correction.
+  [lookX,lookZ]=out?outside:roomStop;
   setCamera(curve(blend,0,1));
+  walkers.forEach((p,i)=>{
+   [p.x,p.z]=threshold(!out,i);
+   p.dir=out?0:2;p.yaw=p.direction=p.dir*Math.PI/2;
+   p.gaze=p.drag=0
+  });
+  cross.arrived=true;
   $('camera').lastElementChild.textContent=streetView?'街景':'俯瞰';
   document.body.classList.toggle('indoors',!out);
-  document.body.classList.remove('passing');
   $('locName').textContent=realm.name(player.x,player.z)
  }
  function request(action){
@@ -109,51 +87,43 @@ const taproom=(()=>{
    $('innText').hidden=false;expires=time+3.7
   }else start()
  }
+ function walkTo(p,x,z,speed,seconds){
+  const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+  p.moving=false;
+  if(d<.0001||seconds<=0)return;
+  const step=Math.min(d,speed*seconds),nx=p.x+dx*step/d,nz=p.z+dz*step/d;
+  if(!realm.clear(p.x,p.z,nx,nz))return;
+  p.moving=true;p.direction=Math.atan2(dx,dz);
+  p.dir=Math.abs(dx)>Math.abs(dz)?dx>0?1:3:dz>0?0:2;
+  p.x=nx;p.z=nz;p.step+=step/(p===player?.265:.259)
+ }
  function advanceCross(){
   const c=cross;
-  const t=Math.min(1,(c.elapsed+=dt)/duration);
-  c.amount=c.out?1-t:t;
-  // Interpolate only the party projection between the captured endpoints.
-  // Never add a third zoom, angle or focus target at the door.
-  const a=c.source,b=c.target,k=curve(t,0,1);
-  c.actors={
-   center:a.center.map((x,i)=>mix(x,b.center[i],k)),
-   yaw:mix(a.yaw,b.yaw,k),pitch:mix(a.pitch,b.pitch,k),
-   eye:mix(a.eye,b.eye,k),reach:mix(a.reach,b.reach,k),size:mix(a.size,b.size,k)
-  };
-  useView(c.actors);
-  for(const {p,side,start,finish,point} of c.paths){
-   const lag=side===0 ? 0 : side>0 ? .098 : .164;
-   const walk=clamp((t-lag)/(.91-lag*.55),0,1);
-   const u=walk*.67+curve(walk,0,1)*.33;
-   // Pull in at the jamb, fan out on the carpet. Preserve the gait phase.
-   const x=mix(start[0],finish[0],u);
-   const nx=mix(x,side*.58,Math.sin(Math.PI*u)**2),nz=mix(start[1],finish[1],u);
-   const dx=nx-point[0],dz=nz-point[1],d=Math.hypot(dx,dz);
-   p.moving=d>.0003;p.step+=d/.265;
-   p.dir=c.out?0:2;
-   p.direction=p.dir*Math.PI/2+Math.atan2(c.out?dx:-dx,Math.abs(dz)+.0001)*.55;
-   point[0]=nx;point[1]=nz
-  }
-  align(c.out);
+  c.elapsed+=dt;
+  if(!c.arrived&&c.elapsed>=c.cut)changeFloor();
+  const sinceCut=c.elapsed-c.cut;
+  c.walkers.forEach((p,i)=>{
+   if(!c.arrived){
+    // The leader faces the door as it swings out. Companions gather
+    // just behind, without crossing the jamb or walking through a wall.
+    const [x,z]=threshold(c.out,i);
+    if(!i&&!c.out&&c.elapsed<.10){
+     p.moving=false;p.dir=2;return
+    }
+    walkTo(p,x,c.out?Math.max(z,p.z):Math.min(z,p.z),i?2.45:3.8,dt);
+    if(!p.moving)p.dir=c.out?0:2
+   }else{
+    const side=i===0?0:i===1?1:-1;
+    const delay=c.out&&i?.14:0;
+    const seconds=clamp(sinceCut-delay,0,dt);
+    const speed=i?(c.out?2.32:3.65):3.25;
+    walkTo(p,lookX+spacing(lookX,lookZ)*side,lookZ+.142*side,speed,seconds)
+   }
+  });
   advanceWeather(dt);animateFigures();
-  if(t>=1)finish()
- }
- // Use the last background's light and depth maps for the party.
- function drawCross(draw,drawParty){
-  const c=cross;
-  function background(room){
-   align(room);
-   useView(room===c.out?c.source:c.target);
-   draw()
-  }
-  try{
-   if(c.amount<lastView)background(false);
-   if(c.amount>firstView)background(true);
-   useView(c.actors);
-   drawParty()
-  }finally{
-   align(c.out);useView(c.actors)
+  if(c.elapsed>=c.cut+(c.out?.46:.38)){
+   cross=null;
+   document.body.classList.remove('passing')
   }
  }
  function visible(){
@@ -216,13 +186,13 @@ const taproom=(()=>{
   }
   return ['KeyM','KeyG','KeyC','KeyT','KeyN','Digit1','Digit2','Digit3'].includes(code)
  }
- return {prepare(){hall??=makeTavern()},center,drawCross,request,doorAt,insideClick,key,update,advanceCross,ui,
+ return {prepare(){hall??=makeTavern()},stepHeightAt,spacing,request,doorAt,insideClick,key,update,advanceCross,ui,
   cancel(){pending=null;$('innText').hidden=true},
   get locked(){return !!cross},
-  get opacity(){return cross?curve(cross.amount,firstView,lastView):1},
-  get overlap(){return !!cross&&cross.amount>firstView&&cross.amount<lastView},
-  get amount(){return cross?.amount??(realm?.indoor?1:0)},
-  get open(){return cross?curve(cross.amount,0,.22):0}
+  get open(){
+   if(!cross||realm.indoor)return 0;
+   return cross.out?1-curve(cross.elapsed-cross.cut,.265,.46):curve(cross.elapsed,0,.18)
+  }
  }
 })();
 

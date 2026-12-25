@@ -755,7 +755,6 @@ const postF=`#version 300 es
 precision highp float;
 in vec2 st;
 uniform sampler2D pic,deep;
-uniform float passage;
 out vec4 col;
 `+sharedGL+`
 float rand(vec2 a){vec3 p=fract(a.xyx*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
@@ -820,7 +819,7 @@ void main(){
  if(indoor){
   vec2 a=2.*st-1.;
   vec3 outColor=(clr+bloom*.074)*clamp(1.063-.202*dot(a,a),.56,1.);
-  col=vec4(outColor+vec3(.012,.005,.019),passage);return;
+  col=vec4(outColor+vec3(.012,.005,.019),1.);return;
  }
  clr+=bloom*(.010+.063*eve);
  float shaft=st.x+.37*st.y+cam.x*.015;
