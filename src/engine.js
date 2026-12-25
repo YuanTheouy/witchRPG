@@ -50,6 +50,7 @@ function setCamera(f){
  }
 }
 function cameraCenter(){
+ if(taproom.locked)return taproom.center();
  if(realm?.indoor){
   const q=1-curve(lens,5.4,10.45);
   return [lookX*Math.max(q*.88,1-curve(can.width/can.height,1.04,1.54)),lookZ*.76*q-.2]
@@ -123,6 +124,7 @@ const townies=[
 let lookX=0,lookZ=0,lens=wideLens,tgtLens=wideLens,layer=3,eve=0,blue=false,time=0,dt=0,mtime=0,aim=null,pause=false;
 const movingKeys=new Set;
 function foot(x,z){
+ if(taproom.locked)return mix(.02,.042,taproom.amount);
  if(realm?.indoor)return .042;
  if(realm&&realm.plan.onDeck(x,z)&&Math.abs(z)>1.04)return .065;
  return Math.abs(x)<=4.52&&Math.abs(z)<=1.28?deck(x)+.03:.02+heightAt(x,z)}
@@ -171,7 +173,6 @@ function advance(){
  }
  if(aim&&d<=spd+(realm?1e-7:.002)){aim.shift();if(!aim.length)aim=null}
  updatePat();
- taproom.update();
  for(let i=0;i<2;i++){
   let f=townies[i],side=i===0?1:-1;
   if(pat?.friend===f){f.moving=false;continue}
@@ -210,6 +211,7 @@ function advance(){
   if(enabledDuel()&&!aim&&!pat&&spinStart<time-2.66&&Math.abs(player.x-guards.a.x)<3.9)enterDuel();
   approach=null
  }
+ taproom.update()
 }
 let shadows,sparks;
 function animate(){
@@ -234,6 +236,7 @@ function animate(){
  sparks=mesh(sparks);
 }
 let scene,post,world,targets,depth,reflection,through,texPlants,texHouses,texLeaves,texSod,texMat,dummyDepth;
+let streetDepth;
 function dimensions(){
  const ratio=innerWidth/innerHeight;
  let w=innerWidth,h=innerHeight;
@@ -244,6 +247,8 @@ function dimensions(){
  can.width=Math.round(dpr*w);can.height=Math.round(dpr*h);
  if(through)G.deleteTexture(through);
  through=tex(null,can.width,can.height);
+ if(streetDepth)G.deleteTexture(streetDepth);
+ streetDepth=realm?tex(null,can.width,can.height,true):null;
  targets=fb(can.width,can.height,false,targets);reflection=fb(Math.floor(can.width*.62),Math.floor(can.height*.62),false,reflection)
 }
 const uniformCache=new Map;
@@ -286,7 +291,7 @@ function props(mainPass=false){
   }
   return
  }
- const mask=mainPass&&!editing&&layer>1.5&&!(realm?.zoom>.6);
+ const mask=mainPass&&!editing&&!taproom.locked&&layer>1.5&&!(realm?.zoom>.6);
  draw(world.ground);
  if(realm){draw(world.fringe);draw(world.boardwalk)}
  draw(world.bridge,0,mask?world.bridge.deckCount:world.bridge.count);
@@ -327,7 +332,7 @@ function props(mainPass=false){
  }
 }
 
-function render(){
+function renderWorld(){
  animate();G.enable(G.DEPTH_TEST);G.depthMask(true);G.disable(G.BLEND);
  G.clearColor(mix(.84,.17,eve),mix(.88,.26,eve),mix(.92,.41,eve),1);
  if(layer===3){
@@ -350,7 +355,26 @@ function render(){
  if(editing)drawPreview();
  G.disable(G.DEPTH_TEST);params(post,null,3);
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
+ const composite=realm?.indoor&&taproom.overlap;
+ if(realm?.indoor)G.uniform2f(loc(post,'passage'),composite?taproom.amount:1,taproom.sill);
+ if(composite){
+  bind(post,'streetDepth',2,streetDepth);
+  G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA)
+ }
  G.bindVertexArray(null);G.drawArrays(G.TRIANGLES,0,3);
+ if(composite)G.disable(G.BLEND);
+ // During the overlap keep the street depth for objects on our side of
+ // the jamb. Swap attachments on the GPU without copying the image.
+ if(!realm?.indoor&&taproom.overlap){
+  [targets.d,streetDepth]=[streetDepth,targets.d];
+  G.bindFramebuffer(G.FRAMEBUFFER,targets.buf);
+  G.framebufferTexture2D(G.FRAMEBUFFER,G.DEPTH_ATTACHMENT,G.TEXTURE_2D,targets.d,0);
+  G.bindFramebuffer(G.FRAMEBUFFER,null)
+ }
+}
+function render(){
+ if(taproom.locked)taproom.drawCross(renderWorld);
+ else renderWorld();
  drawDuel();
  if(realm)realm.update();
  taproom.ui();
@@ -440,6 +464,7 @@ can.addEventListener('wheel',e=>{e.preventDefault();if(fight||taproom.locked)ret
 window.addEventListener('keydown',e=>{
  if(editing||e.metaKey||e.altKey||e.ctrlKey)return;
  if(fight){duelKey(e);return}
+ if(e.repeat&&['KeyE','Enter','Escape','KeyR'].includes(e.code))return;
  if(taproom.key(e.code)){e.preventDefault();return}
  if(realm){
   if(e.code==='KeyM'||e.code==='Escape'&&realm.active){if(!e.repeat)realm.toggle(!realm.active);return}
@@ -483,10 +508,16 @@ Promise.all([bld.decode(),tree.decode()]).then(()=>{
  dummyDepth=tex(null,1,1,true,true);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);
  depth=fb(2048,2048,true);setCamera(0);
  const plan=!sceneData&&!portraitStage?valleyPlan():null;
- world=makeMap(plan);if(plan)realm=townController(plan);
+ world=makeMap(plan);if(plan){realm=townController(plan);taproom.prepare()}
  setCamera(blend);initLayout();
  if(!sceneData)setWeather(new URLSearchParams(location.search).get('weather')==='snow'?'snow':'clear',true);
- dimensions();addEventListener('resize',dimensions);
+ dimensions();
+ addEventListener('resize',()=>{
+  // Resizing clears the drawing buffer, even if the next clock tick
+  // is skipped. Repaint the current crossing without advancing it.
+  dimensions();
+  if(taproom.locked)render()
+ });
  if(realm)setCamera(1);
  render();$('msg').style.display='none';window.ready=true;window.dispatchEvent(new Event('scene-ready'));setTimeout(hideHint,4600);requestAnimationFrame(frame)
 }).catch(e=>{console.error(e);$('msg').textContent=e.message});

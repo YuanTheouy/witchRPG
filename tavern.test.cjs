@@ -4,9 +4,10 @@ const assert=require('node:assert/strict');
 const read=name=>fs.readFileSync(path.join(__dirname,'src',name),'utf8');
 const common=read('index.html').split('let seed=')[1].split('const bld=')[0];
 const code=['map','scenery','valley','sight','tavern'].map(n=>read(n+'.js')).join('\n');
+const camera=read('engine.js').split('function shader(')[0];
 const curve=(v,a,b)=>{const k=Math.min(1,Math.max(0,(v-a)/(b-a)));return k*k*(3-2*k)};
-vm.runInNewContext('let seed='+common+code+'\n('+test.toString()+')()',{
- console,Math,assert,curve,$:()=>({}),mesh:undefined,rightX:1,rightZ:0
+vm.runInNewContext('let seed='+common+code+'\n'+camera+'\n('+test.toString()+')()',{
+ console,Math,assert,curve,$:()=>({lastElementChild:{}}),mesh:undefined,gl:null
 });
 function test(){
  globalThis.mesh=()=>{
@@ -44,5 +45,57 @@ function test(){
   assert(Math.hypot(x-dest[0],z-dest[1])<.01);
   pairs++
  }
- console.log('Sight lines in both directions, full interior mesh and',pairs,'tavern routes OK')
+ console.log('Sight lines in both directions, full interior mesh and',pairs,'tavern routes OK');
+ // Run the actual camera with a minimal input loop. Test each frame:
+ // both passes must project each member to the very same point. The
+ // street controller, room geometry and pose objects must all survive.
+ const noop=()=>{};
+ Object.assign(globalThis,{
+  can:{width:1280,height:720,focus:noop},document:{body:{classList:{add:noop,remove:noop,toggle:noop}}},
+  fight:null,approach:null,aim:null,layer:3,movingKeys:new Set(),pat:null,
+  endPat:noop,hideHint:noop,advanceWeather:noop,animateFigures:noop,
+  partySpacing:1.06,player:{x:8.15,z:-3.8,step:0},townies:[{x:9.21,z:-3.658,step:0},{x:7.09,z:-3.942,step:0}],
+  goTo(x,z){aim=[[x,z]]},time:0,dt:1/60,lookX:8.15,lookZ:-3.8,
+  lens:15.34,tgtLens:15.34,editing:false
+ });
+ const town={name:()=>'street',zoom:0};
+ realm=town;
+ const members=[player,...townies];
+ function sample(){
+  const [x,z]=cameraCenter();
+  return members.flatMap(p=>[(p.x-x)/(lens*scale),(p.z-z)/(lens*scale),eye,tilt,rise,reach,rightX,rightZ])
+ }
+ function equal(a,b){for(let i=0;i<a.length;i++)assert(Math.abs(a[i]-b[i])<1e-7)}
+ taproom.prepare();
+ globalThis.mesh=()=>assert.fail('room rebuilt while walking');
+ function cross(action,at){
+  Object.assign(player,{x:at[0],z:at[1]});lookX=player.x;lookZ=player.z;
+  setCamera(curve(blend,0,1));
+  const before=sample(),step=player.step,original=realm;
+  taproom.request(action);aim=null;taproom.update();
+  assert(taproom.locked);equal(sample(),before);
+  let overlap=0,frames=0;
+  while(taproom.locked){
+   const poses=[];
+   taproom.drawCross(()=>poses.push(sample()));
+   assert.equal(realm,original);
+   assert.equal(poses.length,taproom.overlap?2:1);
+   if(poses.length===2){equal(...poses);overlap++}
+   time+=dt;taproom.advanceCross();
+   assert(++frames<2/dt)
+  }
+  assert(overlap>3&&player.step>step);
+  assert(members.every(p=>realm===town||realm.plan.free(p.x,p.z)))
+ }
+ let hall;
+ for(const [fps,distance,street] of [[60,15.34,true],[30,4.65,true],[20,17.6,false]]){
+  dt=1/fps;streetView=street;blend=+street;lens=tgtLens=distance;
+  cross('enter',[8.15,-3.8]);
+  assert(realm.indoor);hall??=realm;assert.equal(realm,hall);
+  equal([player.x,player.z],[0,3.58]);
+  cross('leave',[0,4.45]);
+  assert.equal(realm,town);assert.equal(streetView,street);
+  equal([player.x,player.z,lens,tgtLens],[8.15,-3.8,distance,distance]);
+ }
+ console.log('Matched door projections, restored cameras and reused room at 60/30/20 Hz OK')
 }

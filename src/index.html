@@ -29,9 +29,8 @@ __ATLASCSS__
 #innDoor:hover,#innExit:hover{background:#754228}
 #innText{top:10%;left:50%;transform:translateX(-50%);padding:12px 20px;pointer-events:none;width:max-content;max-width:76%;line-height:1.6}
 #innText b{color:#ffc76a;margin-right:1em}
-#crossing{position:absolute;inset:0;pointer-events:none;opacity:0;background:#100d18;z-index:10}
-.passing main>*:not(canvas):not(#crossing){visibility:hidden}
-.passing #crossing{pointer-events:auto}
+.passing main>*:not(canvas){opacity:0;pointer-events:none}
+.passing #townNav button,.passing #labels button{pointer-events:none}
 .indoors #townNav,.indoors #labels,.indoors #challenge,.indoors #lamp,.indoors #bar i,.indoors #weather,.indoors #view,.indoors #info,.hide #innDoor,.hide #innExit,.hide #innText,#innText[hidden],#innDoor[hidden],#innExit[hidden]{display:none}
 @media(max-width:760px){#innDoor,#innExit{font-size:12px;padding:5px 8px}#innExit{left:9px;top:9px}.indoors #loc{display:none}#innText{font-size:12px;top:20%}}
 </style>
@@ -57,7 +56,6 @@ __ATLASCSS__
 <button id="innDoor" hidden title="走到门前，进入酒馆">酒馆</button>
 <button id="innExit" hidden title="走到门口离开（Esc）">↙ 回到街上</button>
 <div id="innText" role="status" hidden><b>掌柜</b>麦饼刚出炉，壁炉旁还有空位。</div>
-<div id="crossing" aria-hidden="true"></div>
 <div id="msg">北 方 小 镇</div>
 <div id="loc"><svg viewBox="0 0 44 44" fill="none" stroke="#ffe4a1"><circle cx="22" cy="22" r="15"/><path d="M22 1l4 17 16 4-16 4-4 17-4-17-16-4 16-4Z" fill="#272025"/><path d="M22 1v21l4-4ZM42 22H22l4 4ZM22 43V22l-4 4ZM2 22H22l-4-4Z" fill="#ffe4a1"/></svg><b>北方小镇</b><i></i><span id="locName">西桥</span></div>
 <nav id="bar">

@@ -3,43 +3,82 @@
 const taproom=(()=>{
  const [,x,z,h,[u,v]]=streetHouses[0];
  const door=[x-.401*h/5.42,z+.18],outside=[u,v],inside=[0,4.45];
- const entry=$('innDoor'),exit=$('innExit'),veil=$('crossing');
+ const entry=$('innDoor'),exit=$('innExit');
  let pending=null,cross=null,home=null,hall=null,expires=0;
  const party=()=>[player,townies[0],townies[1]];
- function place(stage,x,z,facing){
-  Object.assign(stage,{x,z,dir:facing,direction:facing*Math.PI/2,yaw:facing*Math.PI/2,walk:0,moving:false,wasMoving:false})
+ // The floor plans meet at the sill. Keep the camera and walking poses
+ // relative to this origin until all three walkers have crossed it.
+ const sill=5.22, duration=1.16;
+ // Covers the full blend range of the doorway in postF. Outside this
+ // interval only one world needs drawing.
+ const firstView=.11,lastView=.64;
+ function relative(x,z,room){
+  return room?[x,z-sill]:[x-door[0],z-door[1]]
  }
- function changeRoom(){
-  const arriving=!realm.indoor;
-  if(arriving){
-   hall??=makeTavern();
-   home={controller:realm,lens,tgtLens,streetView,blend,layer,positions:party().map(p=>[p.x,p.z])};
-   realm=hall;
-   hall.clearTrail();
-   place(player,0,3.58,2);place(townies[0],partySpacing,3.83,2);place(townies[1],-partySpacing,3.83,2);
-   lookX=0;lookZ=player.z;lens=tgtLens=10.45;streetView=true;blend=1;
-   layer=3;$('dispatch').hidden=true;
-  }else{
-   realm=home.controller;
-   party().forEach((p,i)=>place(p,...home.positions[i],0));
-   ({lens,tgtLens,streetView,blend,layer}=home);
-   lookX=player.x;lookZ=player.z;home=null;
-  }
-  $('camera').lastElementChild.textContent=streetView?'街景':'俯瞰';
-  document.body.classList.toggle('indoors',arriving);
-  $('locName').textContent=realm.name(player.x,player.z);
-  $('innText').hidden=true;
-  setCamera(curve(blend,0,1));animateFigures()
+ function view(room){
+  const [cx,cz]=cameraCenter();
+  return {center:relative(cx,cz,room),yaw:Math.atan2(-rightZ,rightX),
+   pitch:Math.atan2(tilt,rise),eye,reach,size:lens*scale}
  }
  function start(){
   aim=approach=pending=null;
-  movingKeys.clear();endPat();
-  player.moving=false;
-  player.dir=realm.indoor?0:2;
-  player.direction=player.dir*Math.PI/2;
-  cross={t:0,swapped:false};
+  endPat();
+  const out=!!realm.indoor,members=party();
+  const source=view(out);
+  if(!out){
+   home={controller:realm,lens,tgtLens,streetView,blend,layer};
+   hall.clearTrail()
+  }
+  const end=out?outside:[0,3.58];
+  // Evaluate the real destination projection, including the player's zoom
+  // and heading. Restore simulation state before the first rendered frame.
+  const saved={realm,lookX,lookZ,lens};
+  realm=out?home.controller:hall;[lookX,lookZ]=end;
+  lens=out?home.lens:10.45;
+  setCamera(out?curve(home.blend,0,1):1);
+  const target=view(!out);
+  ({realm,lookX,lookZ,lens}=saved);
+  setCamera(curve(blend,0,1));
+  const paths=members.map((p,i)=>{
+   const start=relative(p.x,p.z,out);
+   const side=i===0?0:i===1?1:-1;
+   const x=end[0]+partySpacing*side;
+   const z=end[1]+(out ? .142*side : i ? .25 : 0);
+   const finish=relative(x,z,!out);
+   return {p,start,finish,side,point:start.slice()}
+  });
+  cross={out,elapsed:0,amount:+out,source,target,paths,center:source.center};
   document.body.classList.add('passing');
+  $('innText').hidden=true;
   can.focus({preventScroll:true})
+ }
+ function align(room){
+  const dx=room?0:door[0],dz=room?sill:door[1];
+  realm=room?hall:home.controller;
+  layer=room?3:home.layer;
+  for(const {p,point} of cross.paths){
+   p.x=dx+point[0];p.z=dz+point[1]
+  }
+ }
+ function center(){
+  const [cx,cz]=cross.center;
+  return realm.indoor?[cx,cz+sill]:[cx+door[0],cz+door[1]]
+ }
+ function finish(){
+  const {out}=cross;
+  align(!out);
+  if(out){
+   ({lens,tgtLens,streetView,blend}=home);home=null
+  }else{
+   lens=tgtLens=10.45;streetView=true;blend=1;
+   $('dispatch').hidden=true
+  }
+  lookX=player.x;lookZ=player.z;cross=null;
+  setCamera(curve(blend,0,1));
+  $('camera').lastElementChild.textContent=streetView?'街景':'俯瞰';
+  document.body.classList.toggle('indoors',!out);
+  document.body.classList.remove('passing');
+  $('locName').textContent=realm.name(player.x,player.z)
  }
  function request(action){
   if(!realm||fight||cross||realm.active||layer<2)return;
@@ -50,6 +89,8 @@ const taproom=(()=>{
  const barSeat=[-.68,-.77];
  function update(){
   if(!pending){
+   if(!realm?.indoor&&(movingKeys.has('ArrowUp')||movingKeys.has('KeyW'))&&
+    Math.abs(player.x-door[0])<.37&&player.z<=v&&visible())start();
    if(realm?.indoor&&Math.abs(player.x)<1.05&&player.z>4.59&&(movingKeys.has('ArrowDown')||movingKeys.has('KeyS')))start();
    return
   }
@@ -63,13 +104,45 @@ const taproom=(()=>{
   }else start()
  }
  function advanceCross(){
-  cross.t+=dt;
-  if(!cross.swapped&&cross.t>=.44){changeRoom();cross.swapped=true}
-  veil.style.opacity=String(curve(cross.t,.13,.43)*(1-curve(cross.t,.48,.88)));
-  animateFigures();
-  if(cross.t>=.88){
-   cross=null;document.body.classList.remove('passing');
+  const c=cross;
+  const t=Math.min(1,(c.elapsed+=dt)/duration);
+  c.amount=c.out?1-t:t;
+  // Two views share a single moving eye. Interpolate in world units, with
+  // a closer look at the threshold, then ease back into the normal follow cam.
+  const a=c.source,b=c.target,k=curve(t,0,1),near=4*k*(1-k);
+  const arc=(u,v,mid)=>mix(u,v,k)+near*(mid-(u+v)*.5);
+  const yaw=arc(a.yaw,b.yaw,0);
+  const pitch=arc(a.pitch,b.pitch,.205);
+  rightX=Math.cos(yaw);rightZ=-Math.sin(yaw);
+  tilt=Math.sin(pitch);rise=Math.cos(pitch);
+  eye=arc(a.eye,b.eye,.956);reach=1/arc(1/a.reach,1/b.reach,1/15);
+  c.center=[arc(a.center[0],b.center[0],0),arc(a.center[1],b.center[1],-1.608)];
+  lens=Math.exp(arc(Math.log(a.size),Math.log(b.size),Math.log(4.13)));scale=1;
+  for(const {p,side,start,finish,point} of c.paths){
+   const lag=side===0 ? 0 : side>0 ? .098 : .164;
+   const walk=clamp((t-lag)/(.91-lag*.55),0,1);
+   const u=walk*.67+curve(walk,0,1)*.33;
+   // Pull in at the jamb, fan out on the carpet. Preserve the gait phase.
+   const x=mix(start[0],finish[0],u);
+   const nx=mix(x,side*.58,Math.sin(Math.PI*u)**2),nz=mix(start[1],finish[1],u);
+   const dx=nx-point[0],dz=nz-point[1],d=Math.hypot(dx,dz);
+   p.moving=d>.0003;p.step+=d/.265;
+   p.dir=c.out?0:2;
+   p.direction=p.dir*Math.PI/2+Math.atan2(c.out?dx:-dx,Math.abs(dz)+.0001)*.55;
+   point[0]=nx;point[1]=nz
   }
+  align(c.out);
+  advanceWeather(dt);animateFigures();
+  if(t>=1)finish()
+ }
+ // Render both live worlds only while the door is open. The indoor pass
+ // composites directly over the street, using the depth of the actual room.
+ function drawCross(draw){
+  const {amount,out}=cross;
+  try{
+   if(amount<lastView){align(false);draw()}
+   if(amount>firstView){align(true);draw()}
+  }finally{align(out)}
  }
  function visible(){
   return !!realm&&!realm.indoor&&!realm.active&&realm.zoom<.06&&!fight&&!cross&&layer>1&&
@@ -111,7 +184,9 @@ const taproom=(()=>{
  }
  function key(code){
   if(!realm)return false;
-  if(cross)return true;
+  // Let held movement keys carry on across the sill. Other commands
+  // must wait until the destination owns picking and navigation.
+  if(cross)return !(code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW','ShiftLeft'].includes(code));
   if(pending&&(code==='Escape'||code==='KeyR'||code==='KeyM'||code==='KeyE')){
    pending=aim=null;
    if(code==='Escape')return true
@@ -129,10 +204,13 @@ const taproom=(()=>{
   }
   return ['KeyM','KeyG','KeyC','KeyT','KeyN','Digit1','Digit2','Digit3'].includes(code)
  }
- return {request,doorAt,insideClick,key,update,advanceCross,ui,
+ return {prepare(){hall??=makeTavern()},center,drawCross,request,doorAt,insideClick,key,update,advanceCross,ui,
   cancel(){pending=null;$('innText').hidden=true},
   get locked(){return !!cross},
-  get open(){return cross?(cross.swapped?1-curve(cross.t,.5,.86):curve(cross.t,.0,.32)):0}
+  get overlap(){return !!cross&&cross.amount>firstView&&cross.amount<lastView},
+  get sill(){return sill},
+  get amount(){return cross?.amount??(realm?.indoor?1:0)},
+  get open(){return cross?curve(cross.amount,0,.22):0}
  }
 })();
 

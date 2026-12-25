@@ -755,6 +755,8 @@ const postF=`#version 300 es
 precision highp float;
 in vec2 st;
 uniform sampler2D pic,deep;
+uniform highp sampler2D streetDepth;
+uniform vec2 passage;
 out vec4 col;
 `+sharedGL+`
 float rand(vec2 a){vec3 p=fract(a.xyx*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
@@ -819,7 +821,31 @@ void main(){
  if(indoor){
   vec2 a=2.*st-1.;
   vec3 outColor=(clr+bloom*.074)*clamp(1.063-.202*dot(a,a),.56,1.);
-  col=vec4(outColor+vec3(.012,.005,.019),1.);return;
+  float cover=1.;
+  if(passage.x<1.){
+   // Match the stone jamb and semicircular lintel at the common sill.
+   // Reconstruct the ray's intersection with the facade, even at an angle.
+   vec2 xy=(st-.5)*vec2(res.x/res.y,1.)*lens;
+   vec3 eye=cam+reach*vec3(-right.y*angle.y,angle.x,right.x*angle.y);
+   vec3 ray=vec3(right.x*xy.x+right.y*(xy.y*angle.x+reach*angle.y),
+                 xy.y*angle.y-reach*angle.x,
+                 right.y*xy.x-right.x*(xy.y*angle.x+reach*angle.y));
+   float distanceToDoor=(passage.y-eye.z)/min(ray.z,-.01);
+   vec2 at=eye.xy+ray.xy*distanceToDoor;
+   float e=smoothstep(.266,.69,passage.x);
+   vec2 corner=vec2(abs(at.x)-8.4*e,at.y-1.03-6.75*e);
+   float arch=length(max(corner,0.)) + min(0.,max(corner.x,corner.y))-.37;
+   float edge=max(arch,-.015-at.y-.26*e);
+   float feather=.018+1.38*e*(1.-e);
+   float reveal=1.-smoothstep(-feather,feather,edge);
+   float room=step(dp,149.);
+   // A resident between the lens and the facade stays in front of the
+   // floor until the street recedes. Both views have the same depth scale.
+   float street=1200./(300.-292.*texture(streetDepth,st).r);
+   float front=smoothstep(.96,1.21,distanceToDoor*reach-street);
+   cover=smoothstep(.11,.245,passage.x)*mix(reveal*room*(1.-front),1.,smoothstep(.372,.627,passage.x));
+  }
+  col=vec4(outColor+vec3(.012,.005,.019),cover);return;
  }
  clr+=bloom*(.010+.063*eve);
  float shaft=st.x+.37*st.y+cam.x*.015;
