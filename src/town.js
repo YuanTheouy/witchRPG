@@ -205,7 +205,7 @@ function buildTown(plan,bridge){
   if(x>44||plan.onDeck(x,z)||channels(x,z)>.52||roads(x,z)>.79||z>21)continue;
   const r=.29+rand()*.423;
   frustum(x,z,-2.05,1.947+r*.22,r*1.07,r*.71,6,stone,28);
-  frustum(x,z,-.105+r*.22,.106,r*.72,.002,6,[.386,.501,.321],3)
+  frustum(x,z,-.105+r*.22,.106,r*.72,.002,6,[.386,.501,.321],28)
  }
  const cascades=mesh();
  const trunks=[];
@@ -326,6 +326,22 @@ function buildTown(plan,bridge){
    if(j%3===0)grass(u-.05,v,.164)
   }
  }
+ // Small patches of bellflowers live between the tall, pale flowering shrubs.
+ // Respect the same exclusions as the cut grass, including vegetable beds.
+ const bells=plantRandom(741,12);
+ for(let i=0;i<317;i++){
+  const x=bells()*75-36,z=bells()*57-31;
+  if(!soil(x,z,93)||plan.fields.some(([l,r,b,t])=>x>l-.67&&x<r+.67&&z>b-.67&&z<t+.67))continue;
+  const color=i%5===0?[1.268,.417,.235]:i%3===0?[.574,.621,1.41]:[1.39,1.088,.486];
+  const n=3+Math.floor(bells()*4);
+  for(let j=0;j<n;j++){
+   const u=x+(bells()-.5)*.95,v=z+(bells()-.5)*.64;
+   if(!soil(u,v,104))continue;
+   const h=.134+bells()*.167;
+   batch(details,u,v,.42,()=>blossom(u,0,v,h,color,plantRandom(u,v)));
+   if(j%2===0)grass(u,v,h*.82)
+  }
+ }
  for(let j=0;j<4470;j++){
   const x=-44+scatter()*85,z=-34+scatter()*65;
   if(!soil(x,z,111))continue;
@@ -340,6 +356,11 @@ function buildTown(plan,bridge){
  for(const args of castShadows)shadow(...args);
  const ao=mesh();
  const surface=tex(null,plan.w,plan.h,false,true);
- G.texSubImage2D(G.TEXTURE_2D,0,0,0,plan.w,plan.h,G.RGBA,G.UNSIGNED_BYTE,plan.field);
+ // Mark crop beds on the render copy only. Paths still use the original field.
+ const cover=plan.field.slice();
+ for(const [l,r,b,t] of plan.fields){
+  for(let x=l-.12;x<r+.25;x+=.25)for(let z=b-.12;z<t+.25;z+=.25)cover[plan.index(x,z)+3]=255
+ }
+ G.texSubImage2D(G.TEXTURE_2D,0,0,0,plan.w,plan.h,G.RGBA,G.UNSIGNED_BYTE,cover);
  return {ground,fringe,water,bridge,buildings,vegetation,boardwalk,fixtures,corners:cascades,ao,surface}
 }

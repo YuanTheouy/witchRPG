@@ -559,11 +559,11 @@ function foliageBrushes(){
   }
   if(row===0){
    // Slender, bent grass. Keep several blades joined at the foot.
-   for(let clump=0;clump<4;clump++){
-    const cx=39+clump*36+random()*9,lean=(random()-.31)*s;
-    for(let i=0;i<6;i++){
-     const a=(i-2.5)*.28+lean*.45,dy=(73+random()*104)*(1-.45*Math.abs(a));
-     leaf(cx+random()*18-9,189,a*54+lean*16,-dy,6.8+random()*6,.29+.51*random(),-a*14)
+   for(let clump=0;clump<5;clump++){
+    const cx=24+clump*34+random()*9,lean=(random()-.43)*s;
+    for(let i=0;i<4;i++){
+     const a=(i-1.5)*.34+lean*.61,dy=(59+random()*123)*(1-.38*Math.abs(a));
+     leaf(cx+random()*18-9,189,a*43+lean*15,-dy,3.7+random()*4.7,.19+.71*random(),-a*15)
     }
    }
   }else if(row===3){
@@ -606,4 +606,51 @@ function spray(from,to,side,normal,tint,kind,rand){
  const bottom=mul(side,.81);
  quad(plus(from,bottom,-1),plus(from,bottom),plus(to,side),plus(to,side,-1),
   normal,tint,kind,[a,0,i*2+1-a,1])
+}
+
+// A repeating bed of small hand-shaped strokes. Red carries short cut grass,
+// green is a smooth height field, blue marks the occasional flowering spray.
+// Draw through both seams so all mip levels can repeat, even on the town map.
+function meadowTile(){
+ const size=384,rand=plantRandom(193,637);
+ const data=new Uint8ClampedArray(size*size*4);
+ const index=(x,z)=>4*(((x+size)%size)+size*((z+size)%size));
+ const weights=Array.from({length:256},()=>rand());
+ const w=(x,y)=>weights[(x&15)+16*(y&15)];
+ for(let z=0;z<size;z++)for(let x=0;x<size;x++){
+  const i=index(x,z),u=x/24|0,v=z/24|0;
+  const tx=x%24/24,tz=z%24/24;
+  const a=tx*tx*(3-2*tx),b=tz*tz*(3-2*tz);
+  data[i]=88+rand()*58;
+  data[i+1]=255*((w(u,v)*(1-a)+w(u+1,v)*a)*(1-b)+(w(u,v+1)*(1-a)+w(u+1,v+1)*a)*b);
+  data[i+3]=255
+ }
+ for(let i=0;i<5600;i++){
+  const x=rand()*size|0,z=rand()*size|0;
+  const light=rand(),lean=.55*Math.sin(z*.09+1.3*Math.sin(.044*x));
+  const height=1.8+rand()*3.3;
+  for(let j=-2;j<=2;j++){
+   const dx=x+j+(rand()>.55?1:0),dz=z+(rand()*3|0);
+   const h=Math.round(height*(.64+.54*rand())*(1-.133*Math.abs(j)));
+   const side=j*.288+lean;
+   data[index(dx,dz+1)]*=.78;
+   const value=41+69*light+rand()*39;
+   for(let k=0;k<=h;k++){
+    const t=k/h,u=dx+Math.round(side*k*(.62+.48*t));
+    const ink=value+83*t;
+    data[index(u,dz-k)]=ink;
+    if(k>0&&k<h)data[index(u+1,dz-k)]=ink*.81
+   }
+  }
+ }
+ for(let i=0;i<32;i++){
+  const x=rand()*size|0,z=rand()*size|0;
+  for(let k=0;k<7;k++){
+   const a=x+Math.round((rand()-.5)*24),b=z+Math.round((rand()-.5)*13);
+   const tint=168+rand()*87;
+   const petals=rand()<.5?[[0,0],[0,-1],[-1,0],[1,0],[1,-1],[0,1]]:[[0,0],[-1,-1],[0,1],[1,1],[1,0],[2,-1]];
+   for(const [u,v] of petals)data[index(a+u,b+v)+2]=tint
+  }
+ }
+ return {size,data:new Uint8Array(data.buffer)}
 }

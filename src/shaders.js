@@ -9,7 +9,7 @@ uniform vec2 right,angle;
 uniform float reach,rain,flurry,snowpack;
 float along(vec3 a){return dot(a.xz,vec2(-right.y,right.x));}
 const int ROOF=15,STONE=16,BARK=17,LEAF=18,TWIG=19,TIMBER=20;
-const int HERB=24,BLADE=25,BLOOM_HEAD=26,SPRIG=32,NEEDLE=33;
+const int HERB=24,BLADE=25,BLOOM_HEAD=26,SPRIG=32,NEEDLE=33,GRASS=34;
 const vec3 light=vec3(-.68,.77,-.57);
 vec3 sunDir(){return normalize(mix(light,vec3(.54,.74,-.82),eve));}
 vec3 shadowCoord(vec3 p){
@@ -36,7 +36,59 @@ out vec3 v,n,c;
 out vec2 uv;
 flat out highp int id;
 `+sharedGL+`
+// Only draw nearby blades. Lattice coordinates are in the world, so
+// travelling, turning or zooming never slides the roots across the soil.
+uniform highp sampler2D surface,sod;
+uniform bool customMap;
+void tallGrass(){
+ id=GRASS;n=vec3(0.,1.,0.);c=vec3(0.);uv=vec2(0.);
+ vec2 cell=floor(cam.xz*4.)+vec2(gl_InstanceID%144,gl_InstanceID/144)-72.;
+ vec3 r=fract(cell.xyx*vec3(.1031,.11369,.13787));
+ r+=dot(r,r.yzx+19.19);r=fract((r.xxy+r.yzz)*r.zyx);
+ vec2 p=(cell+.08+.84*r.xy)*.25;
+ float dist=length(p-cam.xz);
+ v=vec3(p.x,0.,p.y);
+ gl_Position=vec4(2.,2.,2.,1.);
+ if(dist>17.9)return;
+ float lane;
+ if(region.x>.5){
+  vec4 field=textureLod(surface,(p+vec2(64.,48.))/vec2(128.,96.),0.);
+  if(field.g<.536||field.a>.3||p.x>41.&&field.g<.76)return;
+  lane=1.75-field.r*2.;
+ }else{
+  if(abs(p.x)>23.9||abs(p.y)>11.9||abs(p.x)<4.65+.57*sin(1.07*p.y)+.13*cos(1.8*p.y))return;
+  lane=abs(p.y-.12*sin(p.x*1.4));
+  if(customMap){
+   vec3 edit=textureLod(surface,(p+vec2(24.,12.))/vec2(48.,24.),0.).rgb;
+   if(edit.b>.5||edit.r>.25&&edit.r<.76)return;
+   if(edit.r>.76)lane=2.;
+  }
+ }
+ if(lane<.721+.194*r.y)return;
+ vec2 cluster=vec2(textureLod(sod,p/11.7,2.).g,textureLod(sod,p/27.+.47,2.).g);
+ float wild=smoothstep(.403,.776,dot(cluster,vec2(.53,.47)));
+ float verge=1.-smoothstep(.93,1.55,lane);
+ float fill=max(wild,verge*(.212+.283*cluster.x));
+ float fade=(1.-smoothstep(13.,17.9,dist))*(1.-smoothstep(18.,29.,lens))*(1.-snowpack*.93);
+ float growth=smoothstep(.06,.44,.23+fill+.11*r.x-.59*r.z)*fade*smoothstep(.66,1.06,lane);
+ if(growth<.06)return;
+ int j=gl_VertexID;
+ float tip=j==2||j>=4?1.:0.,signX=j==0||j==3||j==5?-1.:1.;
+ float a=(fract(r.z*3.61+r.x)-.5)*1.89;
+ vec2 side=vec2(cos(a),sin(a));
+ float height=(.091+.185*fill)*(.721+.615*r.y)*growth;
+ float width=(.149+.055*r.x)*min(1.,.32+1.16*growth);
+ vec2 drift=vec2(-.027+.264*r.x,.35*r.z-.194);
+ float wind=sin(t*1.75+p.x*1.32+p.y*.43)+.3*sin(t*2.93+p.y*2.41);
+ if(layer>2.5)drift+=vec2(.146+.241*rain,.044)*wind;
+ vec2 xz=p+signX*width*side+tip*height*drift;
+ v=vec3(xz.x,tip*(height+.024)-.024,xz.y);
+ c=vec3(p,fill);
+ uv=vec2(floor(r.x*4.)+.5+signX*.49,1.-tip);
+ gl_Position=project(v);
+}
 void main(){
+ if(pass==7){tallGrass();return;}
  id=int(uvKind.z+.1);n=norm;v=pos;c=tint;uv=uvKind.xy;
  if(id==31){
   float a=t*.476;
@@ -77,7 +129,7 @@ uniform int cutaway;
 uniform highp sampler2D behind;
 // Screen centre (pixels), horizontal depth and inverse projected height.
 uniform vec4 sight[3];
-uniform sampler2D surface;
+uniform highp sampler2D surface,sod;
 uniform bool customMap,scatter,softPaths;
 uniform vec3 keyColor;
 uniform int lightCount;
@@ -131,6 +183,22 @@ float verge(vec2 p,float d,float original){
  if(strength<.001)return d;
  return mix(d,1.82-1.78*lane,smoothstep(.0,.27,strength));
 }
+// A continuous underpainting joins rooted blades, short turf and dirt.
+// Each scale is sampled in world space so the palette crosses tile edges.
+vec3 pasture(vec2 p,vec3 grass){
+ float stand=texture(sod,p/27.+.47).g;
+ float hue=.448*stand+.193*grass.g+.359*noise(p*.271);
+ float sun=smoothstep(.219,.802,hue);
+ vec3 cool=vec3(.19,.368,.264),warm=vec3(.707,.765,.349);
+ vec3 paint=mix(cool,warm,sun);
+ float under=texture(sod,p.yx/6.51+.38).r;
+ float d=(grass.r-.5)*.376+(under-.5)*.215;
+ paint+=d*vec3(.962,.79,.44);
+ paint+=.027*vec3(1.,1.,.57)*smoothstep(.52,.7,grass.r);
+ float pollen=smoothstep(.214,.615,grass.b)*smoothstep(.28,.52,stand);
+ paint=mix(paint,vec3(1.186,1.064,.584),pollen);
+ return paint;
+}
 // Chip the corners and break up the rhythm of the path as it runs into the grass.
 vec3 paving(vec2 p,out float meadowMask){
  vec2 u=floor(p*22.)/22.;
@@ -162,25 +230,22 @@ vec3 paving(vec2 p,out float meadowMask){
    return mix(vec3(.86,.787,.559),vec3(.595,.705,.344),smoothstep(.56,.735,path.g+.013*h(u)));
   }
  }
+ vec3 grass=texture(sod,p/11.7).rgb;
+ vec3 meadow=pasture(p,grass);
+ float strand=grass.r;
  float clump=noise(u*.57)+.27*noise(u*1.33);
- float strand=h(u);
- // Low contrast within a stand. Ragged blade tips are concentrated at
- // boundaries, where the eye needs to see a change of plant height.
- float edgeNoise=noise(u*4.);
- float field=.71*noise(u*.232)+.235*noise(u*.523)+.055*edgeNoise;
- float sun=smoothstep(.21,.78,field);
- vec3 meadow=mix(vec3(.293,.522,.345),vec3(.653,.762,.343),sun);
- vec2 blades=floor(u*vec2(12.,7.));
- float tip=h(blades);
- float crest=step(.49,tip)*step(.52,edgeNoise+.162*strand);
- meadow+=vec3(.019,.023,.009)*(crest+.44*strand-.36);
- if(tip>.984&&field>.53)meadow+=vec3(.091,.072,.025);
- float border=d+.38*(noise(u*2.)-.5)+.29*(strand-.5)+.37*(noise(u*.65)-.5);
- meadowMask=smoothstep(.52,1.12,border);
- if(border>1.18)return meadow;
- vec3 earth=mix(vec3(.595,.505,.342),vec3(.77,.664,.47),clump*.55+.19*strand);
- vec3 path=mix(earth,meadow,smoothstep(.66,1.18,border));
- if(track)return path;
+ float border=d+.246*(noise(u*2.)-.5)+.445*(strand-.5)+.38*(grass.g-.5);
+ meadowMask=smoothstep(.591,1.04,border);
+ if(border>1.13)return meadow;
+ vec3 earth=mix(vec3(.513,.387,.246),vec3(.821,.69,.471),clump*.54+.34*strand);
+ float fringe=smoothstep(.71,1.037,border);
+ vec3 path=mix(earth,meadow*(.83+.17*fringe),fringe);
+ if(track){
+  float chips=noise(u*6.1)+.47*strand;
+  path+=vec3(.059,.056,.034)*(smoothstep(.64,.91,chips)-.39)*(1.-fringe);
+  return path;
+ }
+
  vec2 grid=street*vec2(1.22,1.99)+vec2(.0,.5);
  float row=floor(grid.y);
  grid.x+=h(vec2(row,4.))+.06*(noise(u*3.)-.5);
@@ -188,9 +253,11 @@ vec3 paving(vec2 p,out float meadowMask){
  float a=h(id),b=h(id+17.);
  vec2 trim=f-vec2(.45,.424)+.052*(vec2(a,b)-.5);
  float rim=max(max(trim.x,trim.y),trim.x+trim.y+.086)+.033*(strand-.5);
- if(rim<.026&&border<.83+.29*b){
+ if(rim<.026&&border<.767+.297*b){
   vec3 slab=mix(vec3(.612,.578,.504),vec3(.825,.772,.655),a);
-  slab+=.03*(strand-.5);
+  slab+=.055*(strand-.5)+.033*(noise(u*3.45)-.5);
+  float moss=smoothstep(.522,.872,border+.366*(strand-.5))*smoothstep(-.12,.025,rim);
+  slab=mix(slab,meadow*.71,.83*moss);
   if(rim>-.028)slab*=fract(grid.y)<.31?1.08:.85;
   if(rim>.0)slab*=.79;
   path=slab;
@@ -360,7 +427,16 @@ void main(){
  if(pass==1){if(id==4||id==8||id==10||id==12||id==13)discard;col=vec4(1.);return;}
  if(pass==2&&v.y< -1.69)discard;
  vec3 nor=normalize(n);
- if(id==HERB||id==SPRIG){
+ if(id==GRASS){
+  vec4 blade=texture(leaves,vec2(uv.x,uv.y)*.25);
+  if(blade.a<.339)discard;
+  vec2 root=c.xy;
+  vec3 coat=pasture(root,textureLod(sod,root/11.7,1.65).rgb);
+  float value=blade.r/blade.a;
+  float tip=1.-uv.y;
+  base=coat*(.812+.203*tip+.471*(value-.39));
+  base+=vec3(.151,.147,.063)*tip*tip*(.59+c.z);
+ }else if(id==HERB||id==SPRIG){
   // Cool shadows meet a few warm leaf tips; keep the soil contact dark.
   vec2 u=v.xz+vec2(.32,-.57)*v.y;
   float light=.41*noise(u*3.73)+.21*noise(u*8.2)+.24*nor.y;
@@ -431,7 +507,11 @@ void main(){
   float pale=floor((fold*.65+seam*.32+.16*nor.y)*5.)*.2;
   if(id==28){
    base=mix(vec3(.214,.256,.284),vec3(.677,.653,.556),pale);
-   if(v.y>-.21+.121*seam)base=mix(base,vec3(.443,.57,.271),.54);
+   if(v.y>-.42){
+    vec3 grass=texture(sod,v.xz/11.7).rgb;
+    float lip=smoothstep(-.218,-.02,v.y+.19*(grass.r-.5)+.21*(grass.g-.5));
+    base=mix(base,pasture(v.xz,grass)*(.64+.36*lip),lip);
+   }
    base*=.63+.37*smoothstep(-1.79,-.19,v.y);
   }else{
    vec3 shale=mix(vec3(.188,.239,.32),vec3(.674,.673,.645),pale);
@@ -556,6 +636,11 @@ void main(){
  float canopy=noise(floor((v.xz+vec2(-.3,.38)*v.y)*12.)/29.+vec2(2.1,-.81)+.027*t);
  float cloud=noise(v.xz*.112+vec2(.045,.027)*t);
  float dapple=mix(.66,1.04,smoothstep(.263,.54,canopy));
+ if(id==GRASS||id==0){
+  // Sharper flecks on the lit shoulders of the lawns.
+  float fleck=noise(floor(v.xz*21.)/12.+vec2(.066*t,.024*t));
+  dapple+=.19*(smoothstep(.453,.735,canopy+.39*(fleck-.5))-.4);
+ }
  shade*=mix(1.,dapple,smoothstep(3.5,8.,abs(v.x))*.71);
  shade*=mix(.62,1.,smoothstep(.29,.46,cloud));
  vec3 lighting=amb+(.087+diffuse)*direct*shade+backscatter*.5;

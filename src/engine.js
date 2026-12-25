@@ -213,7 +213,7 @@ function animate(){
  }
  sparks=mesh(sparks);
 }
-let scene,post,world,targets,depth,reflection,through,texPlants,texHouses,texLeaves,texMat,dummyDepth;
+let scene,post,world,targets,depth,reflection,through,texPlants,texHouses,texLeaves,texSod,texMat,dummyDepth;
 function dimensions(){
  const ratio=innerWidth/innerHeight;
  let w=innerWidth,h=innerHeight;
@@ -246,7 +246,7 @@ function params(p,b,pass){
  if(p===scene){
   layoutParams(p);
   if(realm)bind(p,'surface',6,world.surface);
-  bind(p,'leaves',8,texLeaves);
+  bind(p,'leaves',8,texLeaves);bind(p,'sod',9,texSod);
   bind(p,'behind',7,through);bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);
   bind(p,'shad',4,pass===1?dummyDepth:depth.d);bind(p,'reflected',5,pass===0?reflection.color:texMat);
  }
@@ -289,6 +289,14 @@ function props(mainPass=false){
  if(mainPass){
   draw(world.water);
   if(layer<2)return;
+  // One procedural draw in the colour pass. Grass shares the ground's
+  // shadows and never copies its 144 × 144 planting window to the CPU.
+  if((realm||sceneData)&&lens*scale<29&&snowpack<.998){
+   G.uniform1i(loc(scene,'pass'),7);
+   G.bindVertexArray(null);
+   G.drawArraysInstanced(G.TRIANGLES,0,6,144*144);
+   G.uniform1i(loc(scene,'pass'),0)
+  }
   overFigures(false);
   G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
   if(layer===3)draw(world.ao);draw(shadows);
@@ -441,6 +449,13 @@ Promise.all([bld.decode(),tree.decode()]).then(()=>{
   G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
   return atlas
  }
+ const turf=meadowTile();
+ texSod=tex(null,turf.size,turf.size,false,true);
+ G.texSubImage2D(G.TEXTURE_2D,0,0,0,turf.size,turf.size,G.RGBA,G.UNSIGNED_BYTE,turf.data);
+ G.texParameteri(G.TEXTURE_2D,G.TEXTURE_WRAP_S,G.REPEAT);
+ G.texParameteri(G.TEXTURE_2D,G.TEXTURE_WRAP_T,G.REPEAT);
+ G.generateMipmap(G.TEXTURE_2D);
+ G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
  texLeaves=scenery(foliageBrushes());
  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MAG_FILTER,G.LINEAR);
  texPlants=scenery(tree);texHouses=scenery(bld);texMat=tex(makeMaterial());initFigures();

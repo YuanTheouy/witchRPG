@@ -8,6 +8,25 @@ vm.runInNewContext(sources+'\n('+check.toString()+')()',{
 });
 
 function check(){
+ const {size,data}=meadowTile();
+ assert.deepEqual(data,meadowTile().data,'reloading keeps the same turf');
+ assert.equal(data.length,size*size*4);
+ let flowers=0,edge=0,interior=0,low=0,high=0;
+ for(let z=0;z<size;z++)for(let x=0;x<size;x++){
+  const i=4*(x+z*size);
+  assert.equal(data[i+3],255);
+  flowers+=+(data[i+2]>0);
+  low+=+(data[i+1]<80);high+=+(data[i+1]>175);
+  // The height field must join across both seams as gently as inside.
+  for(const d of [x?4:4*(1-size),z?4*size:4*size*(1-size)]){
+   const gap=Math.abs(data[i+1]-data[i-d+1]);
+   if(d<0)edge=Math.max(edge,gap);else interior=Math.max(interior,gap)
+  }
+ }
+ assert(flowers>0&&flowers<size*size*.02);
+ assert(low>size*size*.08&&high>size*size*.08);
+ assert(edge<=interior&&interior<22);
+ console.log('Grass height seams, sparse blossoms and deterministic ground cover OK');
  globalThis.mesh=()=>{const a=geo;geo=[];return a};
  for(const kind of ['oak','pine','maple','bush','flower']){
   const o={kind,id:16,size:kit[kind][1],x:0,z:0,yaw:0};
