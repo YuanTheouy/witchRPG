@@ -1,7 +1,7 @@
 // Build the actual terrain, landmarks and collision bins without a GPU.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const file=name=>fs.readFileSync(__dirname+'/src/'+name,'utf8');
-const common=file('index.html').split('let seed=')[1].split('const bld=')[0];
+const common=file('index.html').split('let seed=')[1].split('// Scene assets')[0];
 const code=['map','scenery','valley','landmarks','town'].map(n=>file(n+'.js')).join('\n');
 const curve=(v,a,b)=>{const k=Math.min(1,Math.max(0,(v-a)/(b-a)));return k*k*(3-2*k)};
 vm.runInNewContext('let seed='+common+code+'\n('+test.toString()+')()',{
@@ -12,6 +12,7 @@ function test(){
  globalThis.mesh=()=>{
   assert.equal(geo.length%36,0);
   assert(geo.every(Number.isFinite));
+  for(let i=8;i<geo.length;i+=12)assert(geo[i]!==6,'obsolete facade atlas material');
   const count=geo.length/12;geo=[];
   return {count}
  };

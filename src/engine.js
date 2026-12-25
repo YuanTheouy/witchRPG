@@ -253,7 +253,7 @@ function animate(){
  sparks=mesh(sparks);
 }
 let airProgram,airBuffer,townPaint;
-let scene,post,world,targets,depth,reflection,through,streetBuffer,texPlants,texHouses,texLeaves,texSod,texMat,dummyDepth;
+let scene,post,world,targets,depth,reflection,through,streetBuffer,texPlants,texLeaves,texSod,texMat,dummyDepth;
 function dimensions(){
  const ratio=innerWidth/innerHeight;
  let w=innerWidth,h=innerHeight;
@@ -302,7 +302,7 @@ function params(p,b,pass){
   G.uniform2fv(loc(p,'sill'),taproom.door);
   if(realm&&!indoor)bind(p,'surface',6,world.surface);
   bind(p,'leaves',8,texLeaves);bind(p,'sod',9,texSod);
-  bind(p,'behind',7,through);bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);
+  bind(p,'behind',7,through);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);
   bind(p,'shad',4,pass===1?dummyDepth:depth.d);bind(p,'reflected',5,pass===0?reflection.color:texMat);
  }
 }
@@ -517,7 +517,7 @@ window.addEventListener('keydown',e=>{
  if(fn){fn();e.preventDefault()}
 });
 window.addEventListener('keyup',e=>movingKeys.delete(e.code));window.addEventListener('blur',()=>{movingKeys.clear();endPat()});
-Promise.all([bld.decode(),tree.decode()]).then(()=>{
+tree.decode().then(()=>{
  scene=program(V,F);post=program(postV,postF);
  if(!portraitStage)airProgram=program(postV,airF);
  const {data:pixels,size:side}=townAtlas();
@@ -544,7 +544,7 @@ Promise.all([bld.decode(),tree.decode()]).then(()=>{
  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
  texLeaves=scenery(foliageBrushes());
  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MAG_FILTER,G.LINEAR);
- texPlants=scenery(tree);texHouses=scenery(bld);texMat=tex(makeMaterial());initFigures();
+ texPlants=scenery(tree);texMat=tex(makeMaterial());initFigures();
  dummyDepth=tex(null,1,1,true,true);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);
  depth=fb(2048,2048,true);setCamera(0);
  const plan=!sceneData&&!portraitStage?valleyPlan():null;

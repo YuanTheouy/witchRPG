@@ -10,7 +10,7 @@ uniform highp int pass;
 uniform vec2 right,angle;
 uniform float reach,rain,flurry,snowpack;
 float along(vec3 a){return dot(a.xz,vec2(-right.y,right.x));}
-const int ROOF=15,STONE=16,BARK=17,LEAF=18,TWIG=19,TIMBER=20,LIMEWASH=40,CANVAS_CLOTH=41;
+const int ROOF=15,STONE=16,BARK=17,LEAF=18,TWIG=19,TIMBER=20,LIMEWASH=40,CANVAS_CLOTH=41,LEADED=42,SHUTTER=43,MOON_CLOTH=44,TANKARD=45;
 const int HERB=24,BLADE=25,BLOOM_HEAD=26,SPRIG=32,NEEDLE=33,GRASS=34;
 const vec3 light=vec3(-.68,.77,-.57);
 vec3 sunDir(){if(indoor)return normalize(vec3(-.38,.97,-.25));return normalize(mix(light,vec3(.54,.74,-.82),eve));}
@@ -144,7 +144,7 @@ in vec3 v,n,c;
 in vec2 uv;
 flat in highp int id;
 out vec4 col;
-uniform sampler2D plants,houses,reflected,mat,leaves;
+uniform sampler2D plants,reflected,mat,leaves;
 uniform sampler2DShadow shad;
 uniform float dissolve;
 uniform highp sampler2D behind;
@@ -181,12 +181,6 @@ vec3 groundCover(vec3 a){
  vec3 ink=mix(stone,green,smoothstep(.012,.11,a.g-a.b));
  if(a.r-a.g>.09||a.b-a.g>.06)ink=mix(ink,a,.68);
  return ink;
-}
-vec3 facade(vec3 a){
- float lum=value(a);
- float tone=floor(lum*7.+.4)/7.;
- vec3 paint=vec3(.127,.133,.161)+a*vec3(.96,.92,.81)+(tone-lum)*.7;
- return paint;
 }
 // Four nearest cell centres. Only newly painted verges opt in to this filter.
 float verge(vec2 p,float d,float original){
@@ -303,11 +297,6 @@ float rings(vec2 p){
  float r=length(fract(u)-.28-.44*vec2(h(cell+3.),h(cell+17.)));
  return (1.-smoothstep(.009,.042,abs(r-.28*phase)))*(1.-phase)*step(.48,h(cell+7.));
 }
-float pane(vec2 p,vec2 center,vec2 size){
- vec2 u=abs(p-center);
- if(any(greaterThan(u,size)))return 0.;
- return min(u.x,u.y)<2.4?.11:1.;
-}
 // Local UVs on the 3D shell. Snap in texture space, never on the screen.
 // Mips keep distant eaves and high-contrast mortar from shimmering.
 vec3 painted(vec2 tile,vec2 uv){
@@ -355,7 +344,7 @@ vec3 court(int mask){
 // Stable in world space. The packed centre of a path or plank stays
 // legible as the softer edges fill in. Vertical walls and glass stay bare.
 vec3 settled(vec3 tint,vec3 base,vec3 normal,float shade,float meadow,vec3 lamps){
- if(snowpack<=0.||id==6||id==11||id==9)return tint;
+ if(snowpack<=0.||id==11||id==LEADED||id==9)return tint;
  float up=normal.y;
  bool canopy=id==LEAF||id==TWIG||id==NEEDLE;
  if(!canopy&&up<.16)return tint;
@@ -427,16 +416,11 @@ void main(){
    base+=vec3(.105,.081,.033)*smoothstep(.56,.86,pigment);
   }
  }
- if(id==6||id==14){
- vec2 grid=id==6?vec2(550.,413.):vec2(476.,318.);
- vec2 cell=(floor(uv*grid)+.5)/grid;
- vec4 s;
- if(id==6)s=textureLod(houses,cell,1.94);
- else s=textureLod(plants,cell,3.6);
- if(s.a<(id==14?.43:.45))discard;
-  vec3 pigment=s.rgb/max(.55,s.a);
-  if(id==6)base*=facade(pigment);
-  else base*=groundCover(pigment)*mix(.65,1.,smoothstep(.42,.89,s.a));
+ if(id==14){
+  vec2 grid=vec2(476.,318.);
+  vec4 s=textureLod(plants,(floor(uv*grid)+.5)/grid,3.6);
+  if(s.a<.43)discard;
+  base*=groundCover(s.rgb/max(.55,s.a))*mix(.65,1.,smoothstep(.42,.89,s.a));
  }
 
  if(pass==5){col=vec4(keyColor,1.);return;}
@@ -493,10 +477,13 @@ void main(){
   float moss=(1.-smoothstep(.17,.92,v.y))*(.49+.75*stripe);
   base=mix(base,vec3(.306,.389,.17),smoothstep(.53,.91,moss)*.62);
  }else if(id==ROOF){
-  vec3 shingles=painted(vec2(0.),uv*.242);
-  float patina=noise(floor(uv*25.)/18.);
-  base*=shingles*(.936+.184*patina);
-  if(patina<.26)base=mix(base,vec3(.245,.307,.148),.31);
+  vec3 shingles=painted(vec2(0.),uv*vec2(.318,.359));
+  vec2 cell=floor(uv*41.)/41.;
+  float patina=.56*noise(cell*1.51)+.29*noise(cell*5.8)+.15*h(cell);
+  float fade=smoothstep(.12,.87,patina);
+  base*=shingles*mix(vec3(.793,.732,.766),vec3(1.237,1.295,1.15),fade);
+  float growth=smoothstep(.652,.822,patina+.022*sin(cell.x*6.4));
+  base=mix(base,vec3(.375,.444,.162)*shingles*(.767+.55*h(cell)),.82*growth);
  }else if(id==21){
   base=court(int(c.r+.5));
  }else if(id==22||id==23){
@@ -567,6 +554,37 @@ void main(){
   float streak=noise(g*vec2(9.,1.93)+.228*sin(g.y*3.));
   vec3 oak=painted(vec2(1.,0.),uv);
   base*=mix(vec3(1.),oak,.77)*(.794+.254*streak+.093*h(g)+.095*max(nor.y,0.));
+ }else if(id==MOON_CLOTH||id==TANKARD){
+  // Woven crescent on the tavern sign and on its long hanging cloth.
+  vec2 q=(floor(uv*vec2(32.,42.))+.5)/vec2(32.,42.);
+  vec2 p=(q-vec2(.5,.484))*vec2(1.,1.33);
+  float seam=min(min(q.x,1.-q.x),min(q.y,1.-q.y));
+  float moon=step(length(p),.292)*step(.251,length(p-vec2(.123,-.098)));
+  vec2 ray=abs(p-vec2(.161,-.069));
+  float star=step(ray.x*.91+ray.y*.62,.058);
+  float gold=max(moon,max(star,1.-step(.059,seam)));
+  if(abs(p.x)+abs(abs(p.y)-.454)<.061)gold=1.;
+  float fold=.898+.126*sin(q.x*13.)+.132*h(floor(q*35.));
+  base=mix(c,vec3(1.65,1.123,.39),gold)*fold;
+  if(id==TANKARD){
+   // The projecting board shows a foaming tankard, visible from the bridge.
+   vec2 u=p+vec2(.052,.011);
+   vec2 cup=abs(u-vec2(0.,.059));
+   float body=step(cup.x,.188)*step(cup.y,.23);
+   float handle=abs(length((u-vec2(.2,.038))*vec2(1.04,.831))-.106);
+   float rim=step(abs(cup.y-.186),.026);
+   float foam=min(length(u+vec2(.079,.171)),length(u-vec2(.071,-.192)));
+   vec3 oak=mix(vec3(.927,.393,.115),vec3(1.56,.871,.184),step(.26,fract(u.x*11.)));
+   base=c*fold;
+   if(handle<.029||seam<.055)base=vec3(1.32,.807,.292);
+   if(body>.5)base=mix(oak,vec3(1.521,1.06,.473),rim);
+   if(foam<.134||length(u+vec2(.151,.092))<.052)base=vec3(1.65,1.548,1.111);
+  }
+ }else if(id==SHUTTER){
+  vec2 f=fract(uv*vec2(3.,7.));
+  float lip=smoothstep(.171,.893,f.y);
+  base*=.724+.461*lip+.124*step(.92,f.y);
+  if(f.x<.12)base*=.644;
  }else if(id==CANVAS_CLOTH){
   vec2 cell=floor(uv*vec2(98.,32.));
   base*=.864+.118*h(cell)+.112*cos(cell.x*.45)+.085*step(.94,uv.y);
@@ -579,6 +597,9 @@ void main(){
   // occlusion follow the actual eaves, including rotated houses.
   base*=.62+.38*smoothstep(.018,.201,uv.y);
   base*=.71+.29*smoothstep(.12,.97,v.y);
+  // Chips of missing plaster expose the darker masonry at the damp foot.
+  float age=noise(p*1.529)+.18*noise(p*8.62)-.23*min(v.y,2.);
+  if(age>.581)base=mix(base,painted(vec2(1.),p*vec2(.327,.296))*vec3(.527,.388,.307),.686);
  }else if(id==0){
   base*=paving(v.xz,meadow);
  }else if(id==1||id==9){
@@ -730,10 +751,8 @@ void main(){
  vec3 sun=sunDir();
  float diffuse=max(0.,dot(nor,sun));
  float backscatter=0.;
- if(id==6||id==14){
-    diffuse=id==6?.51+.35*diffuse:.73;
-    if(id==6)shade=.40+.60*shade;
-    if(id==14){backscatter=.18*max(0.,base.g-base.b);shade=.32+.68*shade;}
+ if(id==14){
+  diffuse=.73;backscatter=.18*max(0.,base.g-base.b);shade=.32+.68*shade;
  }
  if(id==BLADE||id==HERB||id==SPRIG||id==BLOOM_HEAD){
   diffuse=.54+.23*diffuse;
@@ -791,6 +810,26 @@ void main(){
   tint=mix(base*vec3(.88,.969,1.12)+vec3(.117,.128,.103)*glint,
     vec3(1.347,.916,.492)+vec3(.186,.148,.082)*glint,mix(paneLight,1.,lampLevel));
  }
+ // Coarse panes of amber and sky glass under a narrow diamond lattice.
+ // Fade out subpixel bars on the town map instead of flickering as it pans.
+ if(id==LEADED){
+  vec2 p=(floor(uv*vec2(28.,32.))+.5)/vec2(28.,32.);
+  vec2 lead=vec2(p.x*2.6+p.y*2.1,p.x*2.6-p.y*2.1);
+  vec2 d=abs(fract(lead)-.5);
+  float rod=smoothstep(.396,.467,max(d.x,d.y));
+  float seed=h(floor(lead));
+  float edge=min(min(p.x,p.y),min(1.-p.x,1.-p.y));
+  float reveal=.518+.482*smoothstep(0.,.136,edge);
+  float hearth=1.-smoothstep(2.6,3.65,length(v.xz-sill));
+  float room=region.x>.5?hearth:.58;
+  float warmth=.295+.422*room+.128*sin(floor(v.y*.79)*3.89);
+  float fade=smoothstep(12.,31.,lens);
+  vec3 cool=c*vec3(.697,.883,1.046)*(.935-.43*p.y)+vec3(.131,.147,.147)*seed;
+  vec3 lit=mix(vec3(.677,.289,.102),vec3(1.52,1.111,.545),smoothstep(.04,.71,p.y));
+  lit+=vec3(.187,.174,.096)*(seed-.4);
+  float lighter=mix(warmth,.902+.09*room,lampLevel);
+  tint=mix(cool,lit,lighter)*reveal*(1.-mix(.51*rod,.114,fade));
+ }
  if(id==11)tint=mix(vec3(.975,.855,.557),c,lampLevel);
  if((id==0||id==21)&&rain>.01){
   vec2 puddle=floor(v.xz*19.)/19.;
@@ -799,25 +838,6 @@ void main(){
   tint+=vec3(.32,.36,.34)*rings(puddle)*rain*(.24+.76*wet);
  }
  if(snowpack>0.)tint=settled(tint,base,nor,shade,meadow,lamps);
- // Pane masks are in atlas pixels. Keep the beams, sign and planters dark.
- if(id==6&&lampLevel>.001){
-  vec2 u=uv*vec2(1448.,1086.);
-  float glass=0.;
-  if(u.y<575.&&u.x<744.){
-   glass=max(pane(u,vec2(351,208),vec2(17,17)),pane(u,vec2(563,206),vec2(17,15)));
-   glass=max(glass,pane(u,vec2(197,354),vec2(16,17)));
-   glass=max(glass,pane(u,vec2(297,342),vec2(16,22)));
-   glass=max(glass,pane(u,vec2(406,342),vec2(16,22)));
-   glass=max(glass,pane(u,vec2(540,349),vec2(16,17)));
-   glass=max(glass,pane(u,vec2(197,475),vec2(16,15)));
-   glass=max(glass,pane(u,vec2(538,477),vec2(18,18)));
-  }else if(u.x<700.){
-   glass=max(pane(u,vec2(262,793),vec2(13,17)),pane(u,vec2(255,934),vec2(20,19)));
-  }else{
-   glass=max(pane(u,vec2(1183,775),vec2(19,20)),pane(u,vec2(1060,897),vec2(19,20)));
-  }
-  tint+=vec3(1.19,.679,.193)*lampLevel*glass;
- }
  float z=-along(v-cam);
  float fog=1.-exp(-max(0.,z-3.25)*(.034+.024*rain+.036*flurry)-.055*max(0.,z-9.));
  if(region.x>.5)fog*=1.-region.y;

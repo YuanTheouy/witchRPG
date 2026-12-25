@@ -32,7 +32,6 @@ const parts = {
   ENGINE: 'engine.js',
 };
 const atlases = {
-  BLD: 'alpine-architecture.png',
   TREE: 'alpine-plants.png',
 };
 const slots = new Map();

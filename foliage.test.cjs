@@ -109,9 +109,27 @@ function check(){
    materials.add(home[i+8]);
    assert(Math.abs(home[i+2]+rotated[i])<1e-6&&Math.abs(home[i]-rotated[i+2])<1e-6)
   }
-  if(kind!=='tower')assert(materials.has(LIMEWASH));
+  assert(!materials.has(6),'the old flat facade should never be drawn');
+  const panes=new Set(),profiles=new Set();
+  for(let i=0;i<home.length;i+=12){
+   const id=home[i+8];
+   if(id===ROOF)profiles.add(home[i+4].toFixed(3));
+   if(id!==LEADED)continue;
+   panes.add([home[i+3],home[i+5]].join(','));
+   for(const k of [6,7]){
+    assert(home[i+k]===0||home[i+k]===1);
+    assert.equal(home[i+k],rotated[i+k],'glass UVs stay on the frame')
+   }
+  }
+  for(const dir of ['0,1','1,0','-1,0'])assert(panes.has(dir),kind+' missing glazing '+dir);
+  if(kind!=='tower'){
+   assert(materials.has(LIMEWASH)&&materials.has(SHUTTER));
+   assert(panes.has('0,-1'),'back of '+kind);
+   assert(profiles.size>=3,'curved profile at eaves')
+  }
+  if(kind==='inn')assert(materials.has(MOON_CLOTH)&&materials.has(TANKARD));
   for(const id of [STONE,ROOF,TIMBER,27])assert(materials.has(id),kind+' missing '+id)
  }
- console.log('Rotated building volumes, window glass and roof geometry OK');
+ console.log('Rotated buildings, local pane UVs, rear and side windows, signs and swept roofs OK');
  console.log('Tree, shrub and flower volumes, deterministic variation, translation, elevation and rotation OK')
 }

@@ -19,7 +19,9 @@ function landmarks(plan,frustum,batch){
  }
  function lancet(x,y,z,s,c=glass){
   box(x,y,z,.48,1.11,.117,dark,3);
-  box(x,y,z+s*.036,.308,.972,.075,c,11);
+  quad([x-.158,y-.491,z+s*.081],[x+.158,y-.491,z+s*.081],
+   [x+.158,y+.491,z+s*.081],[x-.158,y+.491,z+s*.081],[0,0,s],mul(c,.571),LEADED);
+  box(x,y+.127,z+s*.114,.395,.043,.043,iron,3);
   for(const f of [-1,1]){
    beam([x+f*.24,y+.52,z],[x,y+.802,z],.108,ivory,3);
    box(x+f*.259,y,z,.076,1.12,.145,chalk,STONE)
@@ -39,10 +41,25 @@ function landmarks(plan,frustum,batch){
   }
  }
  function spire(x,z,y,r,h,color,flag){
-  for(const f of [0,.25,.5,.75]){
-   const a=r*(1-f),b=r*(.75-f);
-   frustum(x,z,y+f*h,h*.25+.035,a+.073,b+.018,12,mul(color,.87+.31*f),3);
-   frustum(x,z,y+f*h-.073,.088,a+.097,a+.088,12,mul(color,.57),3)
+  // Each ring unwraps as a continuous course. Offset the seam half a
+  // tile between courses, so it never draws a long stripe down the roof.
+  for(let band=0;band<4;band++){
+   const f=band*.25,a=r*(1-f)+.077,b=r*(.75-f)+.006;
+   const slope=h*.25+.035;
+   const v=y+f*h;
+   const point=(i,p,d)=>[x+Math.sin(tau*i/12)*d,p,z+Math.cos(tau*i/12)*d];
+   const textureWidth=Math.max(1,Math.round(tau*.5*(a+b)*5.1))/5.088;
+   for(let j=0;j<12;j++){
+    const rad=(j+.5)*tau/12,u=band*.097+j*textureWidth/12;
+    quad(point(j,v,a),point(j+1,v,a),point(j+1,v+slope,b),point(j,v+slope,b),
+     unit([Math.sin(rad),(a-b)/slope,Math.cos(rad)]),mul(color,.907+.24*f),ROOF,
+     [u,0,u+textureWidth/12,Math.hypot(a-b,slope)])
+   }
+   frustum(x,z,v-.066,.079,a+.011,a+.033,12,mul(color,.512),3)
+  }
+  for(let j=0;j<12;j+=2){
+   const a=tau*j/12;
+   beam([x+(r+.073)*Math.sin(a),y,z+(r+.073)*Math.cos(a)],[x,y+h,z],.046,mul(color,1.508),3)
   }
   frustum(x,z,y+h,.39,.127,.008,8,gold,3);
   if(flag){
@@ -72,18 +89,73 @@ function landmarks(plan,frustum,batch){
   box(31,7.02,-31.93,7.12,.33,4.64,granite,STONE);
   for(let j=-4;j<=4;j++)box(31+j*.78,7.39,-29.765,.447,.53,.424,ivory,STONE);
   for(let j=-2;j<=2;j++)lancet(31+j*1.28,5.78,-29.756,1);
+  // Hipped slate roof behind the parapet. Unwrap each pitch in metres
+  // and bring both hips into the taller stair turret.
+  for(const s of [-1,1]){
+   const base=(i,j)=>[31+i*3.294,7.134,-31.93+j*2.032];
+   const crest=i=>[31+i*1.969,8.968,-31.93];
+   const col=mul(blue,1.217);
+   const n=unit([0,2.032,s*1.834]);
+   const face=[[base(-1,s),0,2.736],[base(1,s),6.588,2.736],[crest(1),5.263,0],[crest(-1),1.325,0]];
+   for(const idx of [0,1,2,0,2,3]){
+    const [p,u,v]=face[idx];
+    geo.push(...p,...n,u,v,ROOF,...col)
+   }
+   const gable=unit([s*1.834,1.325,0]);
+   for(const [p,u,v] of [[base(s,-1),0,2.26],[base(s,1),4.064,2.26],[crest(s),2.032,0]])
+    geo.push(...p,...gable,u,v,ROOF,...col);
+   for(const j of [-1,1])beam(base(s,j),crest(s),.106,umber,TIMBER);
+   box(31+s*2.622,7.725,-32.634,.411,1.623,.429,granite,STONE);
+   box(31+s*2.622,8.507,-32.634,.562,.153,.548,chalk,STONE)
+  }
+  beam([29,8.967,-31.93],[33,8.967,-31.93],.138,umber,TIMBER);
   tower(30.75,-32.82,9.37,1.65);
   box(31,1.69,-27.55,10.79,3.38,1.36,granite,STONE);
   box(31,3.4,-27.55,10.79,.256,1.54,chalk,STONE);
   for(let j=-5;j<=5;j++)box(31+j*.851,3.8,-26.977,.523,.561,.482,chalk,STONE);
   box(31,2.145,-27.38,3.85,4.29,2.35,chalk,STONE);
   for(let j=-2;j<=2;j++)box(31+j*.794,4.56,-26.4,.458,.56,.477,ivory,STONE);
+  // The hall stands behind the gate. A shadow course and paired
+  // pointed arches distinguish it from the solid curtain walls.
+  box(31,4.796,-29.731,7.013,.19,.346,granite,STONE);
+  box(31,6.839,-29.719,7.117,.131,.39,granite,STONE);
+  for(let j=-2;j<=2;j++)for(const s of [-1,1]){
+   const a=31+j*1.28;
+   beam([a+s*.362,6.223,-29.604],[a,6.761,-29.604],.104,granite,STONE);
+   box(a+s*.345,5.572,-29.632,.071,1.312,.149,granite,STONE)
+  }
+  for(const s of [-1,1]){
+   for(let j=0;j<2;j++){
+    const a=31+s*(1.791+2.319*j);
+    box(a,1.903,-26.69,.492,3.807,.818,chalk,STONE);
+    box(a,.379,-26.648,.717,.755,.914,granite,STONE);
+    for(const b of [1.606,3.483])box(a,b,-26.641,.613,.132,.948,granite,STONE)
+   }
+   box(31+s*2.99,.497,-26.79,2.656,.194,.37,chalk,STONE);
+   box(31+s*1.591,2.143,-26.157,.357,4.283,.463,granite,STONE);
+   box(31+s*1.599,3.911,-26.086,.542,.197,.638,chalk,STONE)
+  }
+  box(31,4.221,-26.164,4.147,.214,.483,granite,STONE);
+  box(31,3.799,-26.124,3.919,.093,.392,granite,STONE);
+  for(let i=-3;i<=3;i++)box(31+i*.542,4.041,-26.003,.197,.349,.279,chalk,STONE);
+  // Lozenge over the arched gate.
+  for(const [d,f,c] of [[.506,-26.016,granite],[.429,-25.985,gold],[.352,-25.969,wine]]){
+   quad([31-d,3.454,f],[31,3.454-d,f],[31+d,3.454,f],[31,3.454+d,f],[0,0,1],c,3)
+  }
+  for(const s of [-1,1])beam([31+.141*s,3.321,-25.938],[31-.141*s,3.587,-25.938],.044,gold,3);
   arch(31,-26.102,1,2.217,1.785,dark,ivory,.288);
   for(let j=-4;j<=4;j++){
    const h=1.702+Math.sqrt(1.117-j*j*.0557);
    box(31+j*.236,.5*h,-26.034,.172,h,.133,oak,TIMBER)
   }
   for(const y of [.54,1.35])box(31,y,-25.95,2.25,.132,.078,iron,3);
+  // Gate ironwork, central seam, latch and nail heads.
+  box(31,1.167,-25.937,.066,2.351,.083,iron,3);
+  for(const side of [-1,1]){
+   for(const b of [.54,1.35])for(let i=1;i<5;i++)box(31+side*i*.219,b,-25.901,.044,.044,.046,gold,3);
+   box(31+side*.164,1.023,-25.968,.143,.256,.137,iron,3);
+   box(31+side*.164,1.035,-25.874,.079,.088,.076,gold,3)
+  }
   for(const s of [-1,1]){
    for(let j=0;j<8;j++){
     const u=31+s*(2.61+j*.39);
@@ -97,13 +169,14 @@ function landmarks(plan,frustum,batch){
  }
  function chapel(){
   const x=20.5,z=25.56;
-  box(x,1.887,z,4.23,3.774,6.255,ivory,3);
+  box(x,1.887,z,4.23,3.774,6.255,ivory,LIMEWASH);
   box(x,.336,z,4.53,.672,6.404,granite,STONE);
   for(const s of [-1,1]){
    const u=x+s*2.45;
    quad([u,3.43,22.09],[u,3.43,29.14],[x,5.88,29.14],[x,5.88,22.09],unit([s,1,0]),copper,ROOF,[0,0,7.05,3.484]);
    for(const v of [22.22,28.86]){
-    tri([x,3.42,v],[u,3.42,v],[x,5.859,v],[0,0,v<24?-1:1],ivory,3);
+    for(const [px,h] of [[x,3.42],[u,3.42],[x,5.859]])
+     geo.push(px,h,v,0,0,v<24?-1:1,(px-x+2.45)*.41,(5.859-h)*.41,LIMEWASH,...ivory);
     beam([x,5.872,v-.155],[u,3.44,v-.155],.138,umber,TIMBER)
    }
    for(let i=0;i<4;i++){
@@ -121,12 +194,54 @@ function landmarks(plan,frustum,batch){
   arch(x,22.17,-1,1.417,1.402,umber,chalk,.195);
   for(let i=-3;i<4;i++)box(x+i*.181,.731,22.114,.158,1.444,.112,oak,TIMBER);
   for(const h of [.331,1.11])box(x,h,22.04,1.27,.087,.074,iron,3);
-  for(let i=0;i<16;i++){
-   const at=(i,d)=>[x+Math.cos(tau*i/16)*d,3.59+Math.sin(tau*i/16)*d,22.115];
-   tri(at(0,0),at(i,.763),at(i+1,.763),[0,0,-1],i%4<2?[.278,.555,.616]:[1.057,.571,.286],3);
-   beam(at(i,.759),at(i+1,.759),.092,chalk,3);
-   if(i%2===0)beam(at(i,0),at(i,.79),.063,gold,3)
+  // Recessed rose with eight leaded petals. Its two mouldings project
+  // beyond the gable, keeping the rim visible from the farm track.
+  for(const side of [-1,1]){
+   box(x+side*1.537,3.433,22.15,1.271,.121,.256,chalk,STONE);
+   box(x+side*1.537,3.326,22.13,1.246,.065,.182,granite,STONE)
   }
+  const at=(i,d,f=22.055)=>[x+Math.cos(tau*i/32)*d,3.59+Math.sin(tau*i/32)*d,f];
+  const ring=(r,R,f,g,color,id=3)=>{
+   for(let i=0;i<32;i++){
+    const a=(i+.5)*tau/32;
+    quad(at(i,r,f),at(i+1,r,f),at(i+1,R,g),at(i,R,g),
+      unit([(g-f)*Math.cos(a),(g-f)*Math.sin(a),r-R]),mul(color,.942+.061*(i%2)),id)
+   }
+  };
+  for(let i=0;i<32;i++){
+   tri(at(0,0),at(i,.731),at(i+1,.731),[0,0,-1],dark,3);
+   tri(at(i,.108,22.042),at(i+1,.108,22.042),at(0,0,22.042),[0,0,-1],gold,11)
+  }
+  const sea=[.117,.581,.715],lapis=[.145,.278,.49],rose=[.918,.336,.188];
+  for(let i=0;i<32;i+=4){
+   const a=at(i,.132,22.039),b=at(i-1.64,.417,22.039),c=at(i,.68,22.039),d=at(i+1.64,.417,22.039);
+   tri(a,b,c,[0,0,-1],i%8===0?sea:rose,3);
+   tri(a,d,c,[0,0,-1],i%8===0?lapis:gold,3);
+   tri(at(i+2,.494,22.04),at(i+1,.691,22.04),at(i+3,.691,22.04),[0,0,-1],ivory,11);
+   beam(at(i,.165,22.019),at(i,.623,22.019),.026,gold,3)
+  }
+  ring(.682,.721,22.032,22.008,gold);
+  ring(.721,.81,22.008,21.936,granite);
+  ring(.81,.89,21.936,21.955,chalk);
+  ring(.89,.935,21.955,22.159,ivory);
+  for(const s of [-1,1]){
+   // Sloped caps and base pads on the two buttresses.
+   const a=x+s*2.047;
+   box(a,1.62,22.289,.305,3.236,.538,chalk,STONE);
+   for(const h of [.579,2.056,3.161])box(a,h,22.256,.388,.136,.676,granite,STONE);
+   box(a,.299,22.225,.47,.538,.73,granite,STONE);
+   beam([x+s*2.41,3.436,22.021],[x,5.876,22.021],.207,umber,TIMBER);
+   beam([x+s*2.423,3.481,21.916],[x,5.913,21.916],.061,gold,3);
+   box(x+s*2.39,3.416,25.609,.135,.199,7.209,umber,TIMBER);
+  }
+  // Separate stone voussoirs over the lintel and an iron door pull.
+  for(let i=0;i<13;i++){
+   const rim=(k,r)=>[x+r*Math.cos(k*pi/13),1.402+r*Math.sin(k*pi/13),22.022];
+   quad(rim(i,.722),rim(i+.955,.722),rim(i+.955,i===6?1.07:.978),rim(i,i===6?1.07:.978),
+    [0,0,-1],mul(chalk,i%2?1.015:.857),3)
+  }
+  for(const s of [-1,1])box(x+s*.144,.837,21.986,.095,.137,.057,gold,3);
+  box(x,5.886,25.62,.183,.177,7.313,copper,3);
   for(const s of [-1,1])for(let j=0;j<5;j++){
    const u=x+s*(1.452+.156*j);
    undergrowth(3,u,22.041,.517,0,.96);

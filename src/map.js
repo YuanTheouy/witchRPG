@@ -10,16 +10,23 @@ function townAtlas(){
   const a=hash(x,y),b=hash(x>>2,y>>1);
   let l=1,r=1,g=1,s=1;
   if(v<128&&u<128){
-   const row=y>>3,off=(x+(row%2)*4)&127,tx=off%8,ty=y%8;
-   const seed=hash(off>>3,row),rim=ty===7&&(tx===0||tx===7);
-   l=.68+.32*seed+.114*b+.11*(a-.5);
-   if(tx===0||ty===0||rim)l*=.57;
-   else if(ty===1||tx===1)l*=.79;
-   else if(ty>=6&&a>.22)l+=.208;
-   else if(tx===6)l+=.094;
-   if(seed<.12){r=.82;g=.91;s=1.18}
-   if(seed>.88){r=1.14;g=1.13;s=.97}
-   if(b>.88&&a>.38&&ty>2){r=.75;g=1.15;s=.91}
+   // Eight texels across a scalloped tile. Stagger the drip edge and
+   // continue into the preceding row at the two exposed corners.
+   const row=y>>3,ty=y%8,off=(x+(row%2)*4)&127,tx=off%8;
+   const side=Math.min(tx,7-tx);
+   const gap=side===0?2:side===1?1:0;
+   const seed=hash(off>>3,row),fleck=hash(off>>1,y>>1);
+   const heat=hash(off>>3,row>>1);
+   l=.702+.241*seed+.113*fleck+.11*(a-.47);
+   if(ty<gap)l*=.61;
+   else if(ty===gap)l*=.485;
+   else if(ty===gap+1)l*=.762;
+   else if(tx===0)l*=.621;
+   else if(tx===1||ty===6)l+=.137;
+   else if(ty===7)l+=.102;
+   r=.968+.085*heat;g=.808+.339*heat;s=.826+.331*heat;
+   if(seed>.928){r=.898;g=.979;s=1.14}
+   if(seed<.102){r=.978;g=1.135;s=.895}
   }else if(v<128){
    const groove=x+.7*Math.sin(.098*y+x*.18)+1.34*Math.sin(.0491*y+x*.071);
    const knot=bell(Math.hypot(((x+11)%32-16)*.31,((y+7)%64-32)*.132));

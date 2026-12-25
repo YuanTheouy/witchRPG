@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const assert=require('node:assert/strict');
 const read=name=>fs.readFileSync(path.join(__dirname,'src',name),'utf8');
-const common=read('index.html').split('let seed=')[1].split('const bld=')[0];
+const common=read('index.html').split('let seed=')[1].split('// Scene assets')[0];
 const code=['map','scenery','valley','sight','tavern'].map(n=>read(n+'.js')).join('\n');
 const engine=read('engine.js');
 const camera=engine.split('function shader(')[0]+engine.slice(engine.indexOf('function foot('),engine.indexOf('function valid('));

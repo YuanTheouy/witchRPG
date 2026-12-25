@@ -1,6 +1,6 @@
 // Village geometry. Units in this file are local to each building or tree.
-// Only the masonry, timber and small painted details need texture coordinates.
-const ROOF=15, STONE=16, BARK=17, LEAF=18, TWIG=19, TIMBER=20, LIMEWASH=40,CANVAS_CLOTH=41;
+// Window lead, carved boards and roof courses all use local texture coordinates.
+const ROOF=15, STONE=16, BARK=17, LEAF=18, TWIG=19, TIMBER=20, LIMEWASH=40,CANVAS_CLOTH=41,LEADED=42,SHUTTER=43,MOON_CLOTH=44,TANKARD=45;
 const unit=v=>mul(v,1/Math.max(1e-6,Math.hypot(...v)));
 const plus=(a,b,k=1)=>a.map((n,i)=>n+b[i]*k);
 function tri(a,b,c,n,tint,id){
@@ -15,72 +15,103 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
  const tile=tower?[.284,.367,.466]:kind===2&&!redTile?[.493,.393,.30]:[.702,.313,.213];
  const block=(a,b,c,w,h,d,color=oak,id=TIMBER)=>box(...point(a,b,c),w*scale,h*scale,d*scale,paint(color),id);
  const bar=(a,b,w=.105,col=oak)=>beam(point(...a),point(...b),w*scale,paint(col),TIMBER);
- // Atlas cutouts are bounded by the wood frame. No silhouette, sky or roof
- // pixels from the front view are mapped onto the projecting side walls.
- function panel(a,b,c,d,rect,face=0){
-  const uv=rect.map((n,i)=>n/(i%2?1086:1448));
-  quad(...[a,b,c,d].map(v=>point(...v)),face?[face,0,0]:[0,0,1],paint(white),6,uv)
+ // Unit UVs keep the leading and shutters attached to rotated houses.
+ // A pane sits behind the projecting frame, on all four elevations.
+ const brass=[1.19,.827,.357],iron=[.164,.158,.202],slate=[.202,.392,.411];
+ const sash=inn?[.174,.369,.4]:redTile?[.24,.405,.31]:[.357,.424,.528];
+ const ledge=[.69,.462,.257],ebony=[.202,.138,.121];
+ function face(a,b,f,w,h,col,id,side=0,back=false){
+  const at=(u,v)=>point(a+(side?0:w*u),b+h*v,f+(side?w*u:0));
+  quad(at(-.5,-.5),at(.5,-.5),at(.5,.5),at(-.5,.5),
+   side?[side,0,0]:[0,0,back?-1:1],paint(col),id)
  }
- function front(a,b,w,h,f,rect){
-  panel([a-w/2,b,f],[a+w/2,b,f],[a+w/2,b+h,f],[a-w/2,b+h,f],rect)
- }
- function side(f,b,w,h,a,rect){
-  panel([a,b,f-w/2],[a,b,f+w/2],[a,b+h,f+w/2],[a,b+h,f-w/2],rect,Math.sign(a))
- }
- // Window boxes, casements and the arched entry are separate volumes.
- // The same builder also supplies side-on views and rotated editor pieces.
- const brass=[.99,.71,.309],iron=[.164,.158,.202],slate=[.202,.392,.411];
- const sash=inn?[.26,.416,.52]:slate;
  function glass(a,b,f,w,h){
-  block(a,b,f,w+.142,h+.134,.089,oak);
-  block(a,b,f+.055,w,h,.033,[.232,.374,.441],27);
-  block(a,b,f+.094,.048,h+.06,.057,trim);
-  block(a,b+.032,f+.094,w+.042,.048,.058,trim);
-  block(a,b-h/2-.065,f+.035,w+.272,.095,.282,trim);
+  block(a,b,f,w+.146,h+.14,.13,ebony);
+  face(a,b,f+.069,w,h,[.364,.494,.52],LEADED);
+  block(a,b,f+.099,.037,h+.048,.05,oak);
+  block(a,b+h*.166,f+.095,w+.048,.04,.047,trim);
+  block(a,b+h*.5+.053,f+.05,w+.205,.08,.183,trim);
+  block(a,b-h*.5-.055,f+.05,w+.25,.083,.24,ledge)
  }
  function windowBay(a,b,w,h,flowers){
   glass(a,b,.078,w,h);
   for(const s of [-1,1]){
-   const dx=a+s*(w/2+.168);
-   block(dx,b,.102,.19,h+.088,.063,sash);
-   for(const t of [-1,1])block(dx,b+t*h*.314,.15,.205,.044,.031,iron)
+   const dx=a+s*(w/2+.184);
+   block(dx,b,.091,.215,h+.117,.083,mul(sash,.61));
+   face(dx,b,.135,.187,h+.074,sash,SHUTTER);
+   for(const t of [-1,1])block(dx,b+t*h*.332,.15,.226,.036,.029,iron)
   }
+  const sill=b-h*.5-.069;
   if(!flowers)return;
-  const sill=b-h*.5-.05;
-  block(a,sill,.275,w+.13,.168,.251,oak);
-  block(a,sill+.057,.29,w+.195,.058,.282,trim);
+  block(a,sill-.02,.245,w+.198,.17,.263,oak);
+  block(a,sill+.052,.256,w+.262,.043,.297,ledge);
   const rand=plantRandom(a,b);
-  for(let j=0;j<7;j++){
-   const k=a+(j/6-.5)*w;
-   block(k,sill+.124+rand()*.051,.332,.132,.119,.144,[.29,.479,.187],3);
-   blossom(...point(k,sill+.117,.359),(.151+rand()*.109)*scale,
-    mul(j%3===0?[1.43,1.214,.78]:[1.46,.343,.259],tone),rand)
+  // A low overhanging mass and distinct heads, with gaps to show the box.
+  for(let j=0;j<11;j++){
+   const k=a+(j/10-.5)*(w+.136),h=sill+.091+rand()*.09;
+   const f=.396+.028*Math.sin(j*3);
+   const leaf=paint(mul([.403,.605,.16],.74+rand()*.42));
+   const l=j%4===0?.138:.067;
+   quad(point(k-.084,h-.057,f),point(k,h-l,f+.052),point(k+.083,h-.04,f),point(k+.026,h+.044,f-.089),[0,.58,.81],leaf,HERB);
+   if(j%3!==1)blossom(...point(k,h-.039,.411),(.168+rand()*.099)*scale,
+    paint(j%4===0?[1.61,1.37,.72]:[1.582,.255,.195]),rand)
   }
+ }
+ // Deep reveals on the back and side walls replace flat atlas crops.
+ function casement(a,b,f,w,h,s){
+  const axis=s===0?-1:s;
+  const strip=(u,v,d,l,r,t,col)=>block(a+(s?axis*d:u),b+v,f+(s?u:-d),s?t:l,r,s?l:t,col);
+  strip(0,0,.088,w+.15,h+.147,.148,ebony);
+  face(a+(s?s*.167:0),b,f-(s?0:.167),w,h,[.22,.355,.424],LEADED,s,!s);
+  strip(0,0,.189,.047,h+.07,.058,oak);
+  strip(0,.115,.185,w+.05,.044,.048,oak);
+  strip(0,-h*.5-.07,.136,w+.286,.103,.286,trim);
+  strip(0,h*.5+.057,.127,w+.249,.071,.208,trim)
  }
  function entry(a,wide){
   const w=wide?.535:.436,level=wide?1.30:1.155;
-  const arch=(r,j)=>[a+r*Math.cos(j*Math.PI/10),level+r*Math.sin(j*Math.PI/10),.145];
-  for(let i=0;i<10;i++){
-   tri(point(a,level,.079),point(...arch(w,i)),point(...arch(w,i+1)),[0,0,1],paint(iron),3);
-   const p=arch(w+.079,i),q=arch(w+.079,i+1);
-   beam(point(...p),point(...q),scale*(i===4||i===5?.224:.185),paint(mul(stone,.92+.11*(i%2))),STONE)
+  const arch=(r,j,f)=>point(a+r*Math.cos(j*Math.PI/11),level+r*Math.sin(j*Math.PI/11),f);
+  const cut=wide?.185:.139;
+  for(let i=0;i<11;i++){
+   const key=i===5,r=w+cut+(key?.037:0),f=key?.295:.251;
+   const color=paint(mul(stone,(key?1.35:1.06+.117*(i%2))));
+   tri(point(a,level,.079),arch(w,i,.079),arch(w,i+1,.079),[0,0,1],paint(iron),3);
+   const lo=i+.023,hi=i+.977;
+   quad(arch(w,lo,f),arch(r,lo,f),arch(r,hi,f),arch(w,hi,f),[0,0,1],color,3);
+   const n=(i+.5)*Math.PI/11;
+   for(const t of [-1,1]){
+    const d=t<0?w:r;
+    quad(arch(d,lo,.039),arch(d,hi,.039),arch(d,hi,f),arch(d,lo,f),
+     [t*Math.cos(n),t*Math.sin(n),0],mul(color,.742),3)
+   }
   }
-  for(const s of [-1,1])block(a+s*(w+.079),level*.5,.118,.19,level,.244,stone,STONE);
-  block(a,level*.5,.089,2*w,level,.081,iron);
-  if(tavern)block(a,.552,.133,.819,1.06,.014,[1.31,.657,.17],11);
+  for(const s of [-1,1]){
+   const k=a+s*(w+cut*.5);
+   block(k,level*.5,.114,cut,level,.255,stone,STONE);
+   block(k,level-.026,.174,cut+.064,.087,.207,mul(stone,1.139),STONE);
+   block(k,.175,.143,cut+.046,.35,.243,mul(stone,.913),STONE)
+  }
+  block(a,level*.5,.053,2*w,level,.081,iron);
+  if(tavern)block(a,.563,.103,.817,1.058,.014,[1.31,.657,.17],11);
   const hinge=geo.length;
-  for(let i=0;i<7;i++){
-   const dx=w*(i-3)/3.5,top=level+Math.sqrt(w*w-dx*dx)-.042;
-   block(a+dx,top*.5,.142,w*.263,top,.069,mul(inn?trim:slate,.875+.113*(i%3)))
+  // The backing swings with the leaf, so light only shows when the door moves.
+  block(a,level*.5,.124,2*w,level,.026,ebony);
+  for(let i=0;i<9;i++){
+   const dx=w*(i-4)/4.5,top=level+Math.sqrt(w*w-dx*dx)-.028;
+   block(a+dx,top*.5,.152,w*.215,top,.054,mul(inn?[.606,.26,.129]:slate,.83+.095*(i%3)))
   }
-  for(const b of [.355,level*.81]){
-   block(a-w*.536,b,.191,w*.795,.074,.042,iron);
-   block(a-w*.246,b,.224,.042,.056,.031,brass,3)
+  for(const b of [.364,level*.787]){
+   block(a-w*.53,b,.206,w*.834,.055,.041,iron,3);
+   for(let j=0;j<3;j++)block(a-w*(.809-j*.309),b,.235,.029,.03,.023,brass,3)
   }
-  block(a+w*.594,.759,.204,.083,.208,.043,iron);
-  block(a+w*.594,.779,.256,.085,.093,.073,brass,3);
-  block(a,level+.074,.19,.21,.21,.034,iron);
-  block(a,level+.074,.216,.132,.132,.028,[.38,.57,.64],27);
+  block(a+w*.589,.733,.199,.099,.233,.04,iron,3);
+  block(a+w*.59,.761,.238,.076,.079,.071,brass,3);
+  const diamond=(r,f,tint,id)=>quad(point(a-r,level+.056,f),point(a,level+.056-r,f),point(a+r,level+.056,f),
+    point(a,level+.056+r,f),[0,0,1],paint(tint),id);
+  diamond(.207,.196,ebony,3);
+  diamond(.169,.204,brass,3);
+  diamond(.146,.212,[.375,.498,.568],27);
+  for(const s of [-1,1])bar([a-.083,level+.056+s*.083,.224],[a+.083,level+.056-s*.083,.224],.021,oak);
   if(tavern){
    for(let i=hinge;i<geo.length;i+=12){
     geo[i+8]+=100;geo[i+6]=x+(a-w)*scale;geo[i+7]=z+.144*scale
@@ -90,13 +121,14 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
  function pennant(a,b,f,w,h,cloth){
   const p=(u,v)=>point(a+u*w,b+v*h,f);
   bar([a-w*.75,b,f],[a+w*.75,b,f],.061,trim);
-  quad(p(-.5,-.83),p(.5,-.83),p(.5,0),p(-.5,0),[0,0,1],paint(cloth));
+  quad(p(-.5,-.83),p(.5,-.83),p(.5,0),p(-.5,0),[0,0,1],paint(cloth),inn?MOON_CLOTH:3);
   tri(p(-.5,-.829),p(.5,-.829),p(0,-1),[0,0,1],paint(cloth),3);
   for(const s of [-1,1]){
    const x=a+w*.437*s;
    bar([x,b,f+.012],[x,b-.84*h,f+.012],.024,brass);
    bar([x,b-.84*h,f+.012],[a,b-.975*h,f+.012],.024,brass)
   }
+  if(inn)return;
   const stars=[[0,.305],[.07,.083],[.265,0],[.07,-.077],[0,-.305],[-.07,-.077],[-.265,0],[-.07,.083]];
   for(let j=0;j<8;j++){
    const star=i=>point(a+stars[i%8][0]*w,b-h*.449+stars[i%8][1]*w,f+.027);
@@ -109,10 +141,27 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
   const half=depth/2, wide=span/2, rise=top-eaves;
   const length=Math.hypot(half,rise);
   for(const s of [-1,1]){
-   const norm=unit(cross?[s*rise,half,0]:[0,half,s*rise]);
    const e=pt(-wide,eaves,s*half),f=pt(wide,eaves,s*half);
-   const g=pt(wide,top,0),h=pt(-wide,top,0);
-   quad(...[e,f,g,h].map(v=>point(...v)),norm,paint(tile),ROOF,[0,0,span,length]);
+   // Sweep the lower courses outward at the drip edge. Keep continuous
+   // UVs over the bends and end the last row just behind the fascia.
+   const course=Math.max(4,Math.round(length*5.74))/5.74;
+   const pitch=cross?.052:.097;
+   const strips=[[0,0],[.61,.61+pitch*.55],[.86,.86+pitch*.47],[1,1]];
+   for(let j=1;j<strips.length;j++){
+    const [u,v]=strips[j-1],[q,r]=strips[j];
+    const at=(x,t,k)=>pt(x,top-rise*k,t*s*half);
+    const lean=s*rise*(r-v),run=half*(q-u);
+    const norm=unit(cross?[lean,run,0]:[0,run,lean]);
+    quad(...[at(-wide,q,r),at(wide,q,r),at(wide,u,v),at(-wide,u,v)].map(p=>point(...p)),
+     norm,paint(tile),ROOF,[0,u*course,span,q*course]);
+    for(const end of [-wide,wide]){
+     bar(at(end,u,v),at(end,q,r),.142,oak);
+     if(!cross||end===wide){
+      const k=end+Math.sign(end)*.066;
+      bar(at(k,u,v),at(k,q,r),.051,ledge)
+     }
+    }
+   }
    // Projecting tiles, a darker fascia and individual rafter tails.
    // A recessed soffit, a dark drip edge and the exposed rafter ends.
    const underside=pt(-wide,eaves-.06,s*(half-.31));
@@ -126,13 +175,23 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
     const dx=(j+.5)*span/count-wide;
     bar(pt(dx,eaves-.098,s*(half-.02)),pt(dx,eaves+.082,s*(half-.406)),.106,trim);
    }
-   for(const end of [-wide,wide])bar(pt(end,eaves,s*half),pt(end,top,0),.13,trim);
+
    const a=s*(wide-.13),b=half-.11;
    tri(...[pt(a,eaves-.05,-b),pt(a,eaves-.05,b),pt(a,top-.06,0)].map(v=>point(...v)),
     cross?[0,0,s]:[s,0,0],paint(lime),3);
    bar(pt(a,eaves-.04,-b),pt(a,eaves-.04,b),.16);
    bar(pt(a,eaves,0),pt(a,top-.1,0),.135);
+   if(!cross){
+    const side=s*(wide-.046);
+    for(const k of [-1,1])bar(pt(side,eaves,k*b*.316),pt(side,top-rise*.41,k*b*.316),.081);
+    bar(pt(side,eaves+rise*.463,-b*.467),pt(side,eaves+rise*.463,b*.467),.087)
+   }
    for(let k of [-1,1])bar(pt(a,eaves,k*b*.75),pt(a,eaves+rise*.55,0),.092);
+  }
+  if(cross){
+   const finial=pt(wide+.033,top+.051,0);
+   block(...finial,.134,.343,.132,trim);
+   block(...plus(finial,[0,.154,0]),.103,.098,.098,brass,3)
   }
   bar(pt(-wide-.08,top,0),pt(wide+.08,top,0),.174,mul(tile,.76));
   const caps=Math.ceil(span/.448);
@@ -148,11 +207,38 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
    pennant(.953*s,4.821,.22,.515,1.913,[.519,.153,.207]);
    block(0,3.57+s*1.41,.039,3.26,.128,.201,mul(stone,.78),STONE)
   }
-  for(let j=0;j<3;j++)block(0,2.762+j*.693,.051,.147,.441,.086,iron,3);
+  // A projecting machicolation course supports the upper gallery.
+  for(const b of [.381,2.122,4.857]){
+   block(0,b,-1.6,3.434,.129,3.461,mul(stone,.757),STONE);
+   block(0,b+.105,-1.6,3.392,.074,3.399,mul(stone,1.157),STONE)
+  }
+  for(let j=-2;j<=2;j++){
+   block(j*.684,4.971,.109,.21,.308,.362,stone,STONE);
+   block(j*.684,4.811,.06,.157,.219,.256,mul(stone,.81),STONE)
+  }
+  for(const s of [-1,1]){
+   for(const b of [1.539,3.677]){
+    block(s*1.61,b,-1.574,.193,.967,.469,ebony);
+    face(s*1.71,b,-1.574,.303,.785,[.228,.442,.54],LEADED,s);
+    block(s*1.717,b-.486,-1.574,.295,.127,.618,trim);
+    block(s*1.742,b,-1.574,.071,.833,.066)
+   }
+   block(s*1.502,1.132,-.116,.395,2.27,.507,stone,STONE);
+   block(s*1.5,2.311,-.102,.441,.144,.558,stone,STONE)
+  }
+  // A narrow glazed opening above the portcullis.
+  block(0,3.448,.041,.552,1.618,.137,ebony);
+  face(0,3.482,.117,.409,1.323,[.197,.328,.426],LEADED);
+  for(const s of [-1,1]){
+   bar([s*.339,4.191,.144],[0,4.562,.144],.128,stone);
+   block(s*.304,3.456,.071,.093,1.524,.166,stone,STONE)
+  }
+  block(0,3.459,.152,.064,1.512,.064);
+  block(0,2.648,.173,.87,.141,.372,stone,STONE);
+  for(const b of [3.192,3.839])block(0,b,.157,.488,.069,.091,oak);
   for(const sign of [-1,1]){
    for(let j=0;j<2;j++)block(sign*1.49,2.64,-.14-j*2.93,.32,5.28,.37,stone,STONE);
   }
-  for(let j=0;j<3;j++)block(-1.602,1.62+1.51*j,-1.55,.072,.64,.174,[.137,.17,.206],3);
   block(0,5.18,-1.6,3.61,.34,3.63,stone,STONE);
   block(0,5.57,-1.6,3.47,.52,3.51,oak);
   for(const k of [-1.5,-.75,0,.75,1.5]){
@@ -163,10 +249,17 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
    const corner=i=>[[-2,5.79,.4],[2,5.79,.4],[2,5.79,-3.6],[-2,5.79,-3.6]][i%4];
    const a=corner(j),b=corner(j+1),p=[0,8.32,-1.6];
    const n=unit([(a[0]+b[0])*.62,2,(a[2]+b[2]+3.2)*.62]);
-   quad(point(...a),point(...b),point(...p),point(...p),n,paint(tile),ROOF,[0,0,4,3.24]);
+   // A triangular face gets a centred apex UV so the slate doesn't
+   // stretch toward one edge or fold to zero width at the ridge.
+   const col=paint(tile);
+   for(const [pos,u,v] of [[a,0,3.24],[b,4,3.24],[p,2,0]])
+    geo.push(...point(...pos),...n,u,v,ROOF,...col);
    bar(a,p,.085);bar(a,b,.162)
   }
   block(0,8.42,-1.6,.12,.65,.12,trim);
+  block(0,8.633,-1.6,.175,.155,.169,brass,3);
+  bar([-.393,8.501,-1.6],[.418,8.501,-1.6],.041,brass);
+  tri(point(.487,8.501,-1.6),point(.26,8.642,-1.6),point(.26,8.386,-1.6),[0,0,1],paint(brass),3);
   return
  }
  const width=inn?5.22:mill?5.1:4.85, half=width/2, depth=inn?3.45:3.12;
@@ -184,7 +277,12 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
    block(s*half,.365,.022,.227,.709,.251,stone,STONE)
   }
  }
- const windowRect=inn?[169,448,229,506]:[215,899,296,968];
+ // Rear walls are visible from the south and when placing rotated pieces.
+ for(const b of inn?[1.137,2.382]:[1.49]){
+  for(const s of [-1,1])casement(s*width*.24,b,-depth,.731,inn?.569:.81,0);
+  block(0,b,-depth-.042,.159,inn?1.24:2.29,.138)
+ }
+ for(const b of [base,wall-.064,...(inn?[1.79]:[])])block(0,b,-depth-.065,width+.141,.132,.183);
  for(const s of [-1,1]){
   for(let j=0;j<3;j++)block(s*half,wall*.5,-depth*j*.5,.135,wall,.16);
   for(let b of [base,wall-.04,wall*.593]){
@@ -198,10 +296,7 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
   for(const offset of [-.73,-.255]){
    const f=depth*offset;
    for(const b of inn?[.86,2.03]:[.95]){
-    side(f,b,.68,.663,s*(half+.086),windowRect);
-    block(s*(half+.15),b-.01,f,.29,.097,.79,trim);
-    block(s*(half+.109),b+.68,f,.2,.08,.82);
-    for(const sign of [-1,1])block(s*(half+.12),b+.32,f+sign*.355,.12,.713,.077)
+    casement(s*half,b+.31,f,.625,.583,s);
    }
    for(const k of [-1,1])bar([s*(half+.04),wall-.12,f+k*.6],[s*(half+.04),wall-.62,f+k*.18],.10);
   }
@@ -217,11 +312,16 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
   block(door,3.348,.61,1,.1,.28,trim);
   block(door,1.803,.365,2.09,.148,.49);
   for(const a of [-1.872,1.545]){
+   block(a,1.815,.15,1.405,.086,.259,trim);
+   for(const s of [-1,1]){
+    block(a+.56*s,1.722,.162,.096,.181,.201,oak);
+    block(a+.56*s,1.71,.269,.043,.045,.027,brass,3)
+   }
    windowBay(a,1.136,.558,.578,true);
    windowBay(a,2.395,.596,.589,true)
   }
-  for(const s of [-1,1])glass(door+.636*s,2.426,.47,.322,.654);
-  pennant(door,3.041,.63,.658,1.105,[.149,.309,.431]);
+  for(const s of [-1,1])glass(door+.636*s,2.524,.47,.322,.612);
+  pennant(door,3.036,.627,.63,1.055,[.124,.341,.354]);
   for(const s of [-1,1]){
    block(1.545+s*.735,1.793,.102,.106,2.381,.161);
    bar([1.54+s*.738,2.446,.118],[1.54+s*.338,2.941,.118],.099)
@@ -232,12 +332,36 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
    bar([door+s*.8,1.3,.238],[door+s*.49,1.77,.238]);
    block(door+s*.495,1.846,.516,.49,.16,.24,trim)
   }
-  // Inn sign hung on a bracket around the corner.
-  bar([-half,2.51,-.38],[-half-.94,2.51,-.38],.084);
-  bar([-half,2.18,-.38],[-half-.42,2.51,-.38],.069);
-  for(let i of [-1,1])block(-half-.611+.189*i,2.362,-.38,.034,.286,.037);
-  block(-half-.611,1.924,-.38,.66,.717,.088,trim);
-  front(-half-.611,1.611,.558,.62,-.324,[317,269,374,339]);
+  // Enamel tankard and brass rim on a projecting iron bracket.
+  bar([-half,2.502,-.29],[-half-1.062,2.502,-.29],.07,iron);
+  bar([-half,2.067,-.29],[-half-.537,2.497,-.29],.054,iron);
+  const sx=-half-.623;
+  for(const s of [-1,1])block(sx+.207*s,2.36,-.29,.03,.298,.03,brass,3);
+  block(sx,1.873,-.29,.708,.789,.095,ebony);
+  face(sx,1.873,-.238,.636,.716,[.384,.127,.13],TANKARD);
+  for(const b of [1.479,2.261])block(sx,b,-.29,.776,.054,.151,ledge);
+  // Paired entrance brackets and a copper rain skirt over the lintel.
+  const verdigris=[.222,.404,.383];
+  for(const s of [-1,1]){
+   const x=door+s*.8;
+   block(x,.267,.244,.225,.502,.244,stone,STONE);
+   block(x,.538,.249,.206,.083,.224,ledge);
+   block(x,1.551,.265,.192,.088,.227,ledge);
+   bar([x,1.381,.29],[x,1.655,.576],.072,trim);
+   block(x,1.343,.363,.081,.081,.051,brass,3)
+  }
+  const edge=(s,y,f)=>point(door+s*1.123,y,f);
+  quad(edge(-1,1.796,.763),edge(1,1.796,.763),edge(1,2.083,.416),edge(-1,2.083,.416),
+   unit([0,.347,.287]),paint(verdigris),ROOF,[0,0,2.246,.522]);
+  block(door,1.759,.722,2.283,.096,.118,oak);
+  block(door,1.802,.782,2.303,.038,.047,ledge);
+  for(let i=-3;i<=3;i++)bar([door+i*.335,2.082,.426],[door+i*.335,1.811,.766],.033,verdigris);
+  // On the river side a cage lantern silhouettes the left support.
+  const left=door-.81;
+  block(left,1.37,.566,.047,.567,.052,iron,3);
+  block(left,1.154,.568,.137,.197,.141,[1.22,.654,.206],11);
+  for(const b of [1.043,1.261])block(left,b,.567,.208,.044,.193,iron,3);
+  for(const s of [-1,1])block(left+s*.073,1.15,.649,.021,.207,.022,iron,3);
   block(door,1.703,.356,2.112,.071,.55,trim);
   block(door,.071,.38,1.57,.142,.64,stone,STONE);
   block(door,.027,.79,1.74,.055,.32,stone,STONE);
@@ -245,32 +369,77 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
   glass(1.476,3.736,-.016,.329,.282);
   block(1.476,3.47,.014,.78,.101,.285,trim)
  }else{
+  // A small projecting loft breaks up the long cottage roof.
+  const loft=mill?-.573:redTile?-.98:.427;
+  const high=mill?3.08:3.163;
+  const loftWidth=mill?1.395:1.668;
+  block(loft,high-.192,-.318,loftWidth-.38,.408,.696,lime,LIMEWASH);
+  roof(loft,-.652,1.61,loftWidth,high,high+(mill?.82:.948),true);
+  glass(loft,high+.123,.084,mill?.412:.496,.435);
+  block(loft,high-.205,.118,loftWidth-.36,.095,.249,trim);
+  for(const s of [-1,1]){
+   const x=loft+s*(loftWidth*.5-.215);
+   bar([x,high-.362,.066],[x,high+.014,.066],.084)
+  }
+  // A shallow rain hood and its two short knee braces.
+  const cover=redTile?[.293,.467,.418]:tile;
+  const at=(s,b,c)=>point(door+s*.862,b,c);
+  quad(at(-1,1.955,.574),at(1,1.955,.574),at(1,2.264,0),at(-1,2.264,0),
+   unit([0,.574,.309]),paint(cover),ROOF,[0,0,1.724,.69]);
+  block(door,1.909,.546,1.768,.091,.103,trim);
+  for(const s of [-1,1])bar([door+s*.677,1.614,.12],[door+s*.677,1.95,.537],.082);
   block(door,.06,.23,1.33,.12,.52,stone,STONE);
   for(let k of [-1,1])block(door+k*.65,1.25,.123,.126,2.51,.161);
   if(mill){
-   front(-1.77,.0,2.02,2.41,.26,[749,775,964,1065]);
-   for(let j=0;j<14;j++){
-    const rim=k=>[-1.77+.87*Math.cos(k*Math.PI/7),1.13+.87*Math.sin(k*Math.PI/7),.36];
-    bar(rim(j),rim(j+1),.132,trim);
-    if(j%2===0)bar([-1.77,1.13,.36],rim(j),.105)
+   // Two timber rims and the intervening paddles stay in perspective.
+   const centre=-1.569;
+   const at=(k,r,d)=>[centre+r*Math.cos(k*Math.PI/8),1.102+r*Math.sin(k*Math.PI/8),d];
+   block(centre,1.102,.374,.26,.26,.731,oak);
+   block(centre,1.102,.736,.161,.161,.061,iron,3);
+   for(let j=0;j<16;j++){
+    for(const f of [.188,.599])bar(at(j,.903,f),at(j+1,.903,f),.119,trim);
+    if(j%2===0)bar(at(j,.049,.58),at(j,.856,.58),.101,oak);
+    const p=(r,d)=>point(...at(j,r,d));
+    quad(p(.817,.147),p(.817,.644),p(1.032,.644),p(1.032,.147),
+     [-Math.sin(j*Math.PI/8),Math.cos(j*Math.PI/8),0],paint(mul(trim,.785+.23*(j%2))),TIMBER)
    }
   }
  }
- // Climbing vines hang in unequal strands from just one corner.
+ // Ivy collects under the edge of the roof and trails across one post.
  const rand=plantRandom(width,depth);
- for(let j=0;j<5;j++){
-  const x0=(inn?1:-1)*(half-.019-j*.144),len=4+Math.floor(rand()*10);
+ for(let j=0;j<(inn?10:7);j++){
+  const s=inn?1:-1,x0=s*(half-.048-j*.103);
+  const len=Math.round(2+rand()*3+(j<4?(j===1?15:7):0));
   for(let k=0;k<len;k++){
-   const a=x0+.075*Math.sin(k*1.2+j),b=wall-.19-.096*k+.046*rand(),f=.193+.035*rand();
-   const tint=paint(mul([.444,.615,.224],.664+.436*rand()));
-   quad(point(a,b-.142,f+.046),point(a+.098,b-.027,f),point(a,b+.067,f),point(a-.099,b-.019,f),
-    [0,.542,.841],tint,HERB)
+   const a=x0+.038*Math.sin(k*.8+j),b=wall-.038-.078*k+.033*rand();
+   const f=.238+.066*rand()+.04*Math.cos(k*1.94);
+   const r=(.064+.068*rand())*(k===len-1?.71:1);
+   const col=paint(mul([.456,.641,.139],.69+.57*rand()));
+   const l=point(a-r,b,f),t=point(a,b+r*.74,f-.036);
+   const m=point(a+r*(rand()-.53),b-r*1.29,f+.036),h=point(a+r,b+r*.21,f);
+   tri(l,m,t,[-.24,.62,.747],col,HERB);
+   tri(t,m,h,[.16,.55,.816],mul(col,.694),HERB)
   }
  }
- const stack=inn?-1.83:1.61;
- block(stack,peak-.74,-depth*.419,.57,2.05,.567,stone,STONE);
- block(stack,peak+.27,-depth*.419,.69,.178,.683,mul(stone,.84),STONE);
- block(stack,peak+.37,-depth*.419,.48,.04,.48,[.18,.139,.14],3)
+ // Cast-iron flashing follows the roof slope. Narrow the stack into
+ // its corbelled cap, leaving two open terracotta pots above the ridge.
+ const stack=inn?-1.878:1.613,stackZ=-depth*.423;
+ const chimney=mul(stone,1.02);
+ block(stack,peak-.586,stackZ,.506,1.764,.536,chimney,STONE);
+ const step=(peak-wall)/(depth*.5+.32);
+ for(const s of [-1,1]){
+  const lip=peak-.29*step-.077;
+  bar([stack+s*.263,lip+.387*step,stackZ-.387],[stack+s*.263,lip-.35*step,stackZ+.35],.09,iron)
+ }
+ block(stack,peak-.719*step-.051,stackZ+.295,.594,.173,.126,iron);
+ for(const [v,l,k] of [[.129,.586,.078],[.251,.664,.157],[.359,.71,.055]])
+  block(stack,peak+v,stackZ,l,k,l,k>.1?chimney:mul(stone,.716),STONE);
+ for(const s of [-1,1]){
+  const a=stack+s*.151,b=peak+(s>0?.548:.483);
+  block(a,peak+.399,stackZ,.167,(b-peak-.39)*2,.186,[.563,.263,.186],3);
+  block(a,b,stackZ,.217,.068,.218,[.741,.386,.249],3);
+  block(a,b+.033,stackZ,.131,.013,.123,iron,3)
+ }
 }
 
 // Rotate the local building once, including the surface normals. The two
