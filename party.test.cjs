@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const assert=require('node:assert/strict');
 const src=file=>fs.readFileSync(path.join(__dirname,'src',file+'.js'),'utf8');
 const modules=['sprites','party'].map(src).join('\n');
-vm.runInNewContext(modules+'\n('+test.toString()+')()',{assert,console});
+vm.runInNewContext(modules+'\n('+test.toString()+')()',{assert,console,realm:null});
 
 function test(){
  const moon={x:12.25,z:.25,style:MOON,dir:0,step:0};

@@ -37,6 +37,11 @@ function makeMaterial(){
  return b
 }
 let geo=[];
+function sceneryPiece(fn){
+ const start=geo.length/12;
+ fn();
+ (geo.ranges??=[]).push([start,geo.length/12-start])
+}
 const white=[1,1,1],mul=(c,f)=>c.map(k=>k*f);
 function quad(a,b,c,d,normal,color,id=3,uv=[0,0,1,1]){
  const [x,y,r,s]=uv;
@@ -201,6 +206,7 @@ function makeMap(plan=null){
   }
  }
  lamp(-4.34,deck(4.3),1.14,1.51);lamp(4.34,deck(4.3),-1.13,1.51);
+ geo.ranges=[[deckCount,geo.length/12-deckCount]];
  const bridge=mesh();bridge.deckCount=deckCount;
  if(plan)return buildTown(plan,bridge);
  if(!sceneData)for(const [k,x,z,h,door] of streetHouses)house(k,x,z,h,0,1,door);
@@ -243,7 +249,7 @@ function makeMap(plan=null){
  }
  seed=memo;
  const fixtures=mesh();
- architecture.forEach(a=>building(...a));
+ architecture.forEach(a=>sceneryPiece(()=>building(...a)));
  const buildings=mesh();
  // Draw the near side of the street separately so passing under an eave
  // never hides the group. These buildings stay outside the walkable area.
@@ -313,7 +319,7 @@ function makeMap(plan=null){
   plant(k,x,z,h,.013,.916)
  }
  beds.forEach(a=>undergrowth(...a));
- trees.forEach(a=>woodyPlant(...a));
+ trees.forEach(a=>sceneryPiece(()=>woodyPlant(...a)));
  plants.forEach(a=>card(...a));const vegetation=mesh();
  castShadows.forEach(a=>shadow(...a));const ao=mesh();
  return {ground,water,bridge,buildings,corners,fixtures,vegetation,ao}

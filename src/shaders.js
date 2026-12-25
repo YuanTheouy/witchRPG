@@ -1,5 +1,7 @@
 const sharedGL=`
 uniform vec3 cam;
+uniform bool indoor;
+uniform float swing;
 // x = full valley, y = chart camera, z = flood of western mist
 uniform vec3 region;
 uniform vec2 res;
@@ -11,7 +13,7 @@ float along(vec3 a){return dot(a.xz,vec2(-right.y,right.x));}
 const int ROOF=15,STONE=16,BARK=17,LEAF=18,TWIG=19,TIMBER=20;
 const int HERB=24,BLADE=25,BLOOM_HEAD=26,SPRIG=32,NEEDLE=33,GRASS=34;
 const vec3 light=vec3(-.68,.77,-.57);
-vec3 sunDir(){return normalize(mix(light,vec3(.54,.74,-.82),eve));}
+vec3 sunDir(){if(indoor)return normalize(vec3(-.38,.97,-.25));return normalize(mix(light,vec3(.54,.74,-.82),eve));}
 vec3 shadowCoord(vec3 p){
  vec3 l=sunDir(),r=normalize(cross(l,vec3(0.,1.,0.))),u=cross(r,l);
  vec3 origin=region.x>.5?vec3(cam.x,1.,cam.z):vec3(0,1,-4);
@@ -90,6 +92,14 @@ void tallGrass(){
 void main(){
  if(pass==7){tallGrass();return;}
  id=int(uvKind.z+.1);n=norm;v=pos;c=tint;uv=uvKind.xy;
+ if(id>=100){
+  id-=100;
+  float angle=swing*1.39;
+  mat2 rot=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+  v.xz=uv+rot*(v.xz-uv);
+  n.xz=rot*n.xz;
+  uv=pos.xy;
+ }
  if(id==31){
   float a=t*.476;
   mat2 spin=mat2(cos(a),sin(a),-sin(a),cos(a));
@@ -107,8 +117,8 @@ void main(){
  if(layer>2.5&&(id==BLADE||id==SPRIG)){
   float flex=1.-uv.y;
   float breeze=sin(1.93*t+pos.x*1.14+.76*pos.z)+.38*sin(3.45*t+2.09*pos.z);
-  v.x+=flex*flex*(.033+.054*rain)*breeze;
-  v.z+=flex*.013*breeze;
+  v.x+=flex*flex*(id==SPRIG?.012+.019*rain:.033+.054*rain)*breeze;
+  v.z+=flex*(id==SPRIG?.005:.013)*breeze;
  }
  if(pass==6)v.xz+=previewOffset;
  vec3 p=v;
@@ -125,10 +135,8 @@ flat in highp int id;
 out vec4 col;
 uniform sampler2D plants,houses,reflected,mat,leaves;
 uniform sampler2DShadow shad;
-uniform int cutaway;
+uniform float dissolve;
 uniform highp sampler2D behind;
-// Screen centre (pixels), horizontal depth and inverse projected height.
-uniform vec4 sight[3];
 uniform highp sampler2D surface,sod;
 uniform bool customMap,scatter,softPaths;
 uniform vec3 keyColor;
@@ -371,26 +379,9 @@ vec3 settled(vec3 tint,vec3 base,vec3 normal,float shade,float meadow,vec3 lamps
  ice+=lamps*vec3(.89,.66,.32)*(.38+.62*eve);
  return mix(tint,ice,cover);
 }
-// Take the largest of the three overlapping masks to avoid visible seams.
-// Distance is measured along the horizontal camera axis, so high branches
-// behind the party never cut out just because the camera looks downwards.
 vec3 reveal(vec3 tint){
- if(cutaway==0)return tint;
- float open=0.;
- for(int i=0;i<3;i++){
-  vec4 m=sight[i];
-  vec2 a=(gl_FragCoord.xy-m.xy)*m.w;
-  vec2 q=a*vec2(1.27,.94);
-  float r2=dot(q,q);
-  if(cutaway==2)r2*=1.72;
-  if(r2>=1.24)continue;
-  float front=along(v-cam)-m.z;
-  float fade=smoothstep(.085,.36,front)*(1.-smoothstep(.185,1.24,r2));
-  open=max(fade,open);
- }
- if(open<=0.)return tint;
- vec3 road=texelFetch(behind,ivec2(gl_FragCoord.xy),0).rgb;
- return mix(tint,road,.861*open);
+ if(dissolve<=0.)return tint;
+ return mix(tint,texelFetch(behind,ivec2(gl_FragCoord.xy),0).rgb,dissolve);
 }
 void main(){
  float meadow=0.;
@@ -436,12 +427,18 @@ void main(){
   float tip=1.-uv.y;
   base=coat*(.812+.203*tip+.471*(value-.39));
   base+=vec3(.151,.147,.063)*tip*tip*(.59+c.z);
- }else if(id==HERB||id==SPRIG){
+ }else if(id==SPRIG){
+  float sun=.406*noise(v.xz*.97)+.26*nor.y;
+  float ramp=clamp(1.068*pigment+.226*(1.-uv.y)+sun-.617,0.,1.);
+  ramp=mix(ramp,floor(ramp*6.)/6.,.48);
+  vec3 dark=base*vec3(.34,.491,.581)+vec3(.005,.058,.092);
+  base=mix(dark,base*vec3(1.295,1.143,1.024),ramp);
+  base+=vec3(.174,.155,.087)*smoothstep(.713,.934,ramp);
+ }else if(id==HERB){
   // Cool shadows meet a few warm leaf tips; keep the soil contact dark.
   vec2 u=v.xz+vec2(.32,-.57)*v.y;
   float light=.41*noise(u*3.73)+.21*noise(u*8.2)+.24*nor.y;
-  if(id==SPRIG)light+=.713*(pigment-.398)+.23*(.47-uv.y);
-  else light-=.097;
+  light-=.097;
   float band=floor(5.*clamp(light,0.,.999))*.25;
   base=mix(base*vec3(.394,.547,.755)+vec3(.009,.062,.073),base*vec3(1.15,1.11,1.02),band);
   base+=vec3(.176,.148,.065)*smoothstep(.731,1.055,light);
@@ -613,6 +610,55 @@ void main(){
   w=mix(w,vec3(.924,.96,.833),min(1.,foam*(.53+.31*shade))*(1.-.7*eve));
   col=vec4(w,1.);return;
  }
+ if(indoor){
+  vec3 q=floor(v*31.)/31.;
+  float hearth=1.+.096*sin(t*7.8)+.066*sin(t*12.3+.9);
+  float fire=hearth/(.77+.294*dot(v-vec3(5.05,.74,-3.38),v-vec3(5.05,.74,-3.38)));
+  vec3 light=vec3(.308,.325,.436)+vec3(.41,.407,.374)*(.22+.78*max(0.,dot(nor,sunDir())))*(.27+.73*shade);
+  light+=vec3(1.124,.591,.251)*fire;
+  for(int i=0;i<6;i++){
+   vec3 pos=i==0?vec3(-4.59,1.35,1.34):i==1?vec3(4.52,1.38,1.62):i==2?vec3(-2.93,1.46,-1.95):i==3?vec3(1.6,1.43,-1.95):i==4?vec3(-.72,2.86,-3.66):vec3(0.,2.,4.38);
+   vec3 dist=v-pos;
+   light+=vec3(.712,.563,.287)*(.961+.045*sin(6.*t+float(i)*4.)) /(.98+dot(dist,dist)*(i==4?.42:1.76));
+  }
+  float sky=exp(-.22*dot(v.xz-vec2(-5.88,-3.82),v.xz-vec2(-5.88,-3.82)));
+  light+=vec3(.282,.617,.956)*sky;
+  if(id==35){
+   float f=fract(q.z*2.29),line=floor(q.z*2.29);
+   float j=fract(q.x*.346+.33*line);
+   float grain=noise(q.xz*vec2(1.37,21.8));
+   base*=.87+.19*grain+.089*h(q.xz);
+   if(f<.083||j<.016)base*=.43;
+   else if(f>.928)base*=1.154;
+   if(abs(j-.037)<.012&&(abs(f-.22)<.043||abs(f-.78)<.043))base*=.57;
+  }
+  if(id==36){
+   vec2 u=abs(q.xz-vec2(0.,2.04));
+   float edge=min(1.285-u.x,2.69-u.y),medal=u.x+.74*abs(u.y-.82);
+   vec3 gold=vec3(.924,.678,.336),plum=vec3(.34,.084,.099);
+   if(edge<.046||abs(edge-.228)<.03)base=gold;
+   else if(edge<.19)base=mod(floor((u.x+u.y)*10.),3.)<1.?gold:plum;
+   else if(abs(medal-.641)<.044||abs(medal-.434)<.023||medal<.084)base=gold;
+   else if(medal<.59)base=vec3(.212,.352,.369);
+   else if(u.x<.1||abs(u.x-.915)<.063)base=plum;
+   base*=.8+.24*h(q.xz);
+  }
+  if(id==37){
+   base*=.86+.224*noise(q.xz*vec2(1.48,20.)+q.y*18.5)+.076*h(q.xy+q.z);
+  }
+  if(id==38){
+   float glitter=h(floor(v.xy*vec2(45.,72.)-vec2(0.,t*4.)));
+   col=vec4(base*(.943+.085*glitter),1.);return;
+  }
+  if(id==39){
+   vec2 pos=vec2(v.x-5.05,v.y-.22);
+   float flame=noise(vec2(pos.x*9.,pos.y*3.1-t*3.7))+.39*noise(pos*16.-vec2(.28*t,t*5.8));
+   float a=1.04-abs(pos.x)*.9-pos.y+.89*(flame-.71);
+   if(a<0.)discard;
+   col=vec4(mix(vec3(.984,.229,.042),vec3(1.53,1.21,.374),smoothstep(.04,.432,a)),1.);return;
+  }
+  col=vec4(base*light,1.);return;
+ }
  if(!lit){col=vec4(reveal(base),1.);return;}
  vec3 sun=sunDir();
  float diffuse=max(0.,dot(nor,sun));
@@ -698,7 +744,7 @@ void main(){
  fogC=mix(fogC,mix(vec3(.798,.868,.941),vec3(.214,.303,.506),eve),flurry);
  tint=mix(tint,fogC,fog);
  if(pass==6)tint=mix(tint,vec3(.48,.96,.8),.23);
- col=vec4(reveal(tint),1.);
+ col=vec4(reveal(tint),1.-dissolve);
 }
 `;
 const postV=`#version 300 es
@@ -751,7 +797,7 @@ void main(){
  vec3 src=texture(pic,st).rgb;
  if(layer<2.5){col=vec4(src,1.);return;}
  float dp=depthAt(st);
- float amount=smoothstep(7.,17.,abs(dp-foc))*(1.-region.y);
+ float amount=smoothstep(7.,17.,abs(dp-foc))*(1.-region.y)*texture(pic,st).a;
  vec2 px=vec2(res.y/780.)/res;
  // Atmospheric depth, with very little blur on the playable banks.
  vec3 clr=src;
@@ -769,6 +815,11 @@ void main(){
    soft+=texture(pic,st+px*dir*amount*1.56).rgb;
   }
   clr=mix(src,soft*.125,.77*amount);
+ }
+ if(indoor){
+  vec2 a=2.*st-1.;
+  vec3 outColor=(clr+bloom*.074)*clamp(1.063-.202*dot(a,a),.56,1.);
+  col=vec4(outColor+vec3(.012,.005,.019),1.);return;
  }
  clr+=bloom*(.010+.063*eve);
  float shaft=st.x+.37*st.y+cam.x*.015;

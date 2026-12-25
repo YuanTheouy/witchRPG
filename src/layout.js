@@ -54,6 +54,7 @@ function model(o,old,lift=0){
   geo[i]=x+c*u-s*v;geo[i+2]=z+s*u+c*v;
   if(geo[i+8]!==14){geo[i+3]=c*a-s*b;geo[i+5]=s*a+c*b}
  }
+ if(isHouse(o)||isTree(o))geo.ranges=[[0,geo.length/12]];
  return mesh(old)
 }
 function paintSurface(){

@@ -75,7 +75,7 @@ function restYaw(p){
  return p.dir*Math.PI/2
 }
 const guests=[];
-function cast(){return [player,...townies,...guests]}
+function cast(){return realm?.indoor?[player,townies[0],townies[1],...realm.patrons]:[player,...townies,...guests]}
 function animateFigures(){
  const phase=curve(time-spinStart,0,2.66);
  for(const p of cast()){
@@ -183,7 +183,7 @@ function drawFigures(target,pass){
  for(const f of cast()){
   if(f.gone)continue;
   const model=figures[f.style],state=figurePose(f);
-  state.anchor[1]+=f.jump||0;
+  state.anchor[1]+=(f.jump||0)+(f.lift||0);
   state.anchor[3]*=1-(f.fade||0);
   state.mood[3]+=f.lean||0;
   state.turn[2]+=f.nod||0;

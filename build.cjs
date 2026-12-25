@@ -28,6 +28,8 @@ const parts = {
   LANDMARKS: 'landmarks.js',
   ATLAS: 'atlas.js',
   ATLASCSS: 'atlas.css',
+  SIGHT: 'sight.js',
+  TAVERN: 'tavern.js',
   ENGINE: 'engine.js',
 };
 const atlases = {

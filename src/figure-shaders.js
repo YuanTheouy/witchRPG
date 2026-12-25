@@ -158,6 +158,10 @@ void main(){
   if(flurry>0.)c=mix(c,c*vec3(.931,.965,1.012)+vec3(.019,.026,.045),flurry);
   c+=vec3(.98,.61,.31)*(.055+.08*eve)*lit*max(0.,nd);
  }
+ if(indoor){
+  float fire=1./(1.+.23*dot(p.xz-vec2(5.05,-3.38),p.xz-vec2(5.05,-3.38)));
+  c=c*vec3(1.17,1.012,.898)+vec3(.253,.117,.02)*fire;
+ }
  col=vec4(c,member);
 }`;
 // Only the final rasterisation uses a pixel grid. Every pixel retains its

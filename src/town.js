@@ -21,6 +21,7 @@ function buildTown(plan,bridge){
    parts.push({x,z,r,start,count:geo.length/12-start})
   }
   const m=mesh();m.parts=parts;
+  if(m.items)for(const part of parts)part.items=m.items.filter(o=>o.start>=part.start&&o.start<part.start+part.count);
   return m
  }
  // A regular height field keeps the shoreline watertight across cell seams.
@@ -60,7 +61,9 @@ function buildTown(plan,bridge){
   const point=door||[x+(k===1?0:k===0?-.34:k===3?.67:.308),z+.89];
   const width=(k===1?3.18/8.38:k===0?5.22/5.42:4.85/5.62)*h;
   entrances.push([x,z,width/2,h,...point]);
-  batch(built,x,z,6,()=>building(k,x,z,h,0,1,k===2&&i%3===0));
+  batch(built,x,z,6,()=>sceneryPiece(()=>{
+   building(k,x,z,h,0,1,k===2&&i%3===0,i===0)
+  }));
   for(const s of [-1,1])castShadows.push([x+s*width*.274,.024,z+.018,width*.4,.656,.44])
  }
  homes.forEach(([k,x,z,h,door],i)=>hut(k,x,z,h,door,i));
@@ -92,7 +95,8 @@ function buildTown(plan,bridge){
  }
  const boardwalk=mesh();
  // A striped market with canvas awnings, wooden crates and fruit.
- function stall(x,z,col){
+ function stall(x,z,col){sceneryPiece(()=>marketStall(x,z,col))}
+ function marketStall(x,z,col){
   block(x,z,.991,.573);
   for(const s of [-1,1])for(const k of [-1,1])
    box(x+.717*s,.85,z+.318*k,.065,1.71,.076,dark,TIMBER);
@@ -214,7 +218,7 @@ function buildTown(plan,bridge){
   block(x,z,h*.056+.195,h*.056+.195);
   // On the forest trail, keep a narrow corridor beneath the canopy.
   const type=x< -27&&(seed%1<.627||Math.abs(z+2)<2.42)?1:kind;
-  batch(plants,x,z,h*.69,()=>woodyPlant(type,x,z,h,y,tone,seed));
+  batch(plants,x,z,h*.69,()=>sceneryPiece(()=>woodyPlant(type,x,z,h,y,tone,seed)));
   if(y<.06&&x> -49){
    trunks.push([x,z,h]);
    castShadows.push([x,.021,z,h*.254,h*.215,.46])
