@@ -7,6 +7,7 @@ uniform vec2 right,angle;
 uniform float reach,rain,flurry,snowpack;
 float along(vec3 a){return dot(a.xz,vec2(-right.y,right.x));}
 const int ROOF=15,STONE=16,BARK=17,LEAF=18,TWIG=19,TIMBER=20;
+const int HERB=24,BLADE=25,BLOOM_HEAD=26;
 const vec3 light=vec3(-.68,.77,-.57);
 vec3 sunDir(){return normalize(mix(light,vec3(.54,.74,-.82),eve));}
 vec3 shadowCoord(vec3 p){
@@ -41,6 +42,10 @@ void main(){
  }
  if((id==LEAF||id==TWIG)&&layer>2.5){
   v.x+=(.023+.05*rain)*sin(1.32*t+.93*pos.x+.55*pos.z)*min(1.,pos.y*.24);
+ }
+ if(layer>2.5&&id==BLADE){
+  float flex=1.-uv.y;
+  v.x+=flex*flex*(.027+.041*rain)*sin(1.93*t+pos.x*1.65+.87*pos.z);
  }
  if(pass==6)v.xz+=previewOffset;
  vec3 p=v;
@@ -135,11 +140,11 @@ vec3 paving(vec2 p,out float meadowMask){
  if(u.y< -10.)d=10.;
  float clump=noise(u*.57)+.27*noise(u*1.33);
  float strand=h(u);
- float sun=step(.63,clump+.03*strand);
- vec3 meadow=mix(vec3(.381,.536,.316),vec3(.495,.632,.353),sun);
- meadow=mix(meadow,vec3(.591,.695,.372),step(.91,clump));
- meadow*=.99+.028*strand;
- if(strand>.98)meadow*=1.12;
+ float field=clump+.094*(noise(u*3.6)-.5)+.072*(strand-.5);
+ float sun=floor(6.*smoothstep(.29,1.,field))/6.;
+ vec3 meadow=mix(vec3(.281,.445,.264),vec3(.617,.701,.32),sun);
+ meadow+=vec3(.038,.037,.013)*step(.73,noise(u*6.3)+strand*.24);
+ if(strand>.976)meadow*=1.12;
  float border=d+.38*(noise(u*2.)-.5)+.29*(strand-.5)+.37*(noise(u*.65)-.5);
  meadowMask=smoothstep(.52,1.12,border);
  if(border>1.18)return meadow;
@@ -268,7 +273,20 @@ vec3 settled(vec3 tint,vec3 base,vec3 normal,float shade,float meadow,vec3 lamps
 void main(){
  float meadow=0.;
  vec3 base=c;
- if(scatter&&(id==3||id==14)&&texture(surface,(v.xz+vec2(24.,12.))/vec2(48.,24.)).b>.5)discard;
+ if(scatter&&(id==3||id==14||id==HERB||id==BLADE||id==BLOOM_HEAD)){
+  vec3 cell=texture(surface,(v.xz+vec2(24.,12.))/vec2(48.,24.)).rgb;
+  if(cell.b>.5||(cell.r>.25&&cell.r<.76))discard;
+ }
+ if(id==BLADE){
+  // Alternate pointed tips and fine gaps along a curved, ragged edge.
+  float k=1.-uv.y;
+  float drift=sin(c.g*172.1+uv.x*1.41);
+  float x=uv.x+(.43+.24*drift)*k*k;
+  float blade=h(vec2(floor(x),floor(c.g*251.)));
+  float height=(.35+.65*blade)*(.82+.17*sin(uv.x*.79));
+  if(k>height||abs(fract(x)-.5)>.62*(1.-.95*k/height))discard;
+  base*=mix(vec3(.78,.857,.82),vec3(1.32,1.20,.94),k+.13*blade);
+ }
  if(id==6||id==14){
  vec2 grid=id==6?vec2(550.,413.):vec2(476.,318.);
  vec2 cell=(floor(uv*grid)+.5)/grid;
@@ -281,30 +299,41 @@ void main(){
   else base*=groundCover(pigment)*mix(.65,1.,smoothstep(.42,.89,s.a));
  }
  if(id==TWIG){
-  vec2 texel=floor(uv*5.)*.2;
-  if(dot(texel,texel)>.473+.604*h(texel+floor(v.xz*7.)))discard;
+  vec2 texel=floor(uv*5.+.5)*.2;
+  float side=abs(texel.x);
+  float tip=1.-abs(texel.y);
+  float split=abs(fract((texel.x+.13*texel.y)*1.71)-.5);
+  if(side>.46+.57*tip||split>.17+.41*tip)discard;
  }
  if(pass==5){col=vec4(keyColor,1.);return;}
  if(pass==1){if(id==4||id==8||id==10||id==12||id==13)discard;col=vec4(1.);return;}
  if(pass==2&&v.y< -1.69)discard;
  vec3 nor=normalize(n);
- if(id==LEAF||id==TWIG){
+ if(id==HERB){
+  vec3 p=floor(v*32.)/32.;
+  vec2 tile=p.xz+vec2(.415,-1.1)*p.y;
+  float patchLight=noise(tile*6.4)+.22*h(tile);
+  float band=floor(4.*clamp(patchLight-.155+.19*nor.y,0.,.99))/3.;
+  base=mix(base*vec3(.57,.62,.72)+vec3(.021,.045,.075),base*vec3(1.31,1.19,.97),band);
+ }else if(id==LEAF||id==TWIG){
   vec3 p=floor(v*21.)/21.;
   vec2 u=p.xz+vec2(.48,-.77)*p.y;
   float small=noise(u*8.7);
   float clump=noise(u*3.25);
-  float f=.47*small+.53*clump;
-  float edge=dot(nor,normalize(vec3(-.475,.665,.88)));
-  float q=floor(clamp(.49+.356*edge+.839*(f-.5),0.,.998)*5.)*.25;
-  vec3 deep=vec3(.143,.232,.238);
-  if(base.r>base.g)deep=vec3(.35,.195,.214);
-  base=mix(deep,base,smoothstep(.0,.86,q));
-  base+=vec3(.182,.166,.068)*step(.93,q)*(.45+.55*step(.42,small));
-  base+=vec3(.113,.086,.037)*step(.73,f);
+  float f=.43*small+.57*clump;
+  float edge=dot(nor,normalize(vec3(-.475,.79,.53)));
+  float q=floor(clamp(.48+.345*edge+.87*(f-.5),0.,.998)*6.)*.2;
+  vec3 deep=base.r>base.g?vec3(.362,.149,.141):vec3(.09,.211,.202);
+  base=mix(deep,base,smoothstep(.0,.88,q));
+  base+=vec3(.175,.142,.056)*step(.93,q)*(.51+.49*step(.42,small));
+  base+=vec3(.113,.086,.037)*step(.71,f);
  }else if(id==BARK){
   vec2 bark=floor(vec2(v.x+.47*v.z,v.y)*24.)/24.;
-  float stripe=noise(vec2(bark.x*15.+sin(bark.y*2.),bark.y*1.74));
-  base*=.69+.18*floor(stripe*4.);
+  float stripe=noise(vec2(bark.x*11.+.6*sin(bark.y*2.),bark.y*1.38));
+  float grain=noise(bark*vec2(23.,3.4));
+  base*=.65+.145*floor(stripe*3.+grain*1.8);
+  float moss=(1.-smoothstep(.24,1.49,v.y))*(.53+.72*grain);
+  base=mix(base,vec3(.28,.392,.19),smoothstep(.45,.85,moss)*.87);
  }else if(id==ROOF){
   vec2 p=floor(uv*26.)/26.;
   vec2 row=p*vec2(4.11,4.36);
@@ -420,6 +449,10 @@ void main(){
     if(id==6)shade=.40+.60*shade;
     if(id==14){backscatter=.18*max(0.,base.g-base.b);shade=.32+.68*shade;}
  }
+ if(id==BLADE||id==HERB||id==BLOOM_HEAD){
+  diffuse=.54+.23*diffuse;
+  shade=.19+.81*shade;
+ }
  if(id==LEAF||id==TWIG){
   diffuse=.234+.513*diffuse;
   shade=.34+.66*shade;
@@ -439,11 +472,11 @@ void main(){
   for(int i=0;i<lightCount;i++)lamps+=lamp(streetLamps[i],.72,1.);
  }else lamps+=lamp(vec3(9.39,1.4,-4.62),.72,1.)+lamp(vec3(-13.84,1.7,-5.6),1.5,1.3)+lamp(vec3(15.5,1.55,-3.9),1.,1.12);
  lighting+=(.022+lampLevel*.74)*lamps;
- if(id==0||id==1||id==14||id==LEAF||id==TWIG||id==BARK){
+ if(id==0||id==1||id==14||id>=HERB||id==LEAF||id==TWIG||id==BARK){
  float edge=smoothstep(1.95,5.9,v.z);lighting*=mix(vec3(1.),vec3(.59,.65,.77),edge);
  }
  if(flurry>0.){
-  float natural=(id==LEAF||id==TWIG||id==14||id==0)?1.:.29;
+  float natural=(id>=HERB||id==LEAF||id==TWIG||id==14||id==0)?1.:.29;
   base=mix(base,mix(base,vec3(value(base)),.59*natural)*vec3(.85,.92,1.03),flurry);
   lighting*=mix(vec3(1.),vec3(.86,.946,1.06),flurry);
  }

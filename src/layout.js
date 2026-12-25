@@ -39,13 +39,14 @@ function model(o,old,lift=0){
   }
   building(type,0,0,h,0,o.tiles?.85:1,o.tiles)
  }
- else if(isTree(o))woodyPlant(type,0,0,h,0,o.tone??1);
+ else if(isTree(o))woodyPlant(type,0,0,h,0,o.tone??1,o.id);
+ else if(k==='bush'||k==='flower')undergrowth(type,0,0,h,0,o.tone??1,o.id,type);
  else if(k==='lamp'){
   const n=lanterns.length;lamp(0,0,0,h);lanterns.length=n
  }else if(k==='fence')fence(-h/2,h/2,0);
  else{
   const [u,v,r,b]=plantRects[type];
-  card(0,-.042,0,(r-u)/(b-v)*h,h,14,white,[u/1536,v/1024,r/1536,b/1024],.37);
+  card(0,-.042,0,(r-u)/(b-v)*h,h,14,white,[u/1536,v/1024,r/1536,b/1024],0);
  }
  for(let i=0;i<geo.length;i+=12){
   const u=geo[i],v=geo[i+2],a=geo[i+3],b=geo[i+5];

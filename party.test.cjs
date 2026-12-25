@@ -25,12 +25,18 @@ function test(){
   const {points,faces}=makeFigure(i);
   assert(points.every(Number.isFinite));assert.equal(points.length%12,0);
   assert.equal(faces.length%3,0);assert(faces.every(index=>index<points.length/12));
-  const joints=new Set();let lo=0,hi=0,top=0;
+  const joints=new Set();let lo=0,hi=0,top=0,cheek=0,jaw=0;
   assert(points.length/12<=65536);
   for(let j=0;j<points.length;j+=12){
    top=Math.max(top,points[j+1]);
+   if(points[j+7]===2){
+    const y=points[j+1],width=Math.abs(points[j]);
+    if(y<1.04)jaw=Math.max(jaw,width);
+    if(y>1.16&&y<1.3)cheek=Math.max(cheek,width)
+   }
    joints.add(points[j+6]);lo=Math.min(lo,points[j+2]);hi=Math.max(hi,points[j+2])
   }
+  assert(cheek>.42&&jaw>.19&&jaw/cheek<.69,'lower jaw tapers below cheeks');
   // Check the complete model in its rest pose, including bun, hat or flyaway.
   fullHeights[i]=top*heights[i]/1.83;
   const ratio=fullHeights[i]/(1.642*4.83/5.42);

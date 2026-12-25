@@ -1,0 +1,36 @@
+// node foliage.test.cjs — no browser, DOM or display required.
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const sources=['map','scenery','layout'].map(name=>
+ fs.readFileSync(path.join(__dirname,'src',name+'.js'),'utf8')).join('\n');
+vm.runInNewContext(sources+'\n('+check.toString()+')()',{
+ assert,console,mesh:undefined,Math
+});
+
+function check(){
+ globalThis.mesh=()=>{const a=geo;geo=[];return a};
+ for(const kind of ['oak','pine','maple','bush','flower']){
+  const o={kind,id:16,size:kit[kind][1],x:0,z:0,yaw:0};
+  const home=model(o),other=model({...o,id:51});
+  assert(home.length>0&&home.length%36===0);
+  assert.notDeepEqual(home,other);
+  const moved=model({...o,x:4,z:-5,yaw:90},null,1.12);
+  assert.equal(home.length,moved.length);
+  assert(home.every(Number.isFinite)&&moved.every(Number.isFinite));
+  let lo=Infinity,hi=-Infinity;
+  const materials=new Set();
+  for(let i=0;i<home.length;i+=12){
+   materials.add(home[i+8]);
+   assert(Math.abs(home[i+2]+moved[i]-4)<1e-6);
+   assert(Math.abs(home[i+1]+1.12-moved[i+1])<1e-6);
+   assert(Math.abs(home[i]-moved[i+2]-5)<1e-6);
+   lo=Math.min(lo,home[i+2]);hi=Math.max(hi,home[i+2]);
+  }
+  assert(hi-lo>.24*o.size);
+  assert(!materials.has(14),'no camera-aligned cutout');
+  const required=isTree(o)?[BARK,LEAF,TWIG]:[HERB,BLADE];
+  if(kind==='flower')required.push(BLOOM_HEAD);
+  for(const id of required)assert(materials.has(id),kind+' missing material '+id)
+ }
+ console.log('Tree, shrub and flower volumes, deterministic variation, translation, elevation and rotation OK')
+}

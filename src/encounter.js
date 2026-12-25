@@ -48,8 +48,15 @@ function enterDuel(){
 }
 function toSlots(order){
  const slots={};
- order.forEach((id,i)=>slots[id]={x:-.55-i*.865,z:.16-i*.09,facing:.91});
- ['a','b','c'].forEach((id,i)=>slots[id]={x:1.39+i*.87,z:.09-i*.153,facing:-.94});
+ // X alone expresses the engine's front-to-back order. Offset the feet on
+ // the deck instead of changing queue positions or mirroring the two lines.
+ const allies=[[-.46,.39,1.03],[-1.39,-.49,.74],[-2.17,.19,.96],[-3.13,-.31,.79]];
+ const rivals=[[1.26,-.24,-.82],[2.19,.47,-1.08],[3.09,-.46,-.71]];
+ for(const [ids,marks] of [[order,allies],[['a','b','c'],rivals]]){
+  ids.forEach((id,i)=>{
+   const [x,z,facing]=marks[i];slots[id]={x,z,facing}
+  })
+ }
  return slots
 }
 function moveActor(p,x,z,face){
@@ -137,16 +144,19 @@ function advanceDuel(){
  else if(phase==='enter')placeCamera(d.cam,focus,ease);
  else placeCamera(focus,focus,1);
  if(back||phase==='enter'||swap){
+  // Make space before crossing. Snow passes on the camera side and the
+  // knight takes the back. When leaving the far order, all four cross.
+  const lanes=swap?{witch:-.66,hunter:.18,traveler:.2}
+   :back&&d.far?{knight:-.86,witch:-.28,hunter:.87,traveler:.29}
+   :{knight:-.82,witch:-.08,hunter:.82,traveler:.03};
+  const k=curve(u,.06,.94),crossing=curve(u,0,.23)*(1-curve(u,.77,.99));
   for(const [id,p] of Object.entries(team)){
    const from=d.from[id],to=position[id];
-   // Stagger the crossing lanes. Snow goes round the front of the party.
-   const k=swap?curve(u,0,.96):id==='knight'?curve(u,.19,.96):id==='traveler'?curve(u,0,.67):curve(u,0,.88);
-   const lane={knight:-.56,witch:.06,hunter:.77,traveler:-.18,a:-.14,b:.13,c:.02}[id];
-   const arc=Math.sin(Math.PI*k)*lane*Math.min(1,Math.abs(to.x-from.x));
+   const z=mix(from.z,to.z,k);
    const facing=back?to.facing??(id==='witch'?to.dir*pi/2:id==='hunter'?-.33:.33):to.facing;
    const dir=Math.atan2(to.x-from.x,to.z-from.z);
    const walk=curve(u,0,.24)*(1-curve(u,.62,.94))*Math.min(1,Math.abs(to.x-from.x));
-   moveActor(p,mix(from.x,to.x,k),mix(from.z,to.z,k)+arc,facing+walk*shortest(dir-facing));
+   moveActor(p,mix(from.x,to.x,k),mix(z,lanes[id]??z,crossing),facing+walk*shortest(dir-facing));
    p.fade=from.fade*(1-curve(u,.15,.73));p.gone=p.fade>=.999;
    p.jump=from.jump*(1-k);p.lean=(p.lean||0)*(1-k);p.nod=p.flinch=0;
   }
@@ -177,18 +187,20 @@ function poseDuel(frame,slots){
   p.jump=p.nod=p.lean=p.fade=p.flinch=0;
   if(id===f.id&&attack){
    p.lean=-.12*beat;p.nod=.15*beat;
+   facing+=sign*.24*reachOut;
    if(leap||strike||thrust){
     const hit=slots[contact];
     x=mix(x,hit.x-sign*(thrust?1.01:.55),reachOut);
-    z=mix(z,hit.z+.29,reachOut)+Math.sin(pi*reachOut)*.31;
+    const lane=hit.z>.18?-.24:.28;
+    z=mix(z,hit.z+lane,reachOut)+Math.sin(pi*reachOut)*lane;
     p.jump=(leap?.86:.21)*Math.sin(pi*reachOut)
    }else{
-    x+=sign*.19*reachOut;p.jump=.082*reachOut;
+    x+=sign*.19*reachOut;z+=.17*reachOut;p.jump=.082*reachOut;
    }
   }
   if(f.cover&&id==='knight'){
    const block=curve(t,.77,1.22)*(1-curve(t,1.73,2.45));
-   z+=.42*block;p.lean=.13*block
+   z=mix(z,slots.witch.z+.32,block);p.lean=.13*block
   }
   let hp=f.before[id].hp;
   for(const e of f.blows)if(e.id===id&&t>=e.at){

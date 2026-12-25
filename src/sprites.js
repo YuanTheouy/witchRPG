@@ -143,7 +143,21 @@ function makeFigure(style){
  }
  // Full face under the fringe. The eyes are shaded on this curved surface
  // using the rest coordinates, so they disappear naturally around the cheek.
- oval(HEAD,iris,0,1.272,.056,.459,.438,.443,0,SKIN,40,24);
+ // The lower edge sweeps up toward each ear. The short chin sits forward
+ // of the collar, with a shallow taper from the cheek to the jaw in profile.
+ rings(HEAD,iris,SKIN,48,[
+  [0,.879,.24,0,0],[0,.896,.225,.083,.072],
+  [0,.935,.194,.163,.152],[0,.99,.138,.257,.254],
+  [0,1.063,.092,.352,.337],[0,1.131,.066,.413,.396],
+  [0,1.207,.056,.449,.432],[0,1.274,.056,.459,.443],
+  [0,1.363,.056,.449,.434],[0,1.451,.056,.418,.405],
+  [0,1.539,.056,.364,.351],[0,1.619,.056,.28,.272],
+  [0,1.685,.056,.15,.147],[0,1.71,.056,0,0]],
+  (p,a,v)=>{
+   const jaw=Math.max(0,1-Math.abs(v*13-3.3)/3.3);
+   p[1]+=.044*jaw*sin(a)**2;
+   return p
+  });
  both(s=>oval(HEAD,'f5c8af',s*.427,1.184,.026,.061,.085,.063));
  const top=1.83,base=1.323;
  patch(HEAD,hair,HAIR,56,13,(a,v)=>{

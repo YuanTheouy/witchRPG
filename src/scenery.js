@@ -170,23 +170,22 @@ function cornerHouse(side,x,z,h){
  }
 }
 // Separate stream for foliage so tree detail never moves a lamp or a board.
-function woodyPlant(kind,x,z,height,y,tone){
+function woodyPlant(kind,x,z,height,y,tone,seedId){
  const pine=kind===1, gold=kind===2;
  const near=z>-10.5&&z<8&&Math.abs(x)<22;
  const far=z< -22||Math.abs(x)>33;
  const oak=!pine&&!gold;
- let s=1+Math.floor(Math.abs((x+63)*13747+(z+54)*38449));
- const rand=()=>{s=s*16807%2147483647;return s/2147483647};
+ const rand=plantRandom(seedId??x,seedId==null?z:kind);
  const h=height, pt=(a,b,c)=>[x+h*a,y+h*b,z+h*c];
  const tau=2*Math.PI,sin=Math.sin,cos=Math.cos;
- const wood=gold?[.65,.54,.43]:[.486,.339,.253];
- const palette=gold?[.844,.527,.189]:pine?[.221,.432,.322]:[.423,.566,.299];
+ const wood=gold?[.61,.491,.364]:[.458,.304,.223];
+ const palette=gold?[.915,.514,.162]:pine?[.244,.446,.315]:[.432,.577,.255];
  const color=mul(palette,.34+.66*tone);
  function limb(a,b,r1,r2){
   const axis=unit(plus(b,a,-1)),r=unit([axis[1],-axis[0],0]);
   const up=[-axis[2]*r[1],axis[2]*r[0],axis[0]*r[1]-axis[1]*r[0]];
   const vec=t=>plus(mul(r,cos(t)),up,sin(t));
-  const count=near?8:5;
+  const count=near?7:5;
   for(let i=0;i<count;i++){
    const t=i*tau/count,v=vec(t),w=vec(t+tau/count);
    quad(plus(a,v,r1*h),plus(a,w,r1*h),plus(b,w,r2*h),plus(b,v,r2*h),vec(t+Math.PI/count),mul(wood,(.66+.42*rand())*tone),BARK,[0,0,1,Math.hypot(...plus(a,b,-1))]);
@@ -195,7 +194,8 @@ function woodyPlant(kind,x,z,height,y,tone){
  // Sculpt lobes with several rings of unequal radius, then break their outline
  // with small sprays. The sprays inherit the outward normal of the lobe.
  function tuft(o,w,r,k,c,conifer=false){
-  const n=near?10:far?5:7,rows=conifer?3:near?5:3;
+  const middle=!near&&!far&&z> -16&&Math.abs(x)<22;
+  const n=near?(w<.10?6:9):far?5:7,rows=conifer?3:near||middle?4:3;
   const spin=rand()*tau;
   const rings=[];
   for(let j=0;j<=rows;j++){
@@ -204,7 +204,7 @@ function woodyPlant(kind,x,z,height,y,tone){
     const a=spin+i*tau/n;
     const f=j/rows;
     let d=conifer?[0,1,.56,0][j]:sin(Math.PI*f);
-    d*=.781+rand()*.44;
+    d*=.84+rand()*.30;
     let dy=conifer?[-.38,-.79,.18,1][j]:-cos(Math.PI*f);
     if(j!==0&&j!==rows)dy+=(rand()-.5)*.47;
     const p=[o[0]+cos(a)*d*w*h,o[1]+dy*r*h,o[2]+sin(a)*d*k*h];
@@ -215,25 +215,59 @@ function woodyPlant(kind,x,z,height,y,tone){
   }
   for(let j=0;j<rows;j++)for(let i=0;i<n;i++){
    const m=(i+1)%n;
-   for(const [p,normal] of [rings[j][i],rings[j][m],rings[j+1][m],rings[j][i],rings[j+1][m],rings[j+1][i]]){
-    geo.push(...p,...normal,0,0,LEAF,...c)
-   }
+   // Collapse the poles to single fans instead of duplicating empty triangles.
+   const a=rings[j][i],b=rings[j][m],d=rings[j+1][m],e=rings[j+1][i];
+   if(j>0)for(const [p,n] of [a,b,d])geo.push(...p,...n,0,0,LEAF,...c);
+   if(j<rows-1)for(const [p,n] of [a,d,e])geo.push(...p,...n,0,0,LEAF,...c)
   }
-  if((!near&&z<8)||h<2.35)return;
-  const sprays=!near?23:conifer?53:w<.08?33:87;
+  if((!near&&!middle&&z<8)||h<2.35)return;
+  const sprays=!near?12:conifer?22:w<.08?21:68;
   for(let i=0;i<sprays;i++){
    const a=tau*rand(),u=rand()*1.72-.81;
-   const d=conifer?.95-(u+.81)*.43:Math.sqrt(1-u*u);
+   const d=conifer?.93-(u+.81)*.43:.927*Math.sqrt(1-u*u);
    const v=unit([cos(a)*d,conifer?.56:u,sin(a)*d]);
    const p=[o[0]+cos(a)*d*w*h,o[1]+u*r*h,o[2]+sin(a)*d*k*h];
    const angle=a+.45*(rand()-.5);
-   const side=mul([-sin(angle),0,cos(angle)],(.013+.028*rand())*h);
-   const out=mul([cos(a)*.69,conifer?-.9:.65+rand()*.6,sin(a)*.69],(.018+.025*rand())*h);
+   const side=mul([-sin(angle),.26*sin(3*a),cos(angle)],(.021+.023*rand())*h);
+   const out=mul([cos(a)*.79,conifer?-.98:u*.75+.55*rand()-.22,sin(a)*.79],(.017+.025*rand())*h);
    const t=plus(p,out);
-   quad(plus(p,side,-1),plus(p,side),plus(t,side,.72),plus(t,side,-.72),v,mul(c,.889+.258*rand()),TWIG,[-1,-1,1,1])
+   const root=plus(p,v,-h*.021);
+   quad(plus(root,side,-1),plus(root,side),plus(t,side,.86),plus(t,side,-.86),v,mul(c,.889+.258*rand()),TWIG,[-1,-1,1,1])
   }
  }
  const twist=tau*rand();
+ if(pine&&near){
+  // Stagger the whorls. Each sloping bough fans out into forked needles.
+  limb(pt(0,-.02,0),pt(.014,.91,.008),.043,.009);
+  for(let j=0;j<7;j++){
+   const f=j/6,high=.345+f*.57,w=.23*(1-.78*f),count=11-j;
+   const col=mul(color,.78+.373*f);
+   tuft(pt(.014*f,high,.006*f),w*.72,.135-f*.071,w*.69,col,true);
+   for(let i=0;i<count;i++){
+    const a=twist+2.4*j+tau*(i+.25*rand())/count;
+    const d=w*(.77+rand()*.4),s=sin(a),c=cos(a),fall=d*(.26+.34*rand());
+    const start=pt(.011*f,high+.024,.006*f);
+    const outer=plus(start,[c*d,-fall,s*d],h);
+    const bough=mul(col,.85+.28*rand());
+    const mid=plus(start,plus(outer,start,-1),.56);
+    const side=mul([-s,0,c],h*d*.35);
+    const top=plus(mid,[0,.042,0],h);
+    const normal=unit([c,.65,s]);
+    for(const sign of [-1,1]){
+     const end=plus(mid,side,sign);
+     tri(top,start,end,normal,bough,LEAF);
+     tri(top,outer,end,normal,bough,LEAF);
+     for(let l=0;l<5;l++){
+      const root=plus(top,plus(outer,top,-1),l*.193);
+      const tip=plus(plus(root,[d*c,-fall-.026,d*s],.29*h),side,sign*(1.03-.163*l));
+      const span=mul([d*c,-fall,d*s],.118*h);
+      quad(plus(root,span,-1),plus(root,span),plus(tip,span,.36),plus(tip,span,-.36),normal,mul(bough,1.09),TWIG,[-1,-1,1,1])
+     }
+    }
+   }
+  }
+  return
+ }
  if(pine||far){
   const radius=pine?.238:.316;
   limb(pt(0,0,0),pt(.014,.79,.008),.044,.012);
@@ -244,9 +278,32 @@ function woodyPlant(kind,x,z,height,y,tone){
   }
   return
  }
- const radius=gold?.032:.054;
+ const radius=gold?.028:.053;
  const root=pt(0,-.021,0),fork=pt(.045,.211,-.005),bend=pt(-.029,.383,-.023),top=pt(.051,.764,.021);
- limb(root,fork,radius*1.31,radius*.82);limb(fork,bend,radius*.83,radius*.67);limb(bend,top,radius*.67,.016);
+ if(near){
+  // A continuously joined trunk with a flared base and a crook at the fork.
+  let prev;
+  for(const [dx,dy,dz,width] of [
+   [0,-.02,0,1.68],[.006,.038,.001,1.21],[.023,.095,0,.96],[.041,.164,-.003,.86],
+   [.045,.211,-.005,.84],[.037,.251,-.009,.79],[.002,.304,-.016,.76],
+   [-.025,.351,-.021,.78],[-.029,.383,-.023,.73],[-.023,.44,-.014,.61],
+   [.022,.562,.004,.48],[.051,.764,.021,.23]
+  ]){
+   const ring=[];
+   for(let i=0;i<14;i++){
+    const a=tau*i/14+twist+dy*.92;
+    const r=radius*width*(1+.085*sin(a*5)+.044*sin(a*3));
+    ring.push(pt(dx+r*cos(a),dy,dz+r*sin(a)))
+   }
+   if(prev)for(let i=0;i<14;i++){
+    const m=(i+1)%14,a=tau*(i+.5)/14+twist+dy*.92;
+    quad(prev[i],prev[m],ring[m],ring[i],unit([cos(a),.16,sin(a)]),mul(wood,tone*(.87+.147*cos(i*4))),BARK)
+   }
+   prev=ring
+  }
+ }else{
+  limb(root,fork,radius*1.31,radius*.82);limb(fork,bend,radius*.83,radius*.67);limb(bend,top,radius*.67,.016)
+ }
  if(near)for(let j=0;j<7;j++){
   const a=j*tau/7+twist;
   const reach=radius*(1.97+rand()*1.63);
@@ -261,25 +318,109 @@ function woodyPlant(kind,x,z,height,y,tone){
   const a=twist+i*2.39996,f=i/count;
   const R=(.229+rand()*.146)*(1.-.325*f)*spread;
   // Open up the lower canopy around the fork, especially on the near side.
-  const lift=oak?.072*Math.max(0.,sin(a))+.054*(1.-f):.0;
+  const lift=oak?.032*Math.max(0.,sin(a))+.025*(1.-f):.0;
   const at=pt(R*cos(a),.495+.335*f+rand()*.098+lift,R*sin(a));
   const joint=pt(R*cos(a)*.712,.385+.29*f+lift*.548,R*sin(a)*.71);
   if(near){
    const branch=f<.23?plus(fork,plus(bend,fork,-1),.388+f):plus(bend,plus(top,bend,-1),f*.7-.204);
-   limb(branch,joint,radius*.61,radius*.337);
-   limb(joint,at,radius*.353,.008);
+   const elbow=plus(plus(branch,plus(joint,branch,-1),.57),[-.023*sin(a),-.026,.023*cos(a)],h);
+   limb(branch,elbow,radius*.492,radius*.424);
+   limb(elbow,joint,radius*.431,radius*.284);
+   limb(joint,at,radius*.29,.006);
    if(oak){
-    const sprig=plus(joint,[-sin(a)*.083,.106,cos(a)*.083],h);
+    const sprig=plus(joint,[-sin(a)*.099,.073+.022*cos(a*4),cos(a)*.099],h);
     limb(joint,sprig,.014,.005);
-    tuft(sprig,.069,.041,.071,mul(color,.8+.22*f));
+    tuft(sprig,.106,.069,.101,mul(color,.8+.22*f));
    }
   }else{
    // A distant crown still needs a physical connection to its trunk.
    limb(plus(bend,plus(top,bend,-1),f*.7),at,radius*.49,.009)
   }
-  const w=(.098+rand()*.083)*spread;
+  const w=(.117+rand()*.077)*spread;
+  if(near){
+   const offset=plus(at,[-sin(a)*w*.66,-.061,cos(a)*w*.66],h);
+   tuft(offset,w*.64,.063,w*.61,mul(color,.71+.30*f));
+  }
   tuft(at,w,(gold?.081:.049)+.061*rand(),w*(.73+.34*rand()),mul(color,.74+f*.32+rand()*.125))
  }
  tuft(pt(.068,.89,-.053),.203*spread,.132,.2*spread,mul(color,1.137));
  tuft(pt(-.06,.725,-.03),.161*spread,.116,.18*spread,mul(color,.832))
+}
+
+// The same local coordinates work for a brush in the editor and for the
+// riverside. A local sequence keeps a change in a flower from moving a tree.
+function plantRandom(x,z) {
+ let seed=1+Math.floor(Math.abs((x+52.314)*78673+(z+31.59)*38611));
+ return ()=>{seed=seed*16807%2147483647;return seed/2147483647}
+}
+const HERB=24,BLADE=25,BLOOM_HEAD=26;
+// Several short ribbons cross each patch in world space. Their lower edges
+// are planted below the soil. Individual blades are cut out in the shader.
+function sward(x,z,h,tint,rand,rows=7,y=0){
+ const phase=rand()*Math.PI;
+ for(let i=0;i<rows;i++){
+  const a=i*2.4+phase,r=h*2.4*Math.sqrt(i/rows);
+  const dx=x+r*Math.cos(a),dz=z+.67*r*Math.sin(a);
+  const height=h*(.69+rand()*.63)*(1-.44*i/rows),w=h*(.95+rand()*.75);
+  const p=[dx,y-.018,dz],tip=[dx+height*(.14+rand()*.24),y+height,dz-.027];
+  const side=[w*Math.cos(a+.9),0,w*Math.sin(a+.9)];
+  quad(plus(p,side,-1),plus(p,side),plus(tip,side),plus(tip,side,-1),
+    [.14,.93,.24],mul(tint,.856+.244*rand()),BLADE,[0,0,9+Math.floor(6*rand()),1])
+ }
+}
+function blossom(x,y,z,size,color,rand){
+ const p=[x,y,z],top=[x+size*(rand()-.22)*.48,y+size,z+size*(rand()-.5)*.43];
+ const radius=size*(.087+rand()*.065);
+ const side=[size*.026,0,size*.013];
+ quad(plus(p,side,-1),plus(p,side),plus(top,side,.5),plus(top,side,-.5),
+  [0,1,0],[.347,.473,.19],HERB);
+ const phase=rand()*6.28,tilt=.41+rand()*.42;
+ const petal=mul(color,.76+.19*rand());
+ for(let i=0;i<5;i++){
+  const a=i*1.25664+phase;
+  const edge=[Math.cos(a)*radius,Math.sin(a)*radius*tilt,-Math.sin(a)*radius*(1.19-tilt)];
+  const tangent=[-Math.sin(a)*radius*.54,Math.cos(a)*radius*.39,Math.cos(a)*radius*-.35];
+  const tip=plus(top,edge);
+  quad(top,plus(tip,tangent),plus(tip,edge,.24),plus(tip,tangent,-1),[0,.86,.5],mul(petal,.89+.19*rand()),BLOOM_HEAD)
+ }
+ const c=plus(top,[0,.21,.27],radius);
+ tri(plus(c,[-.54,-.18,.18],radius),plus(c,[.51,-.16,.16],radius),plus(c,[0,.44,-.17],radius),[0,1,0],[1.23,.701,.128],BLOOM_HEAD)
+}
+function undergrowth(kind,x,z,h,y,tone,seedX=x,seedZ=z){
+ const rand=plantRandom(seedX,seedZ),bush=kind===3;
+ const pigment=mul(bush?[.39,.555,.22]:[.319,.518,.309],tone);
+ // Overlapping, low fans, each a mound of leaves growing up from a stem.
+ const detail=z<6&&z>-8&&Math.abs(x)<21;
+ const n=detail?(h>.56?7:4):3;
+ for(let i=0;i<n;i++){
+  const a=rand()*.47+i*2.3999;
+  const f=Math.sqrt(i/n);
+  const p=[x+Math.cos(a)*f*h*.57,y-.027,z+Math.sin(a)*f*h*.413];
+  const size=h*(.91-.49*f)*(.82+.22*rand())*(bush?1:.74);
+  const crown=plus(p,[Math.cos(a)*.118,.81,Math.sin(a)*.118],size);
+  const leaves=detail?6+Math.floor(rand()*2):5;
+  const joints=[];
+  for(let j=0;j<leaves;j++){
+   const b=a+j*Math.PI*2/leaves,d=.27+.16*rand();
+   joints.push(plus(p,[Math.cos(b)*d,.29+.28*rand(),Math.sin(b)*d],size))
+  }
+  for(let j=0;j<leaves;j++){
+   const from=joints[j],to=joints[(j+1)%leaves];
+   const normal=unit(plus(from,p,-1));normal[1]=.69;
+   const col=mul(pigment,.82+rand()*.28);
+   tri(p,to,from,normal,mul(col,.46),HERB);
+   tri(from,to,crown,normal,col,HERB);
+   if(!detail||j%3===1)continue;
+   const angle=a+j*Math.PI*2/leaves;
+   const side=mul([-Math.sin(angle),.15,Math.cos(angle)],size*(.132+rand()*.114));
+   const base=plus(p,plus(from,p,-1),.55);
+   const tip=plus(from,[.21*Math.cos(angle),.13+rand()*.24,.21*Math.sin(angle)],size);
+   quad(base,plus(from,side),tip,plus(from,side,-1),normal,mul(col,1+rand()*.25),HERB,[0,0,1,1])
+  }
+  if(!bush&&(detail||i===0)){
+   const tint=rand()<.74?[1.33,1.182,.987]:[1.29,.694,.351];
+   blossom(p[0],p[1],p[2],size*(.99+.3*rand()),tint,rand)
+  }
+ }
+ if(detail)sward(x,z,h*.24,pigment,rand,8,y)
 }

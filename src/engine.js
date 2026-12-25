@@ -219,9 +219,9 @@ function props(mainPass=false){
   G.disable(G.BLEND);G.depthMask(true);G.depthFunc(G.LESS)
  }
  if(layer>1.5){draw(world.buildings);draw(world.fixtures);
-  if(blocks.size)G.uniform1i(loc(scene,'scatter'),1);
+  if(sceneData)G.uniform1i(loc(scene,'scatter'),1);
   draw(world.vegetation);
-  if(blocks.size)G.uniform1i(loc(scene,'scatter'),0);
+  if(sceneData)G.uniform1i(loc(scene,'scatter'),0);
   if(mainPass)overFigures(false);drawLayout(false)}
 }
 // Only soften the area of the near roof that would hide a party member.

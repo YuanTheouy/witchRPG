@@ -14,7 +14,14 @@ const code=[read('sprites'),read('party'),camera,'const player='+actors,read('en
 vm.runInNewContext(code,{$,can,document,assert,BattleLine,console,gl:{},sceneData:null,editing:false,
  full(){},hideHint(){},pi:Math.PI,clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),mix:(a,b,f)=>a+(b-a)*f});
 function verify(){
- const tick=()=>{time+=dt;advanceDuel();animateFigures()};
+ const tick=()=>{
+  time+=dt;advanceDuel();animateFigures();
+  if(!fight||!['enter','swap','return'].includes(fight.phase))return;
+  const allies=fight.reel.formation.map(id=>team[id]);
+  for(const [i,a] of allies.entries())for(const b of allies.slice(i+1)){
+   assert(Math.hypot(a.x-b.x,a.z-b.z)>.53,'avoid crossing another ally during '+fight.phase)
+  }
+ };
  const until=phase=>{
   for(let i=0;fight?.phase!==phase&&i<5000;i++)tick();
   assert.equal(fight?.phase,phase)
@@ -34,6 +41,11 @@ function verify(){
    if(far){regroup(true);until('ready')}
    const xs=fight.reel.formation.map(id=>team[id].x);
    assert(xs.every((x,i)=>!i||x<xs[i-1]));
+   for(const ids of [fight.reel.formation,['a','b','c']]){
+    const zs=ids.map(id=>team[id].z);
+    assert(zs.every((z,i)=>!i||Math.abs(z-zs[i-1])>.45));
+    assert(zs.every((z,i)=>i<2||(z-zs[i-1])*(zs[i-1]-zs[i-2])<0))
+   }
    actDuel();tick();actDuel();
    const elapsed=fight.elapsed;tick();assert.equal(fight.elapsed,elapsed);
    actDuel();if(fps===20){changeRate();changeRate()}
@@ -43,6 +55,7 @@ function verify(){
     const {f,dt:t}=fight.frame;
     if(f.key==='治疗术')heal=true;
     for(const [id,p] of Object.entries(team)){
+     assert(Math.abs(p.z)<.92,'stays on bridge during '+f.key);
      const delta=f.blows.filter(e=>e.id===id&&e.at<=t).reduce((n,e)=>n+e.amount,0);
      assert.equal(p.hp,f.before[id].hp+delta)
     }

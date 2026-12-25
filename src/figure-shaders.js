@@ -59,12 +59,13 @@ out vec4 col;
 `+sharedGL+`
 vec3 face(){
  float x=abs(rest.x),y=rest.y,pen=min(.009,.44*fwidth(rest.y));
- if(rest.z<.19)return vec3(.96,.73,.64);
+ if(rest.z<.19)return vec3(.951,.716,.618);
  // Draw the eyebrows, lashes and iris on the curved face in local space.
  // The small penumbra under the fringe makes the eyes sit inside the hair.
  float shade=.55*smoothstep(1.20,1.384,y)+.36*smoothstep(.266,.437,x);
  vec3 skin=mix(vec3(1.,.931,.835),vec3(.963,.629,.556),shade);
- vec2 blush=vec2((x-.257)/.099,(y-1.115)/.048);
+ skin=mix(skin,vec3(.946,.648,.565),.47*(1.-smoothstep(.925,1.025,y)));
+ vec2 blush=vec2((x-.247)/.096,(y-1.126)/.046);
  float soft=1.-smoothstep(.26,1.24,dot(blush,blush));
  skin=mix(skin,vec3(1.,.396,.431),soft*(.46+.29*mood.y));
  float dx=x-.177;
@@ -88,7 +89,7 @@ vec3 face(){
   }
  }
  // Keep the slight smile continuous even when it is one pixel high.
- float line=abs(y-1.066-(.37+.31*mood.y)*(x-.019));
+ float line=abs(y-1.059-(.19+.32*mood.y)*(x-.019));
  if(x<.043)return mix(vec3(.59,.211,.242),skin,smoothstep(.01-pen,.012+pen,line));
  return skin;
 }

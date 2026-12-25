@@ -61,7 +61,7 @@ function beam(p,q,width,col,id=2){
  }
 }
 function card(x,y,z,w,h,id,color,uv=[0,0,1,1],wind=0){
- // Store a signed distance from the centre on static grass cutouts.
+ // Store a signed distance from the centre on small rock cutouts.
  // The vertex shader rotates them with the camera without rebuilding the map.
  if(id===14){
   const [u,v,r,s]=uv;
@@ -74,7 +74,7 @@ function card(x,y,z,w,h,id,color,uv=[0,0,1,1],wind=0){
  quad([x-dx,y,z-dz],[x+dx,y,z+dz],[x+dx,y+h,z+dz],[x-dx,y+h,z-dz],[0,1,wind],color,id,uv)
 }
 const plantRects=[[0,10,512,552],[584,5,976,554],[1080,0,1504,555],[4,681,510,990],[536,674,986,995],[1014,696,1536,1002]];
-const trees=[],plants=[],architecture=[],castShadows=[],lanterns=[];
+const trees=[],beds=[],plants=[],architecture=[],castShadows=[],lanterns=[];
 function shadow(x,y,z,w,d,a=.61,id=8){
  quad([x-w,y,z+d],[x+w,y,z+d],[x+w,y,z-d],[x-w,y,z-d],[0,1,0],[a,a,a],id,[-1,-1,1,1])
 }
@@ -84,7 +84,8 @@ function plant(k,x,z,h,y=0,tone=1,skip=false){
  // Retain the scatter seed when a tree is supplied by the editor.
  if(skip)return;
  if(k<3)trees.push([k,x,z,h,y,tone]);
- else plants.push([x,y-.024-h*.068,z,w,h*1.068+.024,14,color,[(flip?r:u)/1536,v/1024,(flip?u:r)/1536,s/1024],.44]);
+ else if(k===3||k===4)beds.push([k,x,z,h,y,tone]);
+ else plants.push([x,y-.024-h*.068,z,w,h*1.068+.024,14,color,[(flip?r:u)/1536,v/1024,(flip?u:r)/1536,s/1024],0]);
  if(h>.44&&z>-19)castShadows.push([x,y+.022,z,w*.54,Math.min(w*.235,1.35),.46]);
 }
 const entrances=[];
@@ -257,17 +258,17 @@ function makeMap(){
   }
  }
  for(const [k,x,z,h,q] of grove)plant(k,x,z,h,0,q,!!sceneData&&k<3);
+ // Spread the grass in broad stands with small openings, leaving the lane readable.
  for(let i=0;i<610;i++){
   const x=range(-19,19),z=range(-10,8);
   if(Math.abs(z)<1.2+rnd()*.4||Math.abs(x)<bank(z)+.23||(z<0&&(Math.abs(x-8.4)<1.15||Math.abs(x+14)<1.1||Math.abs(x-16)<1)))continue;
-  let h=range(.07,.20);
-  const tint=pick([[.37,.53,.28],[.67,.757,.36],[.51,.671,.29]]);
-  for(let j=-1;j<=1;j++){
-   const k=h*(1-.36*Math.abs(j));
-   const xx=x+j*.062;
-   quad([xx-.023,0,z],[xx+.023,0,z],[xx+.038*j+.015,k,z],[xx+.038*j-.015,k,z],[0,1,0],tint);
-  }
-  if(rnd()>.92)card(x,h*.86,z,.066,.072,3,pick([[1.49,1.33,.96],[1,.54,.16],[1.1,.8,.03]]))
+  const stand=.5+.24*Math.sin(x*1.58+z)+.26*Math.sin(z*2.72-x*.53);
+  const h=range(.095,.19)*(.87+stand*.71);
+  const tint=pick([[.388,.542,.246],[.591,.701,.307],[.487,.645,.284]]);
+  const rand=plantRandom(x,z);
+  sward(x,z,h,tint,rand,5+Math.floor(stand*6));
+  if(stand>.49)sward(x+.34,z+.12,h*.87,tint,rand,6);
+  if(rnd()>.92)blossom(x,0,z,h*1.59,pick([[1.38,1.32,.95],[1,.59,.17],[1.09,.81,.21]]),rand)
  }
  plant(1,19.63,-3.83,7.48,0,.6);plant(2,21.62,-3.26,5.1,0,.74);
  plant(4,5.45,2.31,.81,.025);plant(4,-5.11,1.93,.62,.025);
@@ -275,10 +276,19 @@ function makeMap(){
  for(let i=0;i<35;i++){
   let x=pick([-1,1])*range(4.7,18.5),z=range(1.57,3.9)*pick([-1,1]);if(z<0&&Math.abs(x-8.25)<1.5)continue;
   let col=pick([[1.33,1.35,1.21],[1.27,.84,.51],[1.4,1.16,.44],[.86,.84,1.2]]);
+  const rand=plantRandom(x,z);
+  sward(x,z,.213,[.446,.582,.225],rand,14);
   for(let j=0;j<12;j++){
    const xx=x+range(-.38,.38),zz=z+range(-.21,.21),yy=range(.13,.32);
-   card(xx,.01,zz,.028,yy,3,[.35,.52,.28]);
-   card(xx,yy,zz,.078,.069,3,col);
+   if(j%3!==0)blossom(xx,-.015,zz,yy+.108,col,rand);
+  }
+ }
+ // Only the hand-placed fences have fixed positions in this scene.
+ if(!sceneData)for(const [left,right,z] of streetFences){
+  const rand=plantRandom(left,z);
+  for(let x=left-.29;x<right+.3;x+=.125+rand()*.12){
+   const patch=.5+.5*Math.sin(2.3*x+z);
+   sward(x,z+rand()*.67-.31,.13+.16*patch,[.446,.593,.262],rand,6)
   }
  }
  // Frame the doorways, leaving a clear gap around each path.
@@ -296,6 +306,7 @@ function makeMap(){
  for(const [x,z,h,k] of [[6.71,-4.94,.61,4],[7.2,-4.86,.31,3],[10.51,-4.86,.52,4],[11.11,-4.99,.56,3],[-8.91,-3.5,.62,4],[-7.56,-3.11,.49,3],[-8.44,-3.06,.26,3],[12.31,-3.83,.52,3],[13.04,-4.03,.66,4],[19.14,-3.65,.64,3]]){
   plant(k,x,z,h,.013,.916)
  }
+ beds.forEach(a=>undergrowth(...a));
  trees.forEach(a=>woodyPlant(...a));
  plants.forEach(a=>card(...a));const vegetation=mesh();
  castShadows.forEach(a=>shadow(...a));const ao=mesh();
