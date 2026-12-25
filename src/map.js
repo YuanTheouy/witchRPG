@@ -143,7 +143,7 @@ const streetHouses=[
  [2,-15.2,-6.53,5.15,[-14,-4]]
 ];
 const foregroundHouses=[[1,14.19,7.98,3.60],[-1,-15.07,8.04,3.62]];
-function makeMap(){
+function makeMap(plan=null){
  // River bed, terraced banks, rock faces and cobble road.
  for(let s of [-1,1]){
   for(let i=-30;i<29;i++){
@@ -166,6 +166,8 @@ function makeMap(){
   plant(5,x,z,range(.65,1.55),-.21);
   plant(3,x,-15.2,range(.54,.97));
  }
+ // Preserve the exact board colours from the old west-bank seed.
+ if(plan){geo=[];castShadows.length=0;plants.length=0;beds.length=0}
  const ground=mesh();
  quad([-13,-1.7,16],[13,-1.7,16],[13,-1.7,-16],[-13,-1.7,-16],[0,1,0],white,4);
  const water=mesh();
@@ -200,6 +202,7 @@ function makeMap(){
  }
  lamp(-4.34,deck(4.3),1.14,1.51);lamp(4.34,deck(4.3),-1.13,1.51);
  const bridge=mesh();bridge.deckCount=deckCount;
+ if(plan)return buildTown(plan,bridge);
  if(!sceneData)for(const [k,x,z,h,door] of streetHouses)house(k,x,z,h,0,1,door);
  house(3,-2.4,-16.63,4.45,.03,.91);house(2,4,-17.6,3.7);
  house(2,-9.8,-15.8,4.76,0,.78);house(1,-5.9,-22.4,7.8,0,.88);house(0,1.3,-24,5.23);house(2,8,-22,4.7);

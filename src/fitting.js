@@ -1,5 +1,6 @@
 // Only injected into the portrait editor. Use the real mesh, projection,
 // shadow and gesture code. Nothing here runs on the public game page.
+portraitStage=true;
 let heading=.10,pose='idle',fitZoom=1;
 // The cast is confined to the bridge and never enters a duel.
 drawDuel=()=>{};

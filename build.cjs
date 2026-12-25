@@ -23,6 +23,11 @@ const parts = {
   ENCOUNTER: 'encounter.js',
   DUELFX: 'duel-fx.js',
   DUELCSS: 'duel.css',
+  VALLEY: 'valley.js',
+  TOWN: 'town.js',
+  LANDMARKS: 'landmarks.js',
+  ATLAS: 'atlas.js',
+  ATLASCSS: 'atlas.css',
   ENGINE: 'engine.js',
 };
 const atlases = {

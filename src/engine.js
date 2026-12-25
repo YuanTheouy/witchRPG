@@ -1,4 +1,5 @@
 const G=gl;
+let realm=null,portraitStage=false;
 // Camera basis shared by the shaders, the upright cutouts and ground picking.
 const wideLens=15.34;
 const overview={yaw:-.495,pitch:.60,reach:66,lead:3.06,eye:.28,scale:1};
@@ -23,20 +24,32 @@ function liftTarget(){
 }
 let rightX,rightZ,tilt,rise,reach,lead,eye,scale;
 function setCamera(f){
- const yaw=mix(overview.yaw,street.yaw,f),pitch=mix(overview.pitch,street.pitch,f);
+ const map=realm?.zoom||0;
+ const yaw=(mix(overview.yaw,street.yaw,f)+(realm?.heading||0)-.71*(realm?.harbour||0))*(1-map);
+ const pass=realm?.passView||0,falls=realm?.fallsView||0,farm=realm?.farm||0;
+ const frame=(realm?.framing||0)*curve(lens,6.6,14.66);
+ const pitch=mix(mix(overview.pitch,street.pitch,f)+.415*pass+.077*falls+.34*farm,1.249,map);
  rightX=Math.cos(yaw);rightZ=-Math.sin(yaw);
  tilt=Math.sin(pitch);rise=Math.cos(pitch);
  // Interpolate perspective strength rather than camera distance.
  reach=1/mix(1/overview.reach,1/street.reach,f);
  lead=mix(overview.lead,street.lead,f);
- eye=mix(overview.eye,street.eye,f)+cameraLift;
- scale=mix(overview.scale,street.scale,f);
+ eye=mix(overview.eye,street.eye,f)+cameraLift+falls*1.73;
+ lead*=1-.51*pass-.53*farm;
+ reach*=1+frame*.61;
+ scale=mix(overview.scale,street.scale,f)*(1+frame*.876);
+ if(map){
+  reach=1/mix(1/reach,1/111,map);
+  eye=mix(eye,.58,map);lead*=1-map;
+  scale=mix(scale,Math.max(89,131*can.height/can.width)/lens,map)
+ }
 }
 function cameraCenter(){
  // Keep the small party in frame when zooming in. Projection, picking and
  // actual depth use this same target, without rescaling the characters.
  const ahead=editing?lead:lead*clamp(lens/10.5,.32,1);
- return [lookX+rightZ*ahead,lookZ-rightX*ahead];
+ const map=realm?.zoom||0;
+ return [mix(lookX+rightZ*ahead,1.1,map),mix(lookZ-rightX*ahead,1.95,map)];
 }
 function shader(type,source){
  const s=G.createShader(type);G.shaderSource(s,source);G.compileShader(s);if(!G.getShaderParameter(s,G.COMPILE_STATUS))throw Error(G.getShaderInfoLog(s));return s
@@ -50,7 +63,19 @@ function mesh(dynamic){
  for(let i=0;i<4;i++){G.enableVertexAttribArray(i);G.vertexAttribPointer(i,3,G.FLOAT,false,48,i*12)}
  let count=geo.length/12;geo=[];return {vao,b,count}
 }
-function draw(m,start=0,count=m.count-start){G.bindVertexArray(m.vao);G.drawArrays(G.TRIANGLES,start,count)}
+function draw(m,start=0,count=m.count-start){
+ G.bindVertexArray(m.vao);
+ if(!m.parts){G.drawArrays(G.TRIANGLES,start,count);return}
+ const [cx,cz]=cameraCenter(),w=lens*scale*.5*can.width/can.height;
+ for(const cell of m.parts){
+  const dx=cell.x-cx,dz=cell.z-cz,d=dx*rightZ-dz*rightX,r=cell.r;
+  if(realm.zoom<.85){
+   if(d< -20-r-25*realm.zoom||d>57+r)continue;
+   if(Math.abs(dx*rightX+dz*rightZ)>w*(1+Math.max(0,d+r)/reach)+r+14)continue
+  }
+  G.drawArrays(G.TRIANGLES,cell.start,cell.count)
+ }
+}
 function tex(src,w,h,dep=false,filter=false){
  const a=G.createTexture();G.bindTexture(G.TEXTURE_2D,a);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,filter?G.LINEAR:G.NEAREST);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MAG_FILTER,filter?G.LINEAR:G.NEAREST);
  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_WRAP_S,G.CLAMP_TO_EDGE);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_WRAP_T,G.CLAMP_TO_EDGE);
@@ -82,8 +107,11 @@ const townies=[
 ];
 let lookX=0,lookZ=0,lens=wideLens,tgtLens=wideLens,layer=3,eve=0,blue=false,time=0,dt=0,mtime=0,aim=null,pause=false;
 const movingKeys=new Set;
-function foot(x,z){return Math.abs(x)<=4.52&&Math.abs(z)<=1.28?deck(x)+.03:.02+heightAt(x,z)}
+function foot(x,z){
+ if(realm&&realm.plan.onDeck(x,z)&&Math.abs(z)>1.04)return .065;
+ return Math.abs(x)<=4.52&&Math.abs(z)<=1.28?deck(x)+.03:.02+heightAt(x,z)}
 function valid(x,z){
+ if(realm)return realm.nav.open(x,z,realm.high,player.z);
  if(sceneData)return walkable(x,z);
  if(x< -18.65||x>18.65||z>3.13||z< -4.28)return false;
  if(Math.abs(z)>.926&&Math.abs(x)<Math.max(4.73,bank(z)+.58))return false;
@@ -94,6 +122,7 @@ function valid(x,z){
 function goTo(x,z){
  approach=null;
  endPat();
+ if(realm){aim=realm.go(x,z);return}
  if(sceneData){aim=route(x,z);return}
  x=clamp(x,-18.5,18.5);z=clamp(z,-4.18,2.8);
  if(!valid(x,z))z=0;
@@ -103,15 +132,17 @@ function goTo(x,z){
 }
 function advance(){
  if(fight){advanceDuel();advanceWeather(dt);eve=mix(eve,blue?1:0,1-Math.exp(-dt*3.3));animateFigures();return}
+ if(realm)realm.tick();
  const key=(a,b)=>Number(movingKeys.has(a)||movingKeys.has(b));
  let dx=key('ArrowRight','KeyD')-key('ArrowLeft','KeyA'),dz=key('ArrowDown','KeyS')-key('ArrowUp','KeyW');
- const p=player,spd=(movingKeys.has('ShiftLeft')?6.6:3.8)*dt;p.moving=false;
+ if(realm&&realm.heading>1.571&&!realm.active){dx=-dx;dz=-dz}
+ const p=player,spd=(movingKeys.has('ShiftLeft')?6.6:realm?.speed??3.8)*dt;p.moving=false;
  if(dx||dz){aim=null;approach=null;if(pat||time-spinStart<2.66)endPat()}
  else if(aim){dx=aim[0][0]-p.x;dz=aim[0][1]-p.z}
  let d=Math.hypot(dx,dz);
  if(d>.001){
  let m=Math.min(d,spd)/d,xx=p.x+dx*m,zz=p.z+dz*m;
- const step=(x,z)=>sceneData?clearLine(p.x,p.z,x,z):valid(x,z);
+ const step=(x,z)=>realm?realm.clear(p.x,p.z,x,z):sceneData?clearLine(p.x,p.z,x,z):valid(x,z);
  if(step(xx,zz)){p.x=xx;p.z=zz;p.moving=true}
  else if(step(xx,p.z)&&Math.abs(dx)>.001){p.x=xx;p.moving=true}
  else if(step(p.x,zz)&&Math.abs(dz)>.001){p.z=zz;p.moving=true}
@@ -120,18 +151,25 @@ function advance(){
  p.direction=Math.atan2(dx,dz);p.dir=Math.abs(dx)>Math.abs(dz)?dx>0?1:3:dz>0?0:2;p.step+=Math.min(d,spd)/.265;
  }
  }
- if(aim&&d<=spd+.002){aim.shift();if(!aim.length)aim=null}
+ if(aim&&d<=spd+(realm?1e-7:.002)){aim.shift();if(!aim.length)aim=null}
  updatePat();
  for(let i=0;i<2;i++){
   let f=townies[i],side=i===0?1:-1;
   if(pat?.friend===f){f.moving=false;continue}
   let tx=clamp(p.x+partySpacing*side,-19,19),tz=Math.abs(tx)<6?.1*side:clamp(p.z*.62+.21*side,-1.22,1.44);
-  if(blocks.size)[tx,tz]=followTarget(f,i,tx,tz);
+  if(realm)[tx,tz]=realm.follow(f,i,p.x+side*partySpacing,p.z+side*.142);
+  else if(blocks.size)[tx,tz]=followTarget(f,i,tx,tz);
   let a=tx-f.x,b=tz-f.z,r=Math.hypot(a,b);
   f.moving=r>(blocks.size ? .001 : .024);
   if(f.moving){
    let d=Math.min(r,(2.45+r*4.8)*dt);
-   f.x+=d*a/r;f.z+=d*b/r;f.direction=Math.atan2(a,b);f.dir=Math.abs(a)>.75*Math.abs(b)?a>0?1:3:b>0?0:2;f.step+=d/.259
+   let nx=f.x+d*a/r,nz=f.z+d*b/r;
+   if(realm&&!realm.clear(f.x,f.z,nx,nz)){
+    if(realm.clear(f.x,f.z,nx,f.z))nz=f.z;
+    else if(realm.clear(f.x,f.z,f.x,nz))nx=f.x;
+    else {f.moving=false;continue}
+   }
+   f.x=nx;f.z=nz;f.direction=Math.atan2(a,b);f.dir=Math.abs(a)>.75*Math.abs(b)?a>0?1:3:b>0?0:2;f.step+=d/.259
   }else if(!p.moving&&Math.abs(f.x-p.x)<partySpacing+.08)f.dir=i===0?3:1;
  }
  const q=1-Math.exp(-dt*5.7);
@@ -141,12 +179,13 @@ function advance(){
   blend+=change;
   setCamera(blend*blend*(3-2*blend));
  }
- lookX=mix(lookX,p.x*mix(.96,1,blend),q);
- lookZ=mix(lookZ,p.z*mix(.62,.87,blend),q);
+ lookX=mix(lookX,realm?p.x:p.x*mix(.96,1,blend),q);
+ lookZ=mix(lookZ,realm?p.z:p.z*mix(.62,.87,blend),q);
  advanceWeather(dt);
  lens=mix(lens,tgtLens,q);eve=mix(eve,blue?1:0,1-Math.exp(-dt*3.3));
+ if(realm)setCamera(blend*blend*(3-2*blend));
  animateFigures();
- let text=p.x< -11?'松林驿道':p.x< -4.6?'西堤':p.x<4.6?'西桥':p.x<12?'旅店前街':'北门巷';
+ let text=realm?realm.name(p.x,p.z):p.x< -11?'松林驿道':p.x< -4.6?'西堤':p.x<4.6?'西桥':p.x<12?'旅店前街':'北门巷';
  if($('locName').textContent!==text)$('locName').textContent=text;
  if(approach&&aim!==approach){
   if(enabledDuel()&&!aim&&!pat&&spinStart<time-2.66&&Math.abs(player.x-guards.a.x)<3.9)enterDuel();
@@ -202,9 +241,11 @@ function params(p,b,pass){
  G.uniform2f(loc(p,'right'),rightX,rightZ);
  G.uniform2f(loc(p,'angle'),tilt,rise);
  G.uniform1i(loc(p,'pass'),pass);
+ G.uniform3f(loc(p,'region'),+!!realm,realm?.zoom||0,realm?.cover||0);
  for(let [k,v] of Object.entries({t:time,eve,layer,lens:lens*scale,rain,flurry,snowpack,reach,foc:reach-((player.z-cz)*rightX-(player.x-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
  if(p===scene){
   layoutParams(p);
+  if(realm)bind(p,'surface',6,world.surface);
   bind(p,'behind',7,through);bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);
   bind(p,'shad',4,pass===1?dummyDepth:depth.d);bind(p,'reflected',5,pass===0?reflection.color:texMat);
  }
@@ -231,8 +272,9 @@ function sightlines(){
  if(r>l&&t>b)G.copyTexSubImage2D(G.TEXTURE_2D,0,l,b,l,b,r-l,t-b)
 }
 function props(mainPass=false){
- const mask=mainPass&&!editing&&layer>1.5;
+ const mask=mainPass&&!editing&&layer>1.5&&!(realm?.zoom>.6);
  draw(world.ground);
+ if(realm){draw(world.fringe);draw(world.boardwalk)}
  draw(world.bridge,0,mask?world.bridge.deckCount:world.bridge.count);
  for(const m of blocks.values())draw(m);
  // Only the hidden part of the party gets a faint silhouette behind a high
@@ -250,7 +292,7 @@ function props(mainPass=false){
   G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
   if(layer===3)draw(world.ao);draw(shadows);
   G.disable(G.BLEND);G.depthMask(true);
-  if(!editing)sightlines()
+  if(mask)sightlines()
  }
  if(layer>1.5){
   if(mask){
@@ -289,6 +331,7 @@ function render(){
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
  G.bindVertexArray(null);G.drawArrays(G.TRIANGLES,0,3);
  drawDuel();
+ if(realm)realm.update();
 }
 function frame(ms){
  if(!mtime)mtime=ms;
@@ -324,6 +367,13 @@ can.addEventListener('pointermove',e=>{
 for(const event of ['pointerup','pointercancel','lostpointercapture'])can.addEventListener(event,finishStroke);
 can.addEventListener('pointerdown',e=>{
  if(editing||fight||e.button!==0)return;
+ if(realm?.active){
+  if(realm.zoom<.98)return;
+  const r=can.getBoundingClientRect(),u=(e.clientX-r.left-r.width*.5)/r.height,v=(e.clientY-r.top-r.height*.5)/r.height;
+  const [x,z]=cameraCenter(),size=lens*scale;
+  const f=(v*size*(reach+eye*tilt)/reach-eye*rise)/(tilt+v*size*rise/reach);
+  realm.travel(x+u*size*(reach+eye*tilt-f*rise)/reach,z+f);return
+ }
  const friend=headAt(e);
  if(friend){startPat(friend,e);can.focus();return}
  if(enemyAt(e)){challenge();return}
@@ -346,6 +396,8 @@ can.addEventListener('pointerdown',e=>{
   if(door||hit)[x,z]=door||hit
  }
  for(const [hx,hz,w,h,dx,dz] of entrances){
+  // Keep the streets clickable under foreground roofs.
+  if(realm&&((hz-player.z)*rightX-(hx-player.x)*rightZ)>3.6)continue;
   // The building front follows the street, not the plane of the camera.
   const [topX,topZ]=onPlane(h);
   const f=(hz-z)/(topZ-z);
@@ -359,6 +411,13 @@ can.addEventListener('wheel',e=>{e.preventDefault();if(fight)return;tgtLens=clam
 window.addEventListener('keydown',e=>{
  if(editing||e.metaKey||e.altKey||e.ctrlKey)return;
  if(fight){duelKey(e);return}
+ if(realm){
+  if(e.code==='KeyM'||e.code==='Escape'&&realm.active){if(!e.repeat)realm.toggle(!realm.active);return}
+  if(e.code==='KeyG'){if(!e.repeat)realm.tide();return}
+  if(e.code==='KeyC'&&!realm.active){if(!e.repeat)$('reverse').click();return}
+  if(e.code==='KeyR')realm.reset();
+  if(realm.active)return
+ }
  const walkKey=e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW'].includes(e.code);
  if(approach&&(walkKey||['Escape','KeyE','KeyQ','KeyR'].includes(e.code))){
   approach=aim=null;
@@ -383,8 +442,12 @@ Promise.all([bld.decode(),tree.decode()]).then(()=>{
  }
  texPlants=scenery(tree);texHouses=scenery(bld);texMat=tex(makeMaterial());initFigures();
  dummyDepth=tex(null,1,1,true,true);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);
- depth=fb(2048,2048,true);setCamera(0);world=makeMap();setCamera(blend);initLayout();
+ depth=fb(2048,2048,true);setCamera(0);
+ const plan=!sceneData&&!portraitStage?valleyPlan():null;
+ world=makeMap(plan);if(plan)realm=townController(plan);
+ setCamera(blend);initLayout();
  if(!sceneData)setWeather(new URLSearchParams(location.search).get('weather')==='snow'?'snow':'clear',true);
  dimensions();addEventListener('resize',dimensions);
+ if(realm)setCamera(1);
  render();$('msg').style.display='none';window.ready=true;window.dispatchEvent(new Event('scene-ready'));setTimeout(hideHint,4600);requestAnimationFrame(frame)
 }).catch(e=>{console.error(e);$('msg').textContent=e.message});

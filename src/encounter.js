@@ -15,7 +15,7 @@ for(const id of ['witch','hunter','traveler']){
  if(look)names[id]=look.name
 }
 let fight=null,approach=null;
-const enabledDuel=()=>!sceneData&&!editing&&layer>1;
+const enabledDuel=()=>!sceneData&&!editing&&layer>1&&!realm?.active&&!(realm?.zoom>.01);
 function enemyAt(e){
  if(!enabledDuel()||document.body.classList.contains('hide'))return false;
  const rect=can.getBoundingClientRect();

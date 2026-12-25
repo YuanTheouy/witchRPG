@@ -1,5 +1,7 @@
 const sharedGL=`
 uniform vec3 cam;
+// x = full valley, y = chart camera, z = flood of western mist
+uniform vec3 region;
 uniform vec2 res;
 uniform float t, eve, layer, lens, foc;
 uniform highp int pass;
@@ -12,8 +14,9 @@ const vec3 light=vec3(-.68,.77,-.57);
 vec3 sunDir(){return normalize(mix(light,vec3(.54,.74,-.82),eve));}
 vec3 shadowCoord(vec3 p){
  vec3 l=sunDir(),r=normalize(cross(l,vec3(0.,1.,0.))),u=cross(r,l);
- vec3 v=p-vec3(0,1,-4);
- return vec3(dot(v,r)/32.,dot(v,u)/25.,-dot(v,l)/65.);
+ vec3 origin=region.x>.5?vec3(cam.x,1.,cam.z):vec3(0,1,-4);
+ vec3 v=p-origin;
+ return vec3(dot(v,r)/mix(32.,79.,region.y),dot(v,u)/mix(25.,65.,region.y),-dot(v,l)/mix(65.,104.,region.y));
 }
 vec4 project(vec3 p){
  vec3 a=p-cam;
@@ -35,6 +38,12 @@ flat out highp int id;
 `+sharedGL+`
 void main(){
  id=int(uvKind.z+.1);n=norm;v=pos;c=tint;uv=uvKind.xy;
+ if(id==31){
+  float a=t*.476;
+  mat2 spin=mat2(cos(a),sin(a),-sin(a),cos(a));
+  vec2 hub=vec2(-6.3,.24);
+  v.xy=hub+spin*(v.xy-hub);n.xy=spin*n.xy;id=TIMBER;
+ }
  if(id==14){
   v.xz+=right*norm.x;
   n.x=0.;
@@ -141,6 +150,16 @@ vec3 paving(vec2 p,out float meadowMask){
   if(lane<d){street=u.yx-vec2(0.,x);d=lane;}
  }
  if(u.y< -10.)d=10.;
+ bool track=false;
+ if(region.x>.5){
+  vec3 path=texture(surface,(u+vec2(64.,48.))/vec2(128.,96.)).rgb;
+  d=1.75-2.*path.r;
+  track=path.b>.5;
+  if(u.x>41.&&path.g<.736&&path.r<.29){
+   meadowMask=.33;
+   return mix(vec3(.86,.787,.559),vec3(.595,.705,.344),smoothstep(.56,.735,path.g+.013*h(u)));
+  }
+ }
  float clump=noise(u*.57)+.27*noise(u*1.33);
  float strand=h(u);
  // Low contrast within a stand. Ragged blade tips are concentrated at
@@ -159,6 +178,7 @@ vec3 paving(vec2 p,out float meadowMask){
  if(border>1.18)return meadow;
  vec3 earth=mix(vec3(.595,.505,.342),vec3(.77,.664,.47),clump*.55+.19*strand);
  vec3 path=mix(earth,meadow,smoothstep(.66,1.18,border));
+ if(track)return path;
  vec2 grid=street*vec2(1.22,1.99)+vec2(.0,.5);
  float row=floor(grid.y);
  grid.x+=h(vec2(row,4.))+.06*(noise(u*3.)-.5);
@@ -176,6 +196,7 @@ vec3 paving(vec2 p,out float meadowMask){
  return path;
 }
 float shore(vec2 p){
+ if(region.x>.5)return (128.-texture(surface,(p+vec2(64.,48.))/vec2(128.,96.)).g*255.)/16.;
  float z=floor(p.y*2.)*.5;
  float k=z+.5;
  vec2 j=vec2(z,k);
@@ -400,6 +421,25 @@ void main(){
    base*=.83+.235*h(floor(face*2.))+.09*grain;
    if(abs(nor.y)<.5&&fract(phase*2.)<.055)base*=.664;
   }
+ }else if(id==28||id==29){
+  vec3 voxel=floor(v*9.)/9.;
+  vec2 rock=voxel.xz+vec2(.34,-.71)*voxel.y;
+  float fold=noise(rock*.46)+.27*noise(rock*1.9);
+  float seam=noise(vec2((rock.x+.4*rock.y)*1.02,voxel.y*2.29));
+  float pale=floor((fold*.65+seam*.32+.16*nor.y)*5.)*.2;
+  if(id==28){
+   base=mix(vec3(.214,.256,.284),vec3(.677,.653,.556),pale);
+   if(v.y>-.21+.121*seam)base=mix(base,vec3(.443,.57,.271),.54);
+   base*=.63+.37*smoothstep(-1.79,-.19,v.y);
+  }else{
+   vec3 shale=mix(vec3(.188,.239,.32),vec3(.674,.673,.645),pale);
+   vec3 tundra=mix(vec3(.155,.328,.257),vec3(.566,.605,.33),pale);
+   base=mix(shale,tundra,smoothstep(.41,.88,nor.y+.28*fold-.104*v.y));
+   bool holy=v.z>19.&&v.x> -17.;
+   float cap=smoothstep(.27,.48,(v.y-(holy?7.5:8.5))*.094+nor.y*.431+.33*fold-.18);
+   base=mix(base,mix(vec3(.727,.816,.904),vec3(1.025,1.023,.948),pale),cap);
+   if(holy)base*=vec3(1.09,1.046,.967);
+  }
  }else if(id==STONE){
   vec3 p=floor(v*21.)/21.;
   vec2 u=abs(nor.y)>.5?p.xz:vec2(p.x+p.z,p.y);
@@ -433,6 +473,19 @@ void main(){
  }
  bool lit=layer>2.5;
  float shade=lit?shadow(v):1.;
+ if(id==30){
+  vec2 u=floor(uv*vec2(53.,22.))/vec2(53.,22.);
+  float t0=u.y-4.37*t;
+  float fall=noise(vec2(u.x*10.2,t0*.92));
+  float fine=noise(vec2(u.x*48.,t0*1.46));
+  float streak=noise(vec2(u.x*17.+.18*sin(2.15*t+u.y),u.y*.71-t*2.65));
+  float froth=min(abs(u.y-6.38),abs(u.y-13.14));
+  float foam=1.-smoothstep(.29,1.47,froth+.57*fall-.52*fine);
+  float pale=foam+.24*pow(abs(u.x),4.)+smoothstep(.51,.84,.53*streak+.34*fall+.28*fine);
+  vec3 c=mix(vec3(.17,.494,.647),vec3(.533,.83,.847),.57*streak+.43*fine);
+  c=mix(c,vec3(.947,1.,.967),min(1.,pale));
+  col=vec4(reveal(c*mix(vec3(1.),vec3(.46,.66,.89),eve)),1.);return;
+ }
  if(id==4){
   if(!lit){col=vec4(.275,.517,.534,1.);return;}
   vec2 p=floor(v.xz*21.)/21.;
@@ -440,6 +493,10 @@ void main(){
   // Quantise after rotation so the narrow highlights stay horizontal.
   vec2 stream=vec2(dot(v.xz,right),along(v));
   stream=floor(stream*vec2(21.,14.))/vec2(21.,14.);
+  if(region.x>.5){
+   vec2 flow=normalize(mix(vec2(-.14,-1.),vec2(1.,.08),smoothstep(-1.,7.,p.x)*smoothstep(7.,14.,-p.y)));
+   stream-=t*.558*vec2(dot(flow,right),dot(flow,vec2(-right.y,right.x)));
+  }
   float swell=noise(vec2(stream.x*1.53-.32*t,stream.y*8.-t*1.18));
   float ripple=noise(vec2(stream.x*3.+t*.23,stream.y*17.-t*1.76));
   float edge=bank+.13*(swell-.48)+.05*sin(.98*t+p.y*2.);
@@ -452,7 +509,15 @@ void main(){
    float drops=rain>.01?rings(p)*rain:0.;
    vec3 reflection=texture(reflected,st+vec2((ripple-.5)*.006,(swell-.5)*.021+drops*.018)).rgb;
    w=mix(w,reflection,.217+.085*(1.-shallows));
+   if(region.x>.5){
+    float coast=smoothstep(42.,51.,p.x);
+    w=mix(w,mix(vec3(.204,.675,.685),vec3(.086,.325,.493),smoothstep(1.,12.,bank)),.81*coast);
+    float surf=1.-smoothstep(.064,.22,abs(fract((bank-.44*t+.3*ripple)*.441)-.46));
+    w+=coast*surf*vec3(.22,.281,.208)*(1.-smoothstep(0.,6.,bank));
+    w=mix(w,vec3(.196,.623,.701)+.105*bed,.7*region.y);
+   }
    float under=1.-smoothstep(1.19,2.,abs(v.z));
+   if(region.x>.5)under*=1.-smoothstep(4.,4.8,abs(v.x));
    w*=mix(vec3(.57,.741,.818),vec3(1.),shade*(1.-under));
    float glint=step(.827,swell*.77+ripple*.23)*(.25+.34*noise(p*.86))*shade*(1.-under);
    w+=vec3(.85,.97,.845)*glint*(1.-rain);
@@ -499,7 +564,7 @@ void main(){
  }else lamps+=lamp(vec3(9.39,1.4,-4.62),.72,1.)+lamp(vec3(-13.84,1.7,-5.6),1.5,1.3)+lamp(vec3(15.5,1.55,-3.9),1.,1.12);
  lighting+=(.022+lampLevel*.74)*lamps;
  if(id==0||id==1||id==14||id>=HERB||id==LEAF||id==TWIG||id==BARK){
- float edge=smoothstep(1.95,5.9,v.z);lighting*=mix(vec3(1.),vec3(.59,.65,.77),edge);
+ float edge=region.x>.5?smoothstep(4.95,9.5,along(v-cam))*(1.-region.y):smoothstep(1.95,5.9,v.z);lighting*=mix(vec3(1.),vec3(.59,.65,.77),edge);
  }
  if(flurry>0.){
   float natural=(id>=HERB||id==LEAF||id==TWIG||id==14||id==0)?1.:.29;
@@ -541,6 +606,7 @@ void main(){
  }
  float z=-along(v-cam);
  float fog=1.-exp(-max(0.,z-3.25)*(.034+.024*rain+.036*flurry)-.055*max(0.,z-9.));
+ if(region.x>.5)fog*=1.-region.y;
  vec3 fogC=mix(mix(vec3(.785,.866,.783),vec3(.614,.739,.774),rain),vec3(.205,.316,.54),eve);
  fogC=mix(fogC,mix(vec3(.798,.868,.941),vec3(.214,.303,.506),eve),flurry);
  tint=mix(tint,fogC,fog);
@@ -560,6 +626,31 @@ out vec4 col;
 `+sharedGL+`
 float rand(vec2 a){vec3 p=fract(a.xyx*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float depthAt(vec2 uv){return 1200./(300.-292.*texture(deep,uv).r);}
+float cloudNoise(vec2 p){
+ vec2 k=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(rand(k),rand(k+vec2(1.,0.)),f.x),mix(rand(k+vec2(0.,1.)),rand(k+vec2(1.)),f.x),f.y);
+}
+// Reconstruct the world position of the nearest visible surface. Mountain
+// summits and the protected valley are outside the forest fog volume.
+vec3 mists(vec3 color,float dp){
+ vec2 plane=(st-.5)*lens*dp/reach*vec2(res.x/res.y,1.);
+ float ahead=reach-dp;
+ vec2 p=cam.xz+right*plane.x+vec2(-right.y,right.x)*(ahead*angle.y-plane.y*angle.x);
+ float y=cam.y+ahead*angle.x+plane.y*angle.y;
+ if(p.x> -14.&&p.x<51.&&abs(p.y)<32.)return color;
+ vec2 wind=p*.141-vec2(.084,.046)*t;
+ float cloud=cloudNoise(wind)*.56+.29*cloudNoise(wind*2.85+vec2(.1*t,0))+.15*cloudNoise(wind*6.4);
+ float passS=smoothstep(13.,24.,p.y);
+ float limit=mix(-30.1,-24.5,passS)+region.z*mix(5.4,7.35,passS);
+ float west=(1.-smoothstep(limit-7.,limit+1.85,p.x+3.71*(cloud-.5)))*(1.-smoothstep(-18.,-14.,p.x));
+ float north=(1.-smoothstep(-43.,-31.,p.y+4.25*cloud))*(1.-smoothstep(40.,56.,p.x));
+ float offshore=p.x+6.5*(cloud-.5)+1.45*sin(p.y*.27);
+ float sea=max(smoothstep(55.,65.,offshore),smoothstep(36.,53.,abs(p.y))*smoothstep(38.,48.,p.x));
+ float passCloud=passS*region.z*(1.-smoothstep(-19.3,-16.3,p.x+.85*(cloud-.5)));
+ float density=max(max(west,passCloud),max(north,sea))*(.59+.436*cloud)*(1.-smoothstep(1.5,9.6,y));
+ vec3 vapour=mix(vec3(.662,.781,.813),vec3(.971,.984,.926),cloud);
+ return mix(color,vapour*mix(vec3(1.),vec3(.291,.429,.641),eve),min(.984,density+.29*(1.-smoothstep(-59.,-46.,p.x))+.14*smoothstep(64.,85.,p.x)));
+}
 float streaks(vec2 p,float speed){
  p.x-=.29*p.y;
  p.y+=t*speed;
@@ -573,7 +664,7 @@ void main(){
  vec3 src=texture(pic,st).rgb;
  if(layer<2.5){col=vec4(src,1.);return;}
  float dp=depthAt(st);
- float amount=smoothstep(7.,17.,abs(dp-foc));
+ float amount=smoothstep(7.,17.,abs(dp-foc))*(1.-region.y);
  vec2 px=vec2(res.y/780.)/res;
  // Atmospheric depth, with very little blur on the playable banks.
  vec3 clr=src;
@@ -599,6 +690,10 @@ void main(){
  clr+=vec3(1.,.826,.463)*dust*smoothstep(-1.,12.,dp-foc)*(1.-rain)*(1.-eve)*(1.-flurry);
  vec2 a=st*2.-1.;
  float vignette=clamp(1.044-.092*dot(a,a),.76,1.);
+ if(region.x>.5){
+  clr=mists(clr,dp);
+  clr=mix(clr,clr*vec3(1.032,1.057,1.016),region.y);
+ }
  clr=clr*vignette+vec3(.012,.01,.027);
  if(rain>.01){
   vec2 p=floor(st/px)+vec2(cam.x*32.,-cam.z*21.);
