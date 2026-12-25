@@ -86,7 +86,7 @@ iframe,#surface,#overlay{position:absolute;inset:0;width:100%;height:100%;border
 h3{margin:0 0 13px;font-size:13px;letter-spacing:.02em;font-weight:600}
 h3 small{font-weight:400;font-size:11px}
 #mini{background:#222e32;display:block;aspect-ratio:2.22;width:100%;border-radius:6px;cursor:crosshair}
-#env{margin-top:12px}
+#env{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:5px}
 #env button{flex:1;font-size:12px;padding:0 5px;background:#252e37;border:1px solid transparent}
 #env button.sel{color:var(--mint);background:var(--wash);border-color:#467064}
 #env .ico{height:15px;width:15px}
@@ -180,7 +180,7 @@ footer{border-top:1px solid var(--line);color:var(--muted);font-size:11px}
  </div>
  <aside id="right">
   <section><h3 class="row">地图概览 <small>点击定位</small></h3><canvas id="mini" width="528" height="238"></canvas>
-  <div id="env" class="bar"><button id="day" data-i="sun">斜阳</button><button id="dusk" data-i="moon">暮蓝</button><button id="rain" data-i="rain">细雨</button></div></section>
+  <div id="env" class="bar"><button id="day" data-i="sun">斜阳</button><button id="dusk" data-i="moon">暮蓝</button><button id="rain" data-i="rain" title="再次点击放晴">细雨</button><button id="snow" data-i="snow" title="再次点击放晴">飘雪</button></div></section>
   <section id="properties"></section>
   <section id="tips"></section>
  </aside>

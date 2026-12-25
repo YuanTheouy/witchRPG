@@ -145,7 +145,7 @@ function initLayout(){
  document.title=sceneData.name;
  document.querySelector('#loc b').textContent=sceneData.name;
  if(sceneData.dusk){switchLight();eve=1}
- if(sceneData.rain){switchRain();rain=1}
+ mapWeather(sceneData);
 }
 function walkable(x,z){
  if(Math.abs(x)>20.5||Math.abs(z)>8.5)return false;

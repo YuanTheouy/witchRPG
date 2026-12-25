@@ -141,13 +141,12 @@ function advance(){
  }
  lookX=mix(lookX,p.x*mix(.96,1,blend),q);
  lookZ=mix(lookZ,p.z*mix(.62,.87,blend),q);
- rain=mix(rain,rainy?1:0,1-Math.exp(-dt*1.9));
+ advanceWeather(dt);
  lens=mix(lens,tgtLens,q);eve=mix(eve,blue?1:0,1-Math.exp(-dt*3.3));
  animateFigures();
  let text=p.x< -11?'松林驿道':p.x< -4.6?'西堤':p.x<4.6?'西桥':p.x<12?'旅店前街':'北门巷';
  if($('locName').textContent!==text)$('locName').textContent=text
 }
-let rainy=false,rain=0;
 let shadows,sparks;
 function animate(){
  for(const p of [player,...townies]){
@@ -157,13 +156,13 @@ function animate(){
  if(aim){let [x,z]=aim.at(-1);shadow(x,foot(x,z)+.035,z,.24+.035*Math.sin(time*6),.23,1,12)}
  shadows=mesh(shadows);
  for(let [x,y,z] of lanterns){
-  const light=Math.max(eve,rain*.56);
+  const light=Math.max(eve,rain*.56,flurry*.84);
   const d=.50+1.24*light+.035*Math.sin(7*time+x);
   card(x,y-d/2,z+.04,d,d,10,mul([1.4,.62,.135],.10+light),[-1,-1,1,1]);
  }
  for(let i=0;i<340;i++){
   const x=24*Math.sin(i*55.73)+Math.sin(time*.32+i)*.55,z=-3+11*Math.sin(31.45*i),y=1.21+1.6*Math.cos(time*.34+i*152.4);
-  const f=Math.max(0,Math.sin(time*1.7+223*i))*eve*(1-rain);
+  const f=Math.max(0,Math.sin(time*1.7+223*i))*eve*(1-rain)*(1-flurry);
   if(f>.13)card(x,y,z,.047+.061*f,.049+.069*f,13,mul([2.07,1.49,.69],f),[-1,-1,1,1]);
  }
  sparks=mesh(sparks);
@@ -194,7 +193,7 @@ function params(p,b,pass){
  G.uniform2f(loc(p,'right'),rightX,rightZ);
  G.uniform2f(loc(p,'angle'),tilt,rise);
  G.uniform1i(loc(p,'pass'),pass);
- for(let [k,v] of Object.entries({t:time,eve,layer,lens:lens*scale,rain,reach,foc:reach-((player.z-cz)*rightX-(player.x-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
+ for(let [k,v] of Object.entries({t:time,eve,layer,lens:lens*scale,rain,flurry,snowpack,reach,foc:reach-((player.z-cz)*rightX-(player.x-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
  if(p===scene){
   layoutParams(p);
   bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);
@@ -246,7 +245,9 @@ function render(){
  G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
  if(layer===3)draw(world.ao);if(layer>1)draw(shadows);
  G.blendFunc(G.SRC_ALPHA,G.ONE);if(layer===3)draw(sparks);
- G.disable(G.BLEND);G.depthMask(true);drawCorners();drawHearts();
+ G.disable(G.BLEND);G.depthMask(true);drawCorners();
+ if(layer===3&&flurry>.001)drawSnow();
+ drawHearts();
  if(editing)drawPreview();
  G.disable(G.DEPTH_TEST);params(post,null,3);
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
@@ -263,13 +264,7 @@ function frame(ms){
 function hideHint(){$('info').style.opacity=0}
 function setLayer(i){if(i===1)endPat();layer=i;$('view').lastElementChild.textContent=['','地形','布景','光影'][layer];hideHint()}
 function switchLight(){blue=!blue;$('lamp').lastElementChild.textContent=blue?'暮蓝':'斜阳';setLayer(3)}
-function switchRain(){
- rainy=!rainy;
- $('weather').setAttribute('aria-pressed',String(rainy));
- $('weather').lastElementChild.textContent=rainy?'细雨':'晴';
- setLayer(3)
-}
-$('weather').onclick=switchRain;
+$('weather').onclick=switchWeather;
 function switchCamera(){
  endPat();
  streetView=!streetView;
@@ -327,7 +322,7 @@ window.addEventListener('keydown',e=>{
  if(e.code==='Space'&&document.activeElement.tagName==='BUTTON')return;
  if(e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW','ShiftLeft'].includes(e.code)){movingKeys.add(e.code);hideHint();e.preventDefault();return}
  if(e.repeat)return;
- let fn={KeyQ:turnAround,KeyE:()=>startPat(townies[nextFriend]),Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{endPat();aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=openingLens()}}[e.code];
+ let fn={KeyQ:turnAround,KeyE:()=>startPat(townies[nextFriend]),Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchWeather,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{endPat();aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=openingLens()}}[e.code];
  if(fn){fn();e.preventDefault()}
 });
 window.addEventListener('keyup',e=>movingKeys.delete(e.code));window.addEventListener('blur',()=>{movingKeys.clear();endPat()});
@@ -344,6 +339,8 @@ Promise.all([bld.decode(),tree.decode()]).then(()=>{
  }
  texPlants=scenery(tree);texHouses=scenery(bld);texMat=tex(makeMaterial());initFigures();
  dummyDepth=tex(null,1,1,true,true);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);
- depth=fb(2048,2048,true);setCamera(0);world=makeMap();setCamera(blend);initLayout();dimensions();addEventListener('resize',dimensions);
+ depth=fb(2048,2048,true);setCamera(0);world=makeMap();setCamera(blend);initLayout();
+ if(!sceneData)setWeather(new URLSearchParams(location.search).get('weather')==='snow'?'snow':'clear',true);
+ dimensions();addEventListener('resize',dimensions);
  render();$('msg').style.display='none';window.ready=true;window.dispatchEvent(new Event('scene-ready'));setTimeout(hideHint,4600);requestAnimationFrame(frame)
 }).catch(e=>{console.error(e);$('msg').textContent=e.message});

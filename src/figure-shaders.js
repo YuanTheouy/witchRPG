@@ -130,6 +130,7 @@ void main(){
  if(layer>2.5){
   vec3 fill=mix(vec3(1.025,.983,.963),vec3(.676,.735,1.01),eve);
   c*=fill*mix(1.,.935,rain);
+  if(flurry>0.)c=mix(c,c*vec3(.931,.965,1.012)+vec3(.019,.026,.045),flurry);
   c+=vec3(.98,.61,.31)*(.055+.08*eve)*lit*max(0.,nd);
  }
  col=vec4(c,member);

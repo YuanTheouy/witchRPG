@@ -17,6 +17,7 @@ const icons={
  layers:'M2 8 12 3l10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
  plan:'M3 3h18v18H3zM11 3v8H3m13 0h5m-7 5v5',
  sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
+ snow:'M12 2v20M3.34 7l17.32 10M3.34 17l17.32-10M9 4l3 3 3-3M9 20l3-3 3 3M3.6 10.6l4-1.1-1.1-4m11 13-1.1-4 4-1.1M3.6 13.4l4 1.1-1.1 4m11-13-1.1 4 4 1.1',
  moon:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z',rain:'M6 15a4 4 0 1 1 0-8 6 6 0 0 1 12 1 3.5 3.5 0 0 1 0 7ZM9 18l-1 3m5-3-1 3m5-3-1 3',
  copy:'M8 8h13v13H8zM4 16H3V3h13v1',remove:'M3 6h18M6 6v15h12V6m-9 0V3h6v3m-5 4v7m4-7v7',
  rotate:'M20 11a8 8 0 1 1-2-5l2 2m0-6v6h-6',ok:'m4 12 5 5L20 6'
@@ -58,7 +59,7 @@ function normalise(m){
  if(!finite(m.start?.x,-20.5,20.5)||!finite(m.start?.z,-8.5,8.5))fail();
  const level={version:m.version,name:m.name.trim(),objects,tiles:cells(m.tiles,1,4),walls:cells(m.walls,1,1),
  terraces:cells(m.terraces??{},1,m.version===3?api.maxTier:1,true),stairs:cells(m.stairs??{},0,3,true),
- start:{x:m.start.x,z:m.start.z},dusk:!!m.dusk,rain:!!m.rain};
+ start:{x:m.start.x,z:m.start.z},dusk:!!m.dusk,rain:!!m.rain&&m.snow!==true,snow:m.snow===true};
  api.resolveFlights(level,true);
  return level
 }
@@ -253,7 +254,7 @@ function update(){
  $('undo').disabled=!past.length;$('redo').disabled=!future.length;
  $('mapName').value=M.name;$('count').textContent=M.objects.length;
  $('stats').textContent=M.objects.length+' 个物件';
- toggle('day',!M.dusk);toggle('dusk',M.dusk);toggle('rain',M.rain);toggle('grid',grid);toggle('snap',snap);
+ toggle('day',!M.dusk);toggle('dusk',M.dusk);toggle('rain',M.rain);toggle('snow',M.snow);toggle('grid',grid);toggle('snap',snap);
  findAll('[data-tool]').forEach(b=>b.classList.toggle('sel',b.dataset.tool===tool));
  surface.style.cursor=space||tool==='pan'?'grab':tool==='select'?'default':'crosshair';
  $('hint').textContent=playing?'点击地面行走，按住头发轻揉，按 Esc 返回编辑。':({select:'拖动选择的物件　·　R 旋转　·　⌘D 复制　·　Delete 删除',pan:'拖动平移视野　·　滚轮缩放　·　V 返回选择',place:'单击放置　·　Shift 连续放置　·　R 旋转　·　Esc 取消',brush:'按住左键绘制地面　·　红色网格禁止通行　·　Esc 退出',start:'单击可通行地面设置出生点'})[tool];
@@ -608,8 +609,11 @@ function init(){
  $('undo').onclick=()=>restore(true);$('redo').onclick=()=>restore(false);
  $('home').onclick=home;$('in').onclick=()=>zoom(.84);$('out').onclick=()=>zoom(1/.84);$('zoomLevel').onclick=()=>zoom(18/view.lens);
  $('oblique').onclick=()=>{view.mode=0;camera()};$('plan').onclick=()=>{view.mode=1;camera()};
- for(const id of ['day','dusk','rain'])$(id).onclick=()=>{
-  if(id==='rain')M.rain=!M.rain;else M.dusk=id==='dusk';
+ for(const id of ['day','dusk','rain','snow'])$(id).onclick=()=>{
+  if(id==='rain'||id==='snow'){
+   const active=!M[id];
+   M.rain=id==='rain'&&active;M.snow=id==='snow'&&active
+  }else M.dusk=id==='dusk';
   api.environment();commit()
  };
  $('play').onclick=()=>enterPlay(!playing);

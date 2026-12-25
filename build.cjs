@@ -16,6 +16,7 @@ const parts = {
   LAYOUT: 'layout.js',
   FIGURES: 'figure-shaders.js',
   PARTY: 'party.js',
+  WEATHER: 'weather.js',
   ENGINE: 'engine.js',
 };
 const atlases = {

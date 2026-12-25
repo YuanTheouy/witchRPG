@@ -17,7 +17,7 @@ function initialMap(){
   const z=Math.floor(i/96)*.5-11.75;
   if(z<0&&z>=-6.5&&Math.abs(i%96*.5-23.75-x)<1)tiles[i]=1
  }
- return {version:1,name:'北方小城 · 西桥',objects,tiles,walls:{},terraces:{},stairs:{},start:{x:0,z:0},dusk:false,rain:false}
+ return {version:1,name:'北方小城 · 西桥',objects,tiles,walls:{},terraces:{},stairs:{},start:{x:0,z:0},dusk:false,rain:false,snow:false}
 }
 let view={x:3,z:-1.1,lens:18,mode:0},picking;
 function orient(yaw,pitch){
@@ -96,9 +96,8 @@ function thumbnails(){
  return thumbs
 }
 function environment(){
- blue=!!sceneData.dusk;rainy=!!sceneData.rain;eve=+blue;rain=+rainy;
- $('weather').lastElementChild.textContent=rainy?'细雨':'晴';
- $('weather').setAttribute('aria-pressed',String(rainy));
+ blue=!!sceneData.dusk;eve=+blue;
+ mapWeather(sceneData);
  $('lamp').lastElementChild.textContent=blue?'暮蓝':'斜阳';
  document.querySelector('#loc b').textContent=sceneData.name
 }

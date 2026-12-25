@@ -4,7 +4,7 @@ uniform vec2 res;
 uniform float t, eve, layer, lens, foc;
 uniform highp int pass;
 uniform vec2 right,angle;
-uniform float reach,rain;
+uniform float reach,rain,flurry,snowpack;
 float along(vec3 a){return dot(a.xz,vec2(-right.y,right.x));}
 const int ROOF=15,STONE=16,BARK=17,LEAF=18,TWIG=19,TIMBER=20;
 const vec3 light=vec3(-.68,.77,-.57);
@@ -113,7 +113,7 @@ float verge(vec2 p,float d,float original){
  return mix(d,1.82-1.78*lane,smoothstep(.0,.27,strength));
 }
 // Chip the corners and break up the rhythm of the path as it runs into the grass.
-vec3 paving(vec2 p){
+vec3 paving(vec2 p,out float meadowMask){
  vec2 u=floor(p*22.)/22.;
  vec2 street=vec2(u.x,u.y-.12*sin(u.x*1.4));
  float d=abs(street.y);
@@ -141,6 +141,7 @@ vec3 paving(vec2 p){
  meadow*=.99+.028*strand;
  if(strand>.98)meadow*=1.12;
  float border=d+.38*(noise(u*2.)-.5)+.29*(strand-.5)+.37*(noise(u*.65)-.5);
+ meadowMask=smoothstep(.52,1.12,border);
  if(border>1.18)return meadow;
  vec3 earth=mix(vec3(.595,.505,.342),vec3(.77,.664,.47),clump*.55+.19*strand);
  vec3 path=mix(earth,meadow,smoothstep(.66,1.18,border));
@@ -214,7 +215,58 @@ vec3 court(int mask){
  }
  return rock;
 }
+// Stable in world space. The packed centre of a path or plank stays
+// legible as the softer edges fill in. Vertical walls and glass stay bare.
+vec3 settled(vec3 tint,vec3 base,vec3 normal,float shade,float meadow,vec3 lamps){
+ if(snowpack<=0.||id==6||id==11||id==9)return tint;
+ float up=normal.y;
+ bool canopy=id==LEAF||id==TWIG;
+ if(!canopy&&up<.16)return tint;
+ vec3 grid=floor(23.*v)/23.;
+ vec2 p=grid.xz+vec2(.42,-.59)*grid.y;
+ float grain=h(p);
+ float drift=.54*noise(p*1.27)+.25*noise(p*4.03)+.21*grain;
+ float hold=smoothstep(.27,.93,up);
+ float veil=.15;
+ float amount=.98;
+ if(id==0){
+  hold=.26+.79*meadow;
+  veil=mix(.22,.68,meadow);
+ }else if(id==2&&abs(v.x)<4.55&&abs(v.z)<1.29&&v.y<.34){
+  // The bridge is swept down the centre, leaving drifts by both ropes.
+  float rim=smoothstep(.28,1.02,abs(v.z+.107*sin(1.7*v.x))+.27*(noise(grid.xz*1.88)-.5));
+  hold*=.19+.84*rim;
+  veil=.08+.36*rim;
+ }else if(id==ROOF){
+  // Exposed eaves and the lee faces keep some red tiles visible.
+  hold=.50+.53*up;
+  vec2 tile=floor(uv*vec2(4.11,4.36));
+  drift+=.145*(noise(tile)-.47)-.24*(1.-smoothstep(0.,.57,uv.y));
+  veil=.32;amount=.925;
+ }else if(canopy){
+  hold=smoothstep(-.08,.62,up)*.89;
+  drift+=.1*(noise(p*8.7)-.45);
+  veil=.075;
+ }else if(id==14){
+  hold=.12+.71*smoothstep(.18,.67,value(base));
+  veil=.14;
+ }else if(id==21||id==23){
+  hold*=id==23?.41:.57;
+  veil=.25;amount=.79;
+ }
+ float cover=smoothstep(.61,.78,drift+.59*hold-.76*(1.-snowpack));
+ cover=mix(veil*hold,1.,cover)*amount*smoothstep(0.,.24,snowpack);
+ // Preserve small-scale relief and the amber falloff around the lanterns.
+ float sun=clamp(.1+shade*(.35+.57*max(0.,dot(normal,sunDir()))),0.,1.);
+ vec3 ice=mix(vec3(.596,.71,.846),vec3(1.,.983,.946),sun);
+ ice=mix(ice,mix(vec3(.271,.357,.57),vec3(.642,.774,.943),sun),eve);
+ ice*=.886+.115*clamp(value(base)*1.35,0.,1.)+.066*(grain-.42);
+ ice+=vec3(.6,.71,.86)*step(.986,grain)*(.08+.12*sun);
+ ice+=lamps*vec3(.89,.66,.32)*(.38+.62*eve);
+ return mix(tint,ice,cover);
+}
 void main(){
+ float meadow=0.;
  vec3 base=c;
  if(scatter&&(id==3||id==14)&&texture(surface,(v.xz+vec2(24.,12.))/vec2(48.,24.)).b>.5)discard;
  if(id==6||id==14){
@@ -297,7 +349,7 @@ void main(){
  }else if(id==TIMBER){
   base*=.91+.146*h(floor(v.xz*12.+v.y*3.));
  }else if(id==0){
-  base*=paving(v.xz);
+  base*=paving(v.xz,meadow);
  }else if(id==1||id==9){
   vec3 rock=tex(id==1?1:3,uv);
   base*=mix(vec3(.235,.255,.26),vec3(.64,.604,.50),floor(value(rock)*5.)*.22);
@@ -372,7 +424,7 @@ void main(){
   diffuse=.234+.513*diffuse;
   shade=.34+.66*shade;
  }
- float lampLevel=max(eve,.62*rain);
+ float lampLevel=max(eve,max(.62*rain,.86*flurry));
  vec3 amb=mix(vec3(.543,.638,.761),vec3(.319,.386,.61),eve);
  vec3 direct=mix(vec3(.72,.634,.456),vec3(.38,.426,.61),eve);
  float canopy=noise(floor((v.xz+vec2(-.3,.38)*v.y)*12.)/29.+vec2(2.1,-.81)+.027*t);
@@ -390,6 +442,11 @@ void main(){
  if(id==0||id==1||id==14||id==LEAF||id==TWIG||id==BARK){
  float edge=smoothstep(1.95,5.9,v.z);lighting*=mix(vec3(1.),vec3(.59,.65,.77),edge);
  }
+ if(flurry>0.){
+  float natural=(id==LEAF||id==TWIG||id==14||id==0)?1.:.29;
+  base=mix(base,mix(base,vec3(value(base)),.59*natural)*vec3(.85,.92,1.03),flurry);
+  lighting*=mix(vec3(1.),vec3(.86,.946,1.06),flurry);
+ }
  vec3 tint=base*lighting;
  if(id==11)tint=mix(vec3(.975,.855,.557),c,lampLevel);
  if((id==0||id==21)&&rain>.01){
@@ -398,6 +455,7 @@ void main(){
   tint=mix(tint,vec3(.59,.736,.77)*(1.-.59*eve),.36*wet*rain);
   tint+=vec3(.32,.36,.34)*rings(puddle)*rain*(.24+.76*wet);
  }
+ if(snowpack>0.)tint=settled(tint,base,nor,shade,meadow,lamps);
  // Pane masks are in atlas pixels. Keep the beams, sign and planters dark.
  if(id==6&&lampLevel>.001){
   vec2 u=uv*vec2(1448.,1086.);
@@ -418,8 +476,9 @@ void main(){
   tint+=vec3(1.19,.679,.193)*lampLevel*glass;
  }
  float z=-along(v-cam);
- float fog=1.-exp(-max(0.,z-3.25)*(.034+.024*rain)-.055*max(0.,z-9.));
+ float fog=1.-exp(-max(0.,z-3.25)*(.034+.024*rain+.036*flurry)-.055*max(0.,z-9.));
  vec3 fogC=mix(mix(vec3(.785,.866,.783),vec3(.614,.739,.774),rain),vec3(.205,.316,.54),eve);
+ fogC=mix(fogC,mix(vec3(.798,.868,.941),vec3(.214,.303,.506),eve),flurry);
  tint=mix(tint,fogC,fog);
  if(pass==6)tint=mix(tint,vec3(.48,.96,.8),.23);
  col=vec4(tint,opacity);
@@ -473,7 +532,7 @@ void main(){
  float shaft=st.x+.37*st.y+cam.x*.015;
  float gleam=exp(-pow(abs(shaft-.62)*4.,2.));
  float dust=(.042+.065*pow(max(0.,sin(33.*shaft+.08*sin(.27*t))),4.))*gleam;
- clr+=vec3(1.,.826,.463)*dust*smoothstep(-1.,12.,dp-foc)*(1.-rain)*(1.-eve);
+ clr+=vec3(1.,.826,.463)*dust*smoothstep(-1.,12.,dp-foc)*(1.-rain)*(1.-eve)*(1.-flurry);
  vec2 a=st*2.-1.;
  float vignette=clamp(1.044-.092*dot(a,a),.76,1.);
  clr=clr*vignette+vec3(.012,.01,.027);
