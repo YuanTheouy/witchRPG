@@ -43,10 +43,10 @@ function verify(){
   const checkFormation=()=>{
    assert.equal(fight.phase,'ready');assert(!fight.reel);
    const {formation,enemies}=fight.roster;
-   assert.equal(formation.join(),squadPlan.order.slice(0,3).join());
-   assert(team[squadPlan.order[3]].gone);
+   assert.equal(formation.join(),squadPlan.order.join());
+   assert.equal(formation.length,4);assert(formation.every(id=>!team[id].gone&&team[id].fade===0));
    for(const ids of [formation,enemies]){
-    for(let i=1;i<3;i++){
+    for(let i=1;i<ids.length;i++){
      const p=team[ids[i]],q=team[ids[i-1]];
      assert(Math.abs(p.z-q.z)>.45);
      assert(ids===formation?p.x<q.x:p.x>q.x)
@@ -62,7 +62,6 @@ function verify(){
     tick();
     const {f,dt:t}=fight.frame;
     for(const [id,p] of Object.entries(team)){
-     if(f.before[id].bench){assert(p.gone);continue}
      assert(Math.abs(p.z)<.92,'stays on bridge during '+f.key);
      const delta=f.blows.filter(e=>e.id===id&&e.at<=t).reduce((n,e)=>n+e.amount,0);
      assert.equal(p.hp,f.before[id].hp+delta)
@@ -74,19 +73,18 @@ function verify(){
   checkFormation();
   actDuel();tick();actDuel();
   const elapsed=fight.elapsed;tick();assert.equal(fight.elapsed,elapsed);
-  seekAction(2);tick();assert.equal(team.b.hp,21);assert.equal(fight.frame.f.after.hunter.pp,1);
-  seekAction(1);tick();assert.equal(team.b.hp,32);assert.equal(fight.frame.f.after.hunter.pp,2);
+  seekAction(2);tick();assert.equal(team.b.hp,28);assert.equal(fight.frame.f.after.hunter.pp,1);
+  seekAction(1);tick();assert.equal(team.b.hp,39);assert.equal(fight.frame.f.after.hunter.pp,2);
   actDuel();if(fps===20)changeRate();
-  finish('loss',1);
+  finish('win',3);
   regroup();until('ready');
   squadPlan.rules.hunter[1].c1='later';
-  actDuel();finish('win',3);assert.equal(fight.previous.reel.survivors.length,1);
-  regroup();until('ready');swap(2,3);
-  actDuel();finish('win',2);
+  actDuel();finish('win',4);assert.equal(fight.previous.reel.survivors.length,3);
+  regroup();until('ready');swap(0,3);
+  assert.equal(fight.roster.formation[0],'traveler');
   regroup();until('ready');setEnemy(1);until('ready');checkFormation();
-  actDuel();finish('loss',2);
-  regroup();until('ready');swap(1,2);
-  actDuel();finish('win',3);
+  for(const id of B.heroes)squadPlan.rules[id]=[];
+  actDuel();assert.equal(fight.reel.ended,'loss');finish('loss',fight.reel.survivors.length);
   leaveDuel();until(undefined);
   for(const [k,v] of Object.entries(camera))assert(Math.abs(cameraState()[k]-v)<1e-8);
   for(const [id,p] of Object.entries(team)){

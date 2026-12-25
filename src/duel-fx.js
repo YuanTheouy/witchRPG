@@ -29,7 +29,7 @@ function drawDuel(){
  if(d.phase==='play')paintSkill(d.frame,r,size);
  for(const [id,p] of Object.entries(team)){
   const before=f.before[id];
-  if(before.bench||p.gone||p.fade>0||before.hp===0)continue;
+  if(p.gone||p.fade>0||before.hp===0)continue;
   const {x,y,unit}=anchorAt(p,1.23,r);
   const w=Math.min(unit*.72,76*size),h=Math.max(3,4*size),friend=before.friend;
   const hp=prep||p.hp==null?before.hp:p.hp;
@@ -48,7 +48,7 @@ function drawDuel(){
    ink.font='600 '+clamp(size*14,10,21)+'px system-ui,sans-serif';
    ink.lineWidth=2.5;ink.strokeStyle='#131121d0';ink.lineJoin='round';
    const label=(text,dy)=>{ink.strokeText(text,0,dy);ink.fillText(text,0,dy)};
-   if(prep)label((friend?['前 · ','中 · ','后 · '][seat]:'')+names[id],-8);
+   if(prep)label((friend?(seat+1)+' · ':'')+names[id],-8);
    else if(hp>0){
     const status=[state.broken?'破甲':'',state.wet?'潮湿':''].filter(Boolean).join(' ');
     label(String(hp),-6);

@@ -1,7 +1,8 @@
 // Edits only affect the next encounter. The report reads immutable event data.
 const book=$('book');
 let sheet='',bookActor='knight',undoPlan=null,bookNote='';
-const squadKey='west-bridge-tactics-1';
+const squadKey='west-bridge-tactics-2';
+let readNote='';
 const copyPlan=p=>JSON.parse(JSON.stringify(p));
 function options(labels,chosen,keys=Object.keys(labels)){
  return keys.map(k=>'<option value="'+k+'"'+(k===chosen?' selected':'')+'>'+clean(labels[k])+'</option>').join('')
@@ -25,8 +26,12 @@ function actButton(action,name,title,disabled=false){
 function tacticRow(id,r,i){
  const s=B.skills[r.key],list=squadPlan.rules[id],pool=skillSide(s);
  const control=(field,label,body)=>'<select data-field="'+field+'" aria-label="第 '+(i+1)+' 条 · '+label+'">'+body+'</select>';
- const filter=k=>control(k,k==='c1'?'条件一':'条件二',options(B.conditions,r[k],B.filters(r.key)));
- const aims=B.targets(r.key),stat=fight.roster.units[id],costly=stat[pool]<s.cost;
+ const allowed=B.filters(r.key),prefs=allowed.filter(B.isPreference);
+ const filter=k=>control(k,k==='c1'?'条件一':'条件二',
+  options(B.conditions,r[k],['any'])+
+  (prefs.length?'<optgroup label="优先选择 · 找不到仍出手">'+options(B.preferences,r[k],prefs)+'</optgroup>':'')+
+  '<optgroup label="必须满足 · 否则跳过">'+options(B.conditions,r[k],allowed.filter(c=>c!=='any'&&!B.isPreference(c)))+'</optgroup>');
+ const stat=fight.roster.units[id],costly=stat[pool]<s.cost;
  const impossible=[r.c1,r.c2].some(c=>c==='pp3'&&stat.pp<3||c==='pp2'&&stat.pp<2||c==='ap2'&&stat.ap<2);
  const notes=costly?'点数上限不足':impossible?'条件超过点数上限':'';
  const n=B.value(id,r.key);
@@ -34,7 +39,6 @@ function tacticRow(id,r,i){
   '<button class="switch" data-op="toggle" aria-pressed="'+r.on+'" title="启用或停用第 '+(i+1)+' 条">'+(i+1)+'</button>'+
   '<div class="move">'+control('key','技能',moveMenu(r.key))+'</div>'+
   filter('c1')+filter('c2')+
-  (aims.length?control('aim','优先目标',options(B.aims,r.aim,aims)):'<span class="lock">'+(s.area?'全体':'事件目标')+'</span>')+
   '<div class="rowActions">'+actButton('up','↑','上移',i===0)+actButton('down','↓','下移',i===list.length-1)+
   actButton('copy','⧉','复制本条',list.length>=B.limit)+actButton('remove','×','移除本条')+'</div>'+
   '<small>'+(!r.on?'<b>已停用</b>　':'')+'<em class="'+pool+'">'+B.windows[s.phase]+'</em>　'+
@@ -47,16 +51,17 @@ function lineupStats(id){
 function skillSheet(){
  const id=bookActor,list=squadPlan.rules[id];
  return '<div class="allies">'+squadPlan.order.map((k,i)=>'<button class="'+k+'" data-actor="'+k+'" aria-pressed="'+(id===k)+'"><i>'+
-  ['前','中','后','备'][i]+'</i>'+who(k)+'</button>').join('')+'</div>'+
+  (i+1)+'</i>'+who(k)+'</button>').join('')+'</div>'+
   '<div class="spec">'+lineupStats(id)+'<label>饰品 <select id="charm" aria-label="饰品">'+options(B.charms,squadPlan.charms[id])+'</select></label></div>'+
-  '<p class="guide">按速度轮流行动。每个时机从上往下找第一条可用指令，两个条件须同时满足。点序号可停用。</p>'+
-  '<div class="columns"><span>顺序</span><span>技能与消耗</span><span>条件一</span><span>条件二</span><span>优先目标</span><span>调整指令</span></div>'+
+  (bookNote?'<p class="notice" role="status">'+clean(bookNote)+'</p>':'')+
+  '<p class="guide">从上往下执行第一条可用指令。先筛必须满足的条件，再按偏好选人。两项都选优先时，第二项用于打破并列。点序号可停用。</p>'+
+  '<div class="columns"><span>顺序</span><span>技能与消耗</span><span>条件一</span><span>条件二</span><span>调整指令</span></div>'+
   list.map((r,i)=>tacticRow(id,r,i)).join('')+
   (!list.length?'<p>没有指令，本人会待机。</p>':'')+
   '<div class="spec"><button class="add" data-op="add" '+(list.length>=B.limit?'disabled':'')+'>＋ 添加指令　'+list.length+'/'+B.limit+'</button>'+
   '<span class="guide">AP 用于主动技，PP 用于被动技。整场不自动补充。</span></div>'+
   '<div class="bookFoot"><div>'+actButton('reset','还原此人','还原此人技能和饰品')+actButton('undo','撤销','撤销上一次编辑',!undoPlan)+'</div>'+
-  '<span role="status">'+clean(bookNote)+'</span><div>'+actButton('read','读取','读取这台设备上的编成')+actButton('save','保存编成','把当前队伍、饰品和指令保存到本机')+'</div></div>'
+  '<div>'+actButton('read','读取','读取这台设备上的编成')+actButton('save','保存编成','把当前队伍、饰品和指令保存到本机')+'</div></div>'
 }
 function intelSheet(){
  const p=squadPlan,enemy=B.dangers[p.mode];
@@ -66,8 +71,7 @@ function intelSheet(){
  enemy.order.map((id,i)=>'<div class="boon"><b>'+['前','中','后'][i]+'　'+who(id)+'</b>　'+lineupStats(id)+
   enemy.rules[id].map((r,j)=>{
    const s=B.skills[r.key];
-   const criteria=[r.c1,r.c2].filter(k=>k!=='any').map(k=>B.conditions[k]);
-   if(B.targets(r.key).length)criteria.push(B.aims[r.aim]);
+   const criteria=[r.c1,r.c2].filter(k=>k!=='any').map(B.describe);
    return '<p>'+(j+1)+'　'+price(s)+'　'+moveName(id,r.key)+'　'+B.windows[s.phase]+(criteria.length?' · '+criteria.join(' · '):'')+'<small>'+s.info+'</small></p>'
   }).join('')+'</div>').join('')+
  '<p class="guide">目标在行动时重新选择。同速时我方先，同一侧按队列从前到后。每次吟唱或单体攻击前最多一人打断或防护，命中后每人最多响应一次。被动技不会再触发被动技。</p>'
@@ -114,7 +118,7 @@ function renderBook(){
 }
 function openBook(which){
  if(!fight||(which==='log'?!finished():fight.phase!=='ready'))return;
- sheet=which;bookNote='';
+ sheet=which;bookNote=readNote;readNote='';
  bookActor=squadPlan.order[fight.selected>=0?fight.selected:0];
  if(fight.selected>=0){fight.selected=-1;duelUI()}
  $('bookTitle').textContent={skills:'战术编程',intel:'敌方行动',log:'战斗记录'}[which];
@@ -126,14 +130,6 @@ function refreshProgram(){
  fight.roster=B.init(squadPlan);
  fight.frame.f.before=fight.frame.f.after=fight.roster.units;
  renderBook();duelUI()
-}
-function validSquad(p){
- const own=(o,k)=>typeof k==='string'&&Object.hasOwn(o,k);
- return Array.isArray(p?.order)&&p.order.length===4&&B.heroes.every(id=>
-  p.order.includes(id)&&own(B.charms,p.charms?.[id])&&Array.isArray(p.rules?.[id])&&p.rules[id].length<=B.limit&&
-  p.rules[id].every(r=>r&&own(B.skills,r.key)&&!B.skills[r.key].enemy&&typeof r.on==='boolean'&&
-   B.filters(r.key).includes(r.c1)&&B.filters(r.key).includes(r.c2)&&own(B.aims,r.aim)&&
-   (!B.targets(r.key).length||B.targets(r.key).includes(r.aim))))
 }
 $('sheets').onclick=e=>{
  const b=e.target.closest('button');
@@ -151,10 +147,11 @@ $('sheets').onclick=e=>{
    if(op==='save'){
     localStorage.setItem(squadKey,JSON.stringify(squadPlan));bookNote='已保存到本机'
    }else{
-    const saved=JSON.parse(localStorage.getItem(squadKey));
-    if(validSquad(saved)){
-     undoPlan=copyPlan(squadPlan);
-     squadPlan={order:saved.order,rules:saved.rules,charms:saved.charms,mode:squadPlan.mode};
+    const raw=localStorage.getItem(squadKey)??localStorage.getItem('west-bridge-tactics-1');
+    const saved=B.readPlan(JSON.parse(raw),squadPlan.mode);
+    if(saved){
+     undoPlan=copyPlan(squadPlan);squadPlan=saved.plan;
+     if(saved.omitted)readNote='旧编成中有 '+saved.omitted+' 条已占满两格，保留原条件，未带入额外偏好。原存档仍保留。';
      editOnReady=id;book.close();regroup();return
     }
     bookNote='没有可读取的编成'
@@ -191,9 +188,8 @@ $('sheets').onchange=e=>{
   const i=+e.target.closest('[data-line]').dataset.line,r=squadPlan.rules[id][i];
   r[field]=value;
   if(field==='key'){
-   const allowed=B.filters(value),aims=B.targets(value);
+   const allowed=B.filters(value);
    for(const k of ['c1','c2'])if(!allowed.includes(r[k]))r[k]='any';
-   if(!aims.includes(r.aim))r.aim=aims[0]||'first'
   }
   focus='[data-line="'+i+'"] [data-field="'+field+'"]'
  }else if(e.target.id==='charm')squadPlan.charms[id]=value;

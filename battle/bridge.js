@@ -42,23 +42,28 @@ const BridgeBattle=(()=>{
   knight:'目标为骑士',witch:'目标为月亮',hunter:'目标为雪',traveler:'目标为花',
   a:'目标为枪卫',b:'目标为刺客',c:'目标为咒术师'
  };
- const aims={first:'最前方',last:'最后方',low:'生命最低',ratio:'血量比例最低',high:'生命最高',
-  magic:'魔力最高',fast:'速度最快',broken:'破甲优先',wet:'潮湿优先',self:'自己优先'};
- const rule=(key,c1='any',c2='any',aim='first')=>({key,c1,c2,aim,on:true});
+ const preferences={
+  preferFirst:'队首优先',preferLast:'队尾优先',preferLow:'生命最低优先',preferRatio:'生命比例最低优先',
+  preferHigh:'生命最高优先',preferMagic:'魔力最高优先',preferFast:'速度最快优先',
+  preferBroken:'破甲优先',preferWet:'潮湿优先',preferSelf:'自己优先'
+ };
+ const isPreference=k=>Object.hasOwn(preferences,k);
+ const describe=k=>isPreference(k)?preferences[k]:conditions[k];
+ const rule=(key,c1='any',c2='any')=>({key,c1,c2,on:true});
  const dangers=[
   {title:'枪阵',order:['a','b','c'],hint:'枪卫贯穿前两人，刺客找魔力最高者，咒术师吟唱群攻。',
-   rules:{a:[rule('spear'),rule('counter')],b:[rule('ambush','any','any','magic')],
-    c:[rule('flame','many'),rule('fire','any','any','low')]}},
+   rules:{a:[rule('spear'),rule('counter')],b:[rule('ambush','preferMagic')],
+    c:[rule('flame','many'),rule('fire','preferLow')]}},
   {title:'伏击',order:['b','c','a'],hint:'刺客和炎矢集火队尾，枪卫会掩护咒术师。',
-   rules:{b:[rule('ambush','any','any','last'),rule('block')],c:[rule('fire','any','any','last')],
+   rules:{b:[rule('ambush','preferLast'),rule('block')],c:[rule('fire','preferLast')],
     a:[rule('cover','c'),rule('spear')]}}
  ];
  function plan(){
   return {order:heroes.slice(),mode:0,charms:Object.fromEntries(heroes.map(id=>[id,'none'])),rules:{
-   knight:[rule('cover','witch'),rule('counter','pp2'),rule('smash','intact','any','low'),rule('hit','any','any','low')],
-   witch:[rule('storm','wet2'),rule('lance','broken','any','low'),rule('bolt','any','any','low'),rule('block','half')],
-   hunter:[rule('interrupt'),rule('chase','any','any','low'),rule('shot','any','any','low'),rule('hit','any','any','low')],
-   traveler:[rule('aid','half','any','ratio'),rule('heal','half','any','ratio'),rule('rain','dry','many'),rule('bolt','any','any','low')]
+   knight:[rule('cover','witch'),rule('counter','pp2'),rule('smash','intact','preferLow'),rule('hit','preferLow')],
+   witch:[rule('storm','wet2'),rule('lance','broken','preferLow'),rule('bolt','preferLow'),rule('block','half')],
+   hunter:[rule('interrupt'),rule('chase','any','preferLow'),rule('shot','preferLow'),rule('hit','preferLow')],
+   traveler:[rule('aid','half','preferRatio'),rule('heal','half','preferRatio'),rule('rain','dry','many'),rule('bolt','preferLow')]
   }};
  }
  const limit=10;
@@ -70,12 +75,37 @@ const BridgeBattle=(()=>{
   if(s.phase==='turn')omit.push('physical','spell','thunder','group','single');
   if(s.phase==='guard')omit.push('group','single');
   if(s.phase==='cast')omit.push('physical','spell');
-  return Object.keys(conditions).filter(c=>!omit.includes(c))
+  const choices=Object.keys(conditions).filter(c=>!omit.includes(c));
+  if(s.area||['guard','cast'].includes(s.phase)||key==='counter')return choices;
+  return choices.concat(Object.keys(preferences).filter(k=>s.heal?!['preferWet','preferBroken'].includes(k):k!=='preferSelf'))
  }
- function targets(key){
-  const s=skills[key];
-  if(s.area||['guard','cast'].includes(s.phase)||key==='counter')return [];
-  return Object.keys(aims).filter(k=>s.heal?!['wet','broken'].includes(k):k!=='self')
+ // Import a copy. Two existing restrictions outrank any old third preference.
+ function readPlan(saved,mode){
+  if(!Array.isArray(saved?.order)||saved.order.length!==heroes.length||
+    !heroes.every(id=>saved.order.includes(id)))return null;
+  const p=plan();p.mode=mode;p.order=saved.order.slice();
+  let omitted=0;
+  for(const id of heroes){
+   const charm=saved.charms?.[id],list=saved.rules?.[id];
+   if(typeof charm!=='string'||!Object.hasOwn(charms,charm)||!Array.isArray(list)||list.length>limit)return null;
+   p.charms[id]=charm;p.rules[id]=[];
+   for(const r of list){
+    if(typeof r?.key!=='string'||!Object.hasOwn(skills,r.key)||skills[r.key].enemy||typeof r.on!=='boolean')return null;
+    const allowed=filters(r.key);
+    if(!allowed.includes(r.c1)||!allowed.includes(r.c2))return null;
+    const row={key:r.key,c1:r.c1,c2:r.c2,on:r.on};
+    if(r.aim!==undefined&&r.aim!=='first'){
+     if(typeof r.aim!=='string')return null;
+     const key='prefer'+r.aim[0]?.toUpperCase()+r.aim.slice(1);
+     if(!allowed.includes(key))return null;
+     if(row.c2==='any')row.c2=key;
+     else if(row.c1==='any')row.c1=key;
+     else omitted++
+    }
+    p.rules[id].push(row)
+   }
+  }
+  return {plan:p,omitted}
  }
  function value(id,key){
   const {power:p,magic:m}=stats[id];
@@ -84,20 +114,26 @@ const BridgeBattle=(()=>{
    interrupt:Math.ceil(.67*p),aid:Math.ceil(.67*m)+4,ambush:p,spear:p,flame:m,fire:m-2}[key]||0
  }
  function init(p){
-  const formation=p.order.slice(0,3),enemies=dangers[p.mode].order.slice(),units={};
+  const formation=p.order.slice(),enemies=dangers[p.mode].order.slice(),units={};
   for(const id of heroes.concat(rivals)){
    const s=stats[id],charm=p.charms[id];
    const ap=s.ap+(charm==='ap'),pp=s.pp+(charm==='pp');
    units[id]={friend:heroes.includes(id),max:s.hp,hp:s.hp,speed:s.speed+(charm==='speed'?6:0),
-    ap,pp,maxAP:ap,maxPP:pp,broken:false,wet:false,bench:id===p.order[3]};
+    ap,pp,maxAP:ap,maxPP:pp,broken:false,wet:false};
   }
   const order=formation.concat(enemies).sort((a,b)=>units[b].speed-units[a].speed);
   return {formation,enemies,units,order}
  }
- function choose(pool,aim,u){
-  const score=k=>({low:-u[k].hp,ratio:-u[k].hp/u[k].max,high:u[k].hp,fast:u[k].speed,
-   magic:stats[k].magic,broken:+u[k].broken,wet:+u[k].wet})[aim]||0;
-  return aim==='last'?pool.at(-1):pool.reduce((a,b)=>score(b)>score(a)?b:a)
+ // Strict filters run first. A preference narrows the remaining pool only
+ // when it matches. A second preference breaks ties, then seat order wins.
+ function prefer(pool,cond,id,u){
+  if(cond==='preferFirst')return [pool[0]];
+  if(cond==='preferLast')return [pool.at(-1)];
+  const score=k=>({preferLow:-u[k].hp,preferRatio:-u[k].hp/u[k].max,
+   preferHigh:u[k].hp,preferFast:u[k].speed,preferMagic:stats[k].magic,
+   preferBroken:+u[k].broken,preferWet:+u[k].wet,preferSelf:+(k===id)})[cond];
+  const best=Math.max(...pool.map(score));
+  return pool.filter(k=>score(k)===best)
  }
  function create(p){
   const {formation,enemies,units:u,order}=init(p),steps=[];
@@ -140,16 +176,17 @@ const BridgeBattle=(()=>{
     if(!r.on){row.why='已停用';continue}
     if(!possible.length){row.why='没有受伤的同伴';continue}
     let picks=possible;
-    for(const cond of [r.c1,r.c2]){
+    const clauses=[r.c1,r.c2].filter(c=>c!=='any');
+    for(const cond of clauses){
+     if(isPreference(cond))continue;
      picks=picks.filter(k=>matches(cond,id,k,ctx.source));
      if(!picks.length){row.why='不满足「'+conditions[cond]+'」';break}
     }
     if(!picks.length)continue;
     if(u[id][pool]<s.cost){row.why=label+' 不足，剩 '+u[id][pool]+'，需要 '+s.cost;continue}
-    const target=r.aim==='self'&&picks.includes(id)?id:choose(picks,r.aim,u);
-    const ids=r.key==='spear'?possible.slice(0,2):s.area?possible:[target];
-    const selected=[r.c1,r.c2].filter(c=>c!=='any').map(c=>conditions[c]);
-    if(targets(r.key).length)selected.push(aims[r.aim]);
+    for(const cond of clauses.filter(isPreference))picks=prefer(picks,cond,id,u);
+    const ids=r.key==='spear'?possible.slice(0,2):s.area?possible:[picks[0]];
+    const selected=clauses.map(describe);
     row.why=selected.join(' · ')||'时机符合';row.used=true;
     return {id,ids,key:r.key,s,pool,trace,n:row.n}
    }
@@ -254,6 +291,6 @@ const BridgeBattle=(()=>{
   const f=reel.steps[i],dt=t-f.start;
   return {f,i,dt,t,reel,label:f.key,actor:f.id,impact:dt-f.hit}
  }
- return {plan,rule,init,create,at,value,stats,skills,conditions,aims,filters,targets,dangers,heroes,rivals,windows,charms,limit};
+ return {plan,rule,init,create,at,value,stats,skills,conditions,preferences,isPreference,describe,filters,readPlan,dangers,heroes,rivals,windows,charms,limit};
 })();
 if(typeof module!=='undefined')module.exports=BridgeBattle;

@@ -59,9 +59,12 @@ function enterDuel(){
 function toSlots(roster){
  const slots={};
  for(const [ids,sign] of [[roster.formation,-1],[roster.enemies,1]]){
-  ids.forEach((id,i)=>slots[id]={x:.19+sign*(.79+i*1.22),z:sign*(i===1?.42:-.32),facing:-sign*(i===1?.86:1.01)})
+  ids.forEach((id,i)=>{
+   const friend=sign<0;
+   slots[id]={x:.19+sign*(friend?.39+i*.95:.86+i*1.17),
+    z:sign*(i%2?.41:-.34),facing:-sign*(i%2?.86:1.01)}
+  })
  }
- slots[squadPlan.order[3]]={x:-3.65,z:-.28,facing:1,fade:1};
  return slots
 }
 function moveActor(p,x,z,face){
@@ -179,7 +182,7 @@ function duelUI(){
   $('tactic').textContent=selected<0?'点两人换位  ·  连点同一人编写战术':
     names[p.order[selected]]+'　再点本人编辑，点队友换位';
   $('squad').innerHTML=p.order.map((id,i)=>{
-   const s=fight.roster.units[id],label=['前','中','后','备'][i];
+   const s=fight.roster.units[id],label=i+1;
    return '<button data-seat="'+i+'" class="member '+id+'" aria-pressed="'+(i===selected)+'"><b><i>'+label+'</i>'+who(id)+'</b><span>'+
     '<em class="ap">AP '+s.maxAP+'</em> <em class="pp">PP '+s.maxPP+'</em> 速 '+s.speed+'</span></button>'
   }).join('');
@@ -190,7 +193,7 @@ function duelUI(){
  $('round').textContent='第 '+f.round+' 轮　/　'+(done?'西桥对练':names[frame.actor]+(paid?'　'+paid:''));
  $('skill').textContent=done?({win:'战斗胜利',loss:'战斗落败',limit:'平局'}[phase]):frame.label;
  if(done){
-  $('tactic').textContent='剩余生命　我方 '+r.score[0]+'%　敌方 '+r.score[1]+'%　·　我方 '+r.survivors.length+'/3 生还';
+  $('tactic').textContent='剩余生命　我方 '+r.score[0]+'%　敌方 '+r.score[1]+'%　·　我方 '+r.survivors.length+'/'+r.formation.length+' 生还';
  }else{
   const why=f.skips?.flatMap(s=>s.trace.map(t=>({id:s.id,...t}))).find(t=>t.key==='interrupt'&&t.why.startsWith('PP'));
   const label=f.n?'第 '+f.n+' 条　':'';
@@ -216,8 +219,7 @@ function advanceDuel(){
  else if(phase==='enter')placeCamera(d.cam,focus,ease);
  else placeCamera(focus,focus,1);
  if(back||phase==='enter'||swap){
-  // Enter three separate lanes before changing the left-to-right order.
-  // A fourth actor disappears on the way out before the reserve steps in.
+  // Move into separate lanes before passing one another on the bridge.
   const k=curve(u,.13,.87),crossing=curve(u,0,.23)*(1-curve(u,.77,1));
   const crossingSides=[roster.formation,roster.enemies].map(ids=>
    ids.some(id=>Math.abs(position[id].x-d.from[id].x)>.1));
@@ -226,13 +228,12 @@ function advanceDuel(){
    const dir=Math.atan2(to.x-from.x,to.z-from.z);
    const z=mix(from.z,to.z,k),ally=roster.units[id].friend;
    const seat=(ally?roster.formation:roster.enemies).indexOf(id);
-   const lane=[0,-.77,.77][seat]*(ally?1:-1);
+   const lane=ally?[.29,-.29,.87,-.87][seat]:[0,.77,-.77][seat];
    const adjust=seat>=0&&crossingSides[ally?0:1];
    const facing=to.facing??(id==='witch'?to.dir*pi/2:id==='hunter'?-.33:.33);
    const walk=curve(u,0,.24)*(1-curve(u,.62,.94))*Math.min(1,Math.hypot(to.x-from.x,to.z-from.z));
    moveActor(p,mix(from.x,to.x,k),adjust?mix(z,lane,crossing):z,facing+walk*shortest(dir-facing));
-   const fade=to.fade?curve(u,0,.22):curve(u,.74,.99);
-   p.fade=mix(from.fade,to.fade||0,fade);p.gone=p.fade>=.999;
+   p.fade=mix(from.fade,to.fade||0,curve(u,.74,.99));p.gone=p.fade>=.999;
    p.jump=from.jump*(1-k);p.lean=(p.lean||0)*(1-k);p.nod=p.flinch=0;
   }
   if(u>=1){
@@ -258,7 +259,6 @@ function poseDuel(frame,slots){
  const beat=curve(impact,-.2,0)*(1-curve(impact,.02,.36));
  const contact=f.blows[0]?.id;
  for(const [id,p] of Object.entries(team)){
-  if(f.before[id].bench){p.gone=true;p.fade=1;p.moving=false;continue}
   const slot=slots[id],sign=f.before[id].friend?1:-1;
   let {x,z,facing}=slot;
   p.jump=p.nod=p.lean=p.fade=p.flinch=0;
@@ -274,7 +274,7 @@ function poseDuel(frame,slots){
     // Strike past a standing ally or enemy from the current lane.
     // Crossing the entire line for a melee effect would hide both health bars.
     const blocked=!leap&&Object.entries(slots).some(([k,s])=>
-     k!==id&&k!==contact&&f.before[k].hp&&!f.before[k].bench&&(s.x-x)*sign>0&&(hit.x-s.x)*sign>.08);
+     k!==id&&k!==contact&&f.before[k].hp&&(s.x-x)*sign>0&&(hit.x-s.x)*sign>.08);
     if(blocked){
      x+=sign*.32*reachOut;z+=.1*reachOut;p.jump=.055*reachOut
     }else{
