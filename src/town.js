@@ -205,31 +205,20 @@ function buildTown(plan,bridge){
   if(x>44||plan.onDeck(x,z)||channels(x,z)>.52||roads(x,z)>.79||z>21)continue;
   const r=.29+rand()*.423;
   frustum(x,z,-2.05,1.947+r*.22,r*1.07,r*.71,6,stone,28);
-  frustum(x,z,-.105+r*.22,.18,r*.72,.002,6,[.41,.54,.314],3)
+  frustum(x,z,-.105+r*.22,.106,r*.72,.002,6,[.386,.501,.321],3)
  }
  const cascades=mesh();
+ const trunks=[];
  function tree(kind,x,z,h,tone){
-  const seed=rand()*9138;
+  const seed=rand()*9138,y=slope(x,z);
   block(x,z,h*.056+.195,h*.056+.195);
-  batch(plants,x,z,h*.57,()=>{
-   if(Math.abs(x)<22&&z>-9.6&&z<7.8)woodyPlant(kind,x,z,h,0,tone,seed);
-   else if(kind===1||x< -26||z< -21){
-    // Scalloped tier silhouette kept at distance with four radial fans.
-    const y=slope(x,z);
-    frustum(x,z,y-.14,h*.643,h*.063,h*.023,6,[.438,.286,.159],BARK);
-    const c=mul(kind===2?[.956,.555,.17]:kind===0?[.49,.652,.247]:[.234,.497,.389],tone);
-    for(let k=0;k<4;k++){
-     const r=h*(.244-k*.037),rise=h*(.331-.017*k);
-     const base=y+h*(.185+.177*k);
-     const pt=(i,u,v)=>[x+Math.sin(i*tau/14+k)*u,v,z+Math.cos(i*tau/14+k)*u];
-     for(let i=0;i<14;i++){
-      const foot=i=>pt(i,r*(i%2?.804:1),base+h*(i%2?.044:-.029));
-      tri(foot(i),foot(i+1),[x,base+rise,z],unit([Math.sin((i+.5)*tau/14+k),.689,Math.cos((i+.5)*tau/14+k)]),mul(c,.798+.099*k),LEAF)
-     }
-    }
-   }else woodyPlant(kind,x,z,h,0,tone,seed)
-  });
-  if(Math.abs(z)<27&&x> -46)castShadows.push([x,.023,z,h*.303,h*.194,.57])
+  // On the forest trail, keep a narrow corridor beneath the canopy.
+  const type=x< -27&&(seed%1<.627||Math.abs(z+2)<2.42)?1:kind;
+  batch(plants,x,z,h*.69,()=>woodyPlant(type,x,z,h,y,tone,seed));
+  if(y<.06&&x> -49){
+   trunks.push([x,z,h]);
+   castShadows.push([x,.021,z,h*.254,h*.215,.46])
+  }
  }
  for(const [k,x,z,h,q] of grove.slice(0,6))tree(k,x,z,h,q);
  for(const [k,x,z,h] of [[2,-18.52,-3.7,6.37],[1,-25.1,-7.12,6.18],[0,17.52,3.21,5.83],
@@ -255,22 +244,97 @@ function buildTown(plan,bridge){
   if(x> -18&&x<3&&z> -26.51&&z< -20.9)continue;
   tree(inPass?1:fir,x,z,inPass?size*.56:size,tone)
  }
- for(let i=0;i<3740;i++){
-  const x=-48+rand()*91,z=-34+rand()*64;
-  if(channels(x,z)<.08||roads(x,z)>.874||slope(x,z)>.08||plan.solid(x,z))continue;
-  const q=rand();
-  if(q<.107){
-   const k=rand()>.38?3:4;
-   batch(details,x,z,1,()=>undergrowth(k,x,z,.414+rand()*.453,0,.89))
-  }else if(q>.365){
-   batch(details,x,z,1,()=>{
-    sward(x,z,.075+.135*rand(),[.506,.642,.282],rand,5);
-    if(q>.953)for(let i=0;i<4;i++)blossom(x+rand()*.36,0,z+rand()*.21,.164+rand()*.195,[1.28,1.15,.761],rand)
-   })
+ // Plant in drifts around moisture, trunks and field margins. Each clump
+ // has a shared direction and tapers out into grass, leaving open lawns.
+ const scatter=plantRandom(424,133);
+ const near=(x,z)=>x> -21&&x<22&&z> -9&&z<8;
+ function soil(x,z,edge){
+  const i=plan.index(x,z),field=plan.field;
+  return x<41&&z<32&&z> -34&&field[i]<edge&&field[i+1]>134&&!field[i+3]&&!plan.solid(x,z)
+ }
+ function grass(x,z,h,warm=false){
+  if(!soil(x,z,121))return;
+  const color=warm?[.578,.722,.291]:[.349,.612,.353];
+  batch(details,x,z,1,()=>sward(x,z,h,color,plantRandom(x,z),near(x,z)?5:3))
+ }
+ function drift(x,z,length,angle,size,bloom=false){
+  const rng=plantRandom(x,z),dx=Math.cos(angle),dz=Math.sin(angle);
+  const count=Math.ceil(length/(size*.915));
+  const focus=.19+.59*rng();
+  for(let j=0;j<count;j++){
+   const f=(j+.34+rng()*.27)/count;
+   const a=(f-.5)*length,b=size*(rng()-.5)*.67;
+   const u=x+dx*a-dz*b,v=z+dz*a+dx*b;
+   const h=size*(.578+.427*Math.sin(f*Math.PI))*(.864+.291*rng());
+   if(!soil(u,v,77))continue;
+   const kind=bloom&&Math.abs(f-focus)<.275?4:3;
+   const rich=near(u,v)||kind===4&&Math.abs(u)<24&&Math.abs(v)<16;
+   castShadows.push([u,.019,v,h*.869,h*.717,.413]);
+   batch(details,u,v,h*1.3,()=>undergrowth(kind,u,v,h,0,.985,u,v,rich));
+   for(const sign of [-1,1]){
+    const d=sign*(.52+.22*rng())*h;
+    grass(u-dz*d,v+dx*d,h*(.168+.197*rng()),j%2===1)
+   }
   }
  }
- for(const [x,z,h] of [[-5.36,1.86,.8],[5.29,1.98,.84],[-6.24,-2.31,.72],[10.73,-4.42,.84],[-9.06,-3.2,.67],[-7.301,-3.1,.77],[7.06,-4.7,.698]]){
-  batch(details,x,z,1,()=>undergrowth(4,x,z,h,.01,1))
+ // Keep the deck and the sight line through the west bridge clear.
+ for(const row of [
+  [-7.74,-2.88,2.07,.139,.912,1],[-7.116,-3.46,1.81,-.376,.692,1],
+  [-5.54,-2.31,1.93,.92,.826],[-5.577,2.24,2.285,-.94,.854,1],
+  [-11.576,-2.81,2.612,.083,.824,1],[-11.79,-1.87,1.611,-.083,.627,1],[-13.47,2.857,2.867,.21,.84],
+  [-16.35,-2.86,2.81,.03,.711,1],[-18.61,-4.761,2.03,.98,.872],
+  [5.65,2.41,2.58,.947,.883,1],[5.651,-2.125,2.54,-1.08,.793,1],
+  [7.14,-4.76,1.49,-.13,.696],[11.864,-3.01,3.767,.116,.88,1],
+  [13.416,-4.52,2.11,-.486,.856],[17.8,-5.981,2.19,.046,.729,1],
+  [11.35,3.178,3.65,-.063,.694,1],[17.215,3.69,2.506,.465,.736],
+  [-11.444,-4.734,1.591,.279,.69],[-12.489,-5.233,1.401,-.317,.613],
+  [-11.984,-5.47,2.244,-.345,.855,1],[-9.667,3.184,2.28,-.185,.789,1],[-14.05,3.171,2.728,.234,.787],
+  [20.4,21.31,4.79,0,.592,1],[-10.21,25.242,1.313,0,.717],
+  [6.541,-5.341,1.415,.216,.701,1],[12.516,-1.885,2.423,.037,.639,1],
+  [-7.61,2.171,1.868,.127,.754,1],[-5.018,-4.186,2.749,1.751,.579],[-5.222,-5.86,1.404,1.076,.641,1],[7.77,3.147,1.563,-.053,.821],
+  [31.23,-25.14,5.42,0,.563],[37.491,-5.18,2.584,.76,.614,1]
+ ])drift(...row);
+ for(const [x,z,h] of trunks){
+  const f=scatter()*tau;
+  if(z< -31||x< -46||near(x,z)||scatter()<.28)continue;
+  drift(x+.18*h*Math.sin(f),z-.18*h*Math.cos(f),1.2+scatter()*1.9,f,.598+scatter()*.391,scatter()<.218)
+ }
+ for(let j=0;j<130;j++){
+  const i=2+Math.floor(scatter()*(plan.river.length-3));
+  const a=plan.river[i],b=plan.river[i+1],t=scatter(),angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
+  const offset=(mix(a[2],b[2],t)+.69+scatter()*.44)*(j%2?1:-1);
+  const x=mix(a[0],b[0],t)-offset*Math.sin(angle),z=mix(a[1],b[1],t)+offset*Math.cos(angle);
+  if(near(x,z)||j%3!==0)continue;
+  drift(x,z,1.584+scatter(),angle,.735,scatter()<.42)
+ }
+ for(let i=0;i<221;i++){
+  const x=-44+scatter()*84,z=-33+scatter()*62;
+  if(!soil(x,z,69)||near(x,z))continue;
+  drift(x,z,1.76+scatter()*1.57,scatter()*tau,.54+scatter()*.297,scatter()<.316)
+ }
+ // A few broken sprays of daisies rather than a flower on every bush.
+ for(const [x,z,w] of [[-6.31,-2.071,.94],[-7.362,-2.21,.87],[-11.47,-1.667,.84],[-13.88,2.683,1.17],
+  [-5.63,2.074,.85],[-8.64,2.936,.94],[6.06,-2.447,1.18],[10.21,-3.944,1.07],
+  [13.08,-1.77,.86],[14.73,3.207,.97],[17.34,-4.21,1.33],[10.13,3.153,.98],[-16.32,-2.77,.75]]){
+  const rng=plantRandom(x,z);
+  const petal=rng()>.24?[1.38,1.29,.96]:[1.421,.743,.378];
+  for(let j=0;j<12;j++){
+   const u=x+w*(rng()-.5),v=z+(rng()-.5)*w*.57;
+   if(!soil(u,v,95))continue;
+   const height=.186+rng()*.262;
+   batch(details,u,v,.81,()=>blossom(u,0,v,height,petal,plantRandom(u,v)));
+   if(j%3===0)grass(u-.05,v,.164)
+  }
+ }
+ for(let j=0;j<4470;j++){
+  const x=-44+scatter()*85,z=-34+scatter()*65;
+  if(!soil(x,z,111))continue;
+  const stand=.51+.247*Math.sin(x*1.526+z*.85)+.24*Math.sin(z*2.046-x*.712);
+  if(stand<.44)continue;
+  const h=(.107+scatter()*.157)*stand;
+  for(let k=0;k<(near(x,z)?4:2);k++){
+   grass(x+(scatter()-.5)*1.23,z+(scatter()-.5)*.72,h,stand>.739)
+  }
  }
  const buildings=packed(built),vegetation=packed(plants.concat(details));
  for(const args of castShadows)shadow(...args);

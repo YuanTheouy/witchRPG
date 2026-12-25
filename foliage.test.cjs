@@ -21,14 +21,27 @@ function check(){
   const materials=new Set();
   for(let i=0;i<home.length;i+=12){
    materials.add(home[i+8]);
+   if([TWIG,NEEDLE,BLADE,SPRIG].includes(home[i+8])){
+    assert(home[i+6]>0&&home[i+6]<4);
+    assert(home[i+7]===0||home[i+7]===1);
+    assert(Math.abs(Math.hypot(...home.slice(i+3,i+6))-1)<.001);
+   }
    assert(Math.abs(home[i+2]+moved[i]-4)<1e-6);
    assert(Math.abs(home[i+1]+1.12-moved[i+1])<1e-6);
    assert(Math.abs(home[i]-moved[i+2]-5)<1e-6);
    lo=Math.min(lo,home[i+2]);hi=Math.max(hi,home[i+2]);
   }
   assert(hi-lo>.24*o.size);
+  if(!isTree(o)){
+   let width=0,peak=0,foot=Infinity;
+   for(let i=0;i<home.length;i+=12)if(home[i+8]===SPRIG){
+    width=Math.max(width,Math.abs(home[i]));
+    peak=Math.max(peak,home[i+1]);foot=Math.min(foot,home[i+1])
+   }
+   assert(foot<.041*o.size&&width*2>peak&&peak<o.size,'low, rooted and spreading')
+  }
   assert(!materials.has(14),'no camera-aligned cutout');
-  const required=isTree(o)?[BARK,LEAF,TWIG]:[HERB,BLADE];
+  const required=isTree(o)?[BARK,LEAF,kind==='pine'?NEEDLE:TWIG]:[HERB,SPRIG,BLADE];
   if(kind==='flower')required.push(BLOOM_HEAD);
   for(const id of required)assert(materials.has(id),kind+' missing material '+id)
  }

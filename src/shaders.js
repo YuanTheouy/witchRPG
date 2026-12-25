@@ -9,7 +9,7 @@ uniform vec2 right,angle;
 uniform float reach,rain,flurry,snowpack;
 float along(vec3 a){return dot(a.xz,vec2(-right.y,right.x));}
 const int ROOF=15,STONE=16,BARK=17,LEAF=18,TWIG=19,TIMBER=20;
-const int HERB=24,BLADE=25,BLOOM_HEAD=26;
+const int HERB=24,BLADE=25,BLOOM_HEAD=26,SPRIG=32,NEEDLE=33;
 const vec3 light=vec3(-.68,.77,-.57);
 vec3 sunDir(){return normalize(mix(light,vec3(.54,.74,-.82),eve));}
 vec3 shadowCoord(vec3 p){
@@ -49,12 +49,14 @@ void main(){
   n.x=0.;
   if(layer>2.5)v.x+=(.085+.16*rain)*sin(1.7*t+pos.x+.44*pos.z)*max(0.,norm.z);
  }
- if((id==LEAF||id==TWIG)&&layer>2.5){
+ if((id==LEAF||id==TWIG||id==NEEDLE)&&layer>2.5){
   v.x+=(.023+.05*rain)*sin(1.32*t+.93*pos.x+.55*pos.z)*min(1.,pos.y*.24);
  }
- if(layer>2.5&&id==BLADE){
+ if(layer>2.5&&(id==BLADE||id==SPRIG)){
   float flex=1.-uv.y;
-  v.x+=flex*flex*(.027+.041*rain)*sin(1.93*t+pos.x*1.65+.87*pos.z);
+  float breeze=sin(1.93*t+pos.x*1.14+.76*pos.z)+.38*sin(3.45*t+2.09*pos.z);
+  v.x+=flex*flex*(.033+.054*rain)*breeze;
+  v.z+=flex*.013*breeze;
  }
  if(pass==6)v.xz+=previewOffset;
  vec3 p=v;
@@ -69,7 +71,7 @@ in vec3 v,n,c;
 in vec2 uv;
 flat in highp int id;
 out vec4 col;
-uniform sampler2D plants,houses,reflected,mat;
+uniform sampler2D plants,houses,reflected,mat,leaves;
 uniform sampler2DShadow shad;
 uniform int cutaway;
 uniform highp sampler2D behind;
@@ -165,14 +167,14 @@ vec3 paving(vec2 p,out float meadowMask){
  // Low contrast within a stand. Ragged blade tips are concentrated at
  // boundaries, where the eye needs to see a change of plant height.
  float edgeNoise=noise(u*4.);
- float field=.79*noise(u*.34)+.22*noise(u*.91)+.088*(edgeNoise+strand-1.);
- float sun=floor(4.*smoothstep(.24,.77,field))*.25;
- vec3 meadow=mix(vec3(.372,.537,.302),vec3(.654,.741,.353),sun);
+ float field=.71*noise(u*.232)+.235*noise(u*.523)+.055*edgeNoise;
+ float sun=smoothstep(.21,.78,field);
+ vec3 meadow=mix(vec3(.293,.522,.345),vec3(.653,.762,.343),sun);
  vec2 blades=floor(u*vec2(12.,7.));
  float tip=h(blades);
  float crest=step(.49,tip)*step(.52,edgeNoise+.162*strand);
- meadow+=vec3(.047,.055,.015)*(crest+strand-.5);
- if(tip>.972&&field>.51)meadow+=vec3(.112,.097,.025);
+ meadow+=vec3(.019,.023,.009)*(crest+.44*strand-.36);
+ if(tip>.984&&field>.53)meadow+=vec3(.091,.072,.025);
  float border=d+.38*(noise(u*2.)-.5)+.29*(strand-.5)+.37*(noise(u*.65)-.5);
  meadowMask=smoothstep(.52,1.12,border);
  if(border>1.18)return meadow;
@@ -255,7 +257,7 @@ vec3 court(int mask){
 vec3 settled(vec3 tint,vec3 base,vec3 normal,float shade,float meadow,vec3 lamps){
  if(snowpack<=0.||id==6||id==11||id==9)return tint;
  float up=normal.y;
- bool canopy=id==LEAF||id==TWIG;
+ bool canopy=id==LEAF||id==TWIG||id==NEEDLE;
  if(!canopy&&up<.16)return tint;
  vec3 grid=floor(23.*v)/23.;
  vec2 p=grid.xz+vec2(.42,-.59)*grid.y;
@@ -279,9 +281,11 @@ vec3 settled(vec3 tint,vec3 base,vec3 normal,float shade,float meadow,vec3 lamps
   drift+=.145*(noise(tile)-.47)-.24*(1.-smoothstep(0.,.57,uv.y));
   veil=.32;amount=.925;
  }else if(canopy){
-  hold=smoothstep(-.08,.62,up)*.89;
+  hold=smoothstep(-.08,.72,up)*(id==NEEDLE?.664:.89);
   drift+=.1*(noise(p*8.7)-.45);
   veil=.075;
+ }else if(id==SPRIG||id==BLADE){
+  hold*=.69;
  }else if(id==14){
   hold=.12+.71*smoothstep(.18,.67,value(base));
   veil=.14;
@@ -324,19 +328,21 @@ vec3 reveal(vec3 tint){
 void main(){
  float meadow=0.;
  vec3 base=c;
- if(scatter&&(id==3||id==14||id==HERB||id==BLADE||id==BLOOM_HEAD)){
+ if(scatter&&(id==3||id==14||id==HERB||id==SPRIG||id==BLADE||id==BLOOM_HEAD)){
   vec3 cell=texture(surface,(v.xz+vec2(24.,12.))/vec2(48.,24.)).rgb;
   if(cell.b>.5||(cell.r>.25&&cell.r<.76))discard;
  }
- if(id==BLADE){
-  // Alternate pointed tips and fine gaps along a curved, ragged edge.
-  float k=1.-uv.y;
-  float drift=sin(c.g*172.1+uv.x*1.41);
-  float x=uv.x+(.43+.24*drift)*k*k;
-  float blade=h(vec2(floor(x),floor(c.g*251.)));
-  float height=(.35+.65*blade)*(.82+.17*sin(uv.x*.79));
-  if(k>height||abs(fract(x)-.5)>.62*(1.-.95*k/height))discard;
-  base*=mix(vec3(.78,.857,.82),vec3(1.32,1.20,.94),k+.13*blade);
+ float pigment=0.;
+ if(id==BLADE||id==SPRIG||id==TWIG||id==NEEDLE){
+  float row=id==BLADE?0.:id==SPRIG?1.:id==TWIG?2.:3.;
+  vec4 brush=texture(leaves,vec2(uv.x,row+uv.y)*.25);
+  if(brush.a<.384)discard;
+  pigment=brush.r/brush.a;
+  if(id==BLADE){
+   float tip=1.-uv.y;
+   base*=mix(vec3(.63,.79,.83),vec3(1.27,1.14,.91),tip)*(.776+.436*pigment);
+   base+=vec3(.105,.081,.033)*smoothstep(.56,.86,pigment);
+  }
  }
  if(id==6||id==14){
  vec2 grid=id==6?vec2(550.,413.):vec2(476.,318.);
@@ -349,38 +355,34 @@ void main(){
   if(id==6)base*=facade(pigment);
   else base*=groundCover(pigment)*mix(.65,1.,smoothstep(.42,.89,s.a));
  }
- if(id==TWIG){
-  vec2 texel=floor(uv*5.+.5)*.2;
-  float side=abs(texel.x);
-  float tip=1.-abs(texel.y);
-  float split=abs(fract((texel.x+.13*texel.y)*1.71)-.5);
-  if(side>.46+.57*tip||split>.17+.41*tip)discard;
- }
+
  if(pass==5){col=vec4(keyColor,1.);return;}
  if(pass==1){if(id==4||id==8||id==10||id==12||id==13)discard;col=vec4(1.);return;}
  if(pass==2&&v.y< -1.69)discard;
  vec3 nor=normalize(n);
- if(id==HERB){
-  vec3 p=floor(v*32.)/32.;
-  vec2 tile=p.xz+vec2(.415,-1.1)*p.y;
-  float patchLight=noise(tile*6.4)+.22*h(tile);
-  float band=floor(4.*clamp(patchLight-.155+.19*nor.y,0.,.99))/3.;
-  base=mix(base*vec3(.57,.62,.72)+vec3(.021,.045,.075),base*vec3(1.31,1.19,.97),band);
- }else if(id==LEAF||id==TWIG){
-  // World-locked islands of sunlight wrap the crown instead of speckling
-  // every leaf. Spruce, maple and oak each have a distinct shadow colour.
-  vec3 p=floor(v*16.)/16.;
+ if(id==HERB||id==SPRIG){
+  // Cool shadows meet a few warm leaf tips; keep the soil contact dark.
+  vec2 u=v.xz+vec2(.32,-.57)*v.y;
+  float light=.41*noise(u*3.73)+.21*noise(u*8.2)+.24*nor.y;
+  if(id==SPRIG)light+=.713*(pigment-.398)+.23*(.47-uv.y);
+  else light-=.097;
+  float band=floor(5.*clamp(light,0.,.999))*.25;
+  base=mix(base*vec3(.394,.547,.755)+vec3(.009,.062,.073),base*vec3(1.15,1.11,1.02),band);
+  base+=vec3(.176,.148,.065)*smoothstep(.731,1.055,light);
+ }else if(id==LEAF||id==TWIG||id==NEEDLE){
+  vec3 p=floor(v*20.)/20.;
   vec2 u=p.xz+vec2(.41,-.83)*p.y;
   bool amber=base.r>base.g,pine=base.b>base.g*.65;
   float grain=noise(u*3.7),broad=noise(u*1.41);
-  float edge=dot(nor,vec3(-.44,.845,.26));
-  float level=.35+.43*edge+.27*(broad-.5)+.31*(grain-.5);
-  if(pine)level=.175+.58*edge+.13*(broad-.5);
-  float q=floor(clamp(level,0.,.999)*5.)*.25;
-  vec3 deep=amber?vec3(.469,.193,.116):pine?vec3(.061,.207,.209):vec3(.121,.322,.184);
-  vec3 light=amber?vec3(.162,.167,.034):pine?vec3(.091,.108,.076):vec3(.237,.178,.044);
-  base=mix(deep,base,min(1.,q*1.24))+light*max(0.,(q-.58)*2.1);
-  if(!pine&&grain>.667&&q>.45)base+=light*.374;
+  float edge=dot(nor,vec3(-.38,.916,.192));
+  float level=.348+.318*edge+.259*(broad-.5)+.224*(grain-.5);
+  if(id==TWIG||id==NEEDLE)level+=.491*(pigment-.477);
+  if(pine)level+=.092*(noise(u*1.6)-.5);
+  float q=floor(clamp(level,0.,.999)*6.)*.2;
+  vec3 deep=amber?vec3(.575,.144,.132):pine?vec3(.069,.223,.237):vec3(.117,.332,.257);
+  vec3 light=amber?vec3(.152,.181,.059):pine?vec3(.155,.185,.046):vec3(.182,.161,.051);
+  base=mix(deep,base,min(1.,q*1.102))+light*max(0.,(q-.51)*1.754);
+  if(id==TWIG||id==NEEDLE)base*=.941+.144*pigment;
  }else if(id==BARK){
   vec2 bark=floor(vec2(v.x+.47*v.z,v.y)*19.)/19.;
   float stripe=noise(vec2(bark.x*7.+.46*sin(bark.y*2.),bark.y*.93));
@@ -540,11 +542,11 @@ void main(){
     if(id==6)shade=.40+.60*shade;
     if(id==14){backscatter=.18*max(0.,base.g-base.b);shade=.32+.68*shade;}
  }
- if(id==BLADE||id==HERB||id==BLOOM_HEAD){
+ if(id==BLADE||id==HERB||id==SPRIG||id==BLOOM_HEAD){
   diffuse=.54+.23*diffuse;
   shade=.19+.81*shade;
  }
- if(id==LEAF||id==TWIG){
+ if(id==LEAF||id==TWIG||id==NEEDLE){
   diffuse=.234+.513*diffuse;
   shade=.34+.66*shade;
  }
@@ -553,7 +555,7 @@ void main(){
  vec3 direct=mix(vec3(.72,.634,.456),vec3(.38,.426,.61),eve);
  float canopy=noise(floor((v.xz+vec2(-.3,.38)*v.y)*12.)/29.+vec2(2.1,-.81)+.027*t);
  float cloud=noise(v.xz*.112+vec2(.045,.027)*t);
- float dapple=mix(.56,1.04,smoothstep(.31,.41,canopy));
+ float dapple=mix(.66,1.04,smoothstep(.263,.54,canopy));
  shade*=mix(1.,dapple,smoothstep(3.5,8.,abs(v.x))*.71);
  shade*=mix(.62,1.,smoothstep(.29,.46,cloud));
  vec3 lighting=amb+(.087+diffuse)*direct*shade+backscatter*.5;

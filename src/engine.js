@@ -213,7 +213,7 @@ function animate(){
  }
  sparks=mesh(sparks);
 }
-let scene,post,world,targets,depth,reflection,through,texPlants,texHouses,texMat,dummyDepth;
+let scene,post,world,targets,depth,reflection,through,texPlants,texHouses,texLeaves,texMat,dummyDepth;
 function dimensions(){
  const ratio=innerWidth/innerHeight;
  let w=innerWidth,h=innerHeight;
@@ -246,6 +246,7 @@ function params(p,b,pass){
  if(p===scene){
   layoutParams(p);
   if(realm)bind(p,'surface',6,world.surface);
+  bind(p,'leaves',8,texLeaves);
   bind(p,'behind',7,through);bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);
   bind(p,'shad',4,pass===1?dummyDepth:depth.d);bind(p,'reflected',5,pass===0?reflection.color:texMat);
  }
@@ -440,6 +441,8 @@ Promise.all([bld.decode(),tree.decode()]).then(()=>{
   G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
   return atlas
  }
+ texLeaves=scenery(foliageBrushes());
+ G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MAG_FILTER,G.LINEAR);
  texPlants=scenery(tree);texHouses=scenery(bld);texMat=tex(makeMaterial());initFigures();
  dummyDepth=tex(null,1,1,true,true);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);
  depth=fb(2048,2048,true);setCamera(0);
