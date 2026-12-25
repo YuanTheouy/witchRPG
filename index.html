@@ -26,7 +26,7 @@ button svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:ro
 <div id="loc"><svg viewBox="0 0 44 44" fill="none" stroke="#ffe4a1"><circle cx="22" cy="22" r="15"/><path d="M22 1l4 17 16 4-16 4-4 17-4-17-16-4 16-4Z" fill="#272025"/><path d="M22 1v21l4-4ZM42 22H22l4 4ZM22 43V22l-4 4ZM2 22H22l-4-4Z" fill="#ffe4a1"/></svg><b>北方小城</b><i></i><span id="locName">西桥</span></div>
 <nav id="bar">
 <button id="lamp" title="切换光照（N）"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M2 12h3m14 0h3M12 2v3m0 14v3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>斜阳</span></button><i></i>
-<button id="weather" title="切换晴雨（T）" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 15a4 4 0 0 1 0-8 6.5 6.5 0 0 1 12.3 1A3.5 3.5 0 0 1 19 15M9 14l-2 5m7-5-2 5m5-2-2 5"/></svg><span>晴</span></button>
+<button id="weather" title="切换天气（T）"><svg viewBox="0 0 24 24"><path d="M5 15a4 4 0 0 1 0-8 6.5 6.5 0 0 1 12.3 1A3.5 3.5 0 0 1 19 15M9 14l-2 5m7-5-2 5m5-2-2 5"/></svg><span>晴</span></button>
 <button id="view" title="切换底层、布景和光影（数字 1 至 3）"><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5"/></svg><span>光影</span></button>
 <button id="camera" title="切换街景和俯瞰（V）" aria-label="切换街景和俯瞰"><svg viewBox="0 0 24 24"><path d="M3 19V7l9-4 9 4v12l-9-3-9 3ZM12 3v13M3 12l9-3 9 3"/></svg><span>街景</span></button>
 <button id="zoom" title="镜头远近（空格或滚轮）" aria-label="缩放"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M7 10h6m-3-3v6m5-1 6 7"/></svg></button>
@@ -351,7 +351,7 @@ uniform vec2 res;
 uniform float t, eve, layer, lens, foc;
 uniform highp int pass;
 uniform vec2 right,angle;
-uniform float reach,rain;
+uniform float reach,rain,flurry,snowpack;
 float along(vec3 a){return dot(a.xz,vec2(-right.y,right.x));}
 const int ROOF=15,STONE=16,BARK=17,LEAF=18,TWIG=19,TIMBER=20;
 const vec3 light=vec3(-.68,.77,-.57);
@@ -460,7 +460,7 @@ float verge(vec2 p,float d,float original){
  return mix(d,1.82-1.78*lane,smoothstep(.0,.27,strength));
 }
 // Chip the corners and break up the rhythm of the path as it runs into the grass.
-vec3 paving(vec2 p){
+vec3 paving(vec2 p,out float meadowMask){
  vec2 u=floor(p*22.)/22.;
  vec2 street=vec2(u.x,u.y-.12*sin(u.x*1.4));
  float d=abs(street.y);
@@ -488,6 +488,7 @@ vec3 paving(vec2 p){
  meadow*=.99+.028*strand;
  if(strand>.98)meadow*=1.12;
  float border=d+.38*(noise(u*2.)-.5)+.29*(strand-.5)+.37*(noise(u*.65)-.5);
+ meadowMask=smoothstep(.52,1.12,border);
  if(border>1.18)return meadow;
  vec3 earth=mix(vec3(.595,.505,.342),vec3(.77,.664,.47),clump*.55+.19*strand);
  vec3 path=mix(earth,meadow,smoothstep(.66,1.18,border));
@@ -561,7 +562,58 @@ vec3 court(int mask){
  }
  return rock;
 }
+// Stable in world space. The packed centre of a path or plank stays
+// legible as the softer edges fill in. Vertical walls and glass stay bare.
+vec3 settled(vec3 tint,vec3 base,vec3 normal,float shade,float meadow,vec3 lamps){
+ if(snowpack<=0.||id==6||id==11||id==9)return tint;
+ float up=normal.y;
+ bool canopy=id==LEAF||id==TWIG;
+ if(!canopy&&up<.16)return tint;
+ vec3 grid=floor(23.*v)/23.;
+ vec2 p=grid.xz+vec2(.42,-.59)*grid.y;
+ float grain=h(p);
+ float drift=.54*noise(p*1.27)+.25*noise(p*4.03)+.21*grain;
+ float hold=smoothstep(.27,.93,up);
+ float veil=.15;
+ float amount=.98;
+ if(id==0){
+  hold=.26+.79*meadow;
+  veil=mix(.22,.68,meadow);
+ }else if(id==2&&abs(v.x)<4.55&&abs(v.z)<1.29&&v.y<.34){
+  // The bridge is swept down the centre, leaving drifts by both ropes.
+  float rim=smoothstep(.28,1.02,abs(v.z+.107*sin(1.7*v.x))+.27*(noise(grid.xz*1.88)-.5));
+  hold*=.19+.84*rim;
+  veil=.08+.36*rim;
+ }else if(id==ROOF){
+  // Exposed eaves and the lee faces keep some red tiles visible.
+  hold=.50+.53*up;
+  vec2 tile=floor(uv*vec2(4.11,4.36));
+  drift+=.145*(noise(tile)-.47)-.24*(1.-smoothstep(0.,.57,uv.y));
+  veil=.32;amount=.925;
+ }else if(canopy){
+  hold=smoothstep(-.08,.62,up)*.89;
+  drift+=.1*(noise(p*8.7)-.45);
+  veil=.075;
+ }else if(id==14){
+  hold=.12+.71*smoothstep(.18,.67,value(base));
+  veil=.14;
+ }else if(id==21||id==23){
+  hold*=id==23?.41:.57;
+  veil=.25;amount=.79;
+ }
+ float cover=smoothstep(.61,.78,drift+.59*hold-.76*(1.-snowpack));
+ cover=mix(veil*hold,1.,cover)*amount*smoothstep(0.,.24,snowpack);
+ // Preserve small-scale relief and the amber falloff around the lanterns.
+ float sun=clamp(.1+shade*(.35+.57*max(0.,dot(normal,sunDir()))),0.,1.);
+ vec3 ice=mix(vec3(.596,.71,.846),vec3(1.,.983,.946),sun);
+ ice=mix(ice,mix(vec3(.271,.357,.57),vec3(.642,.774,.943),sun),eve);
+ ice*=.886+.115*clamp(value(base)*1.35,0.,1.)+.066*(grain-.42);
+ ice+=vec3(.6,.71,.86)*step(.986,grain)*(.08+.12*sun);
+ ice+=lamps*vec3(.89,.66,.32)*(.38+.62*eve);
+ return mix(tint,ice,cover);
+}
 void main(){
+ float meadow=0.;
  vec3 base=c;
  if(scatter&&(id==3||id==14)&&texture(surface,(v.xz+vec2(24.,12.))/vec2(48.,24.)).b>.5)discard;
  if(id==6||id==14){
@@ -644,7 +696,7 @@ void main(){
  }else if(id==TIMBER){
   base*=.91+.146*h(floor(v.xz*12.+v.y*3.));
  }else if(id==0){
-  base*=paving(v.xz);
+  base*=paving(v.xz,meadow);
  }else if(id==1||id==9){
   vec3 rock=tex(id==1?1:3,uv);
   base*=mix(vec3(.235,.255,.26),vec3(.64,.604,.50),floor(value(rock)*5.)*.22);
@@ -719,7 +771,7 @@ void main(){
   diffuse=.234+.513*diffuse;
   shade=.34+.66*shade;
  }
- float lampLevel=max(eve,.62*rain);
+ float lampLevel=max(eve,max(.62*rain,.86*flurry));
  vec3 amb=mix(vec3(.543,.638,.761),vec3(.319,.386,.61),eve);
  vec3 direct=mix(vec3(.72,.634,.456),vec3(.38,.426,.61),eve);
  float canopy=noise(floor((v.xz+vec2(-.3,.38)*v.y)*12.)/29.+vec2(2.1,-.81)+.027*t);
@@ -737,6 +789,11 @@ void main(){
  if(id==0||id==1||id==14||id==LEAF||id==TWIG||id==BARK){
  float edge=smoothstep(1.95,5.9,v.z);lighting*=mix(vec3(1.),vec3(.59,.65,.77),edge);
  }
+ if(flurry>0.){
+  float natural=(id==LEAF||id==TWIG||id==14||id==0)?1.:.29;
+  base=mix(base,mix(base,vec3(value(base)),.59*natural)*vec3(.85,.92,1.03),flurry);
+  lighting*=mix(vec3(1.),vec3(.86,.946,1.06),flurry);
+ }
  vec3 tint=base*lighting;
  if(id==11)tint=mix(vec3(.975,.855,.557),c,lampLevel);
  if((id==0||id==21)&&rain>.01){
@@ -745,6 +802,7 @@ void main(){
   tint=mix(tint,vec3(.59,.736,.77)*(1.-.59*eve),.36*wet*rain);
   tint+=vec3(.32,.36,.34)*rings(puddle)*rain*(.24+.76*wet);
  }
+ if(snowpack>0.)tint=settled(tint,base,nor,shade,meadow,lamps);
  // Pane masks are in atlas pixels. Keep the beams, sign and planters dark.
  if(id==6&&lampLevel>.001){
   vec2 u=uv*vec2(1448.,1086.);
@@ -765,8 +823,9 @@ void main(){
   tint+=vec3(1.19,.679,.193)*lampLevel*glass;
  }
  float z=-along(v-cam);
- float fog=1.-exp(-max(0.,z-3.25)*(.034+.024*rain)-.055*max(0.,z-9.));
+ float fog=1.-exp(-max(0.,z-3.25)*(.034+.024*rain+.036*flurry)-.055*max(0.,z-9.));
  vec3 fogC=mix(mix(vec3(.785,.866,.783),vec3(.614,.739,.774),rain),vec3(.205,.316,.54),eve);
+ fogC=mix(fogC,mix(vec3(.798,.868,.941),vec3(.214,.303,.506),eve),flurry);
  tint=mix(tint,fogC,fog);
  if(pass==6)tint=mix(tint,vec3(.48,.96,.8),.23);
  col=vec4(tint,opacity);
@@ -820,7 +879,7 @@ void main(){
  float shaft=st.x+.37*st.y+cam.x*.015;
  float gleam=exp(-pow(abs(shaft-.62)*4.,2.));
  float dust=(.042+.065*pow(max(0.,sin(33.*shaft+.08*sin(.27*t))),4.))*gleam;
- clr+=vec3(1.,.826,.463)*dust*smoothstep(-1.,12.,dp-foc)*(1.-rain)*(1.-eve);
+ clr+=vec3(1.,.826,.463)*dust*smoothstep(-1.,12.,dp-foc)*(1.-rain)*(1.-eve)*(1.-flurry);
  vec2 a=st*2.-1.;
  float vignette=clamp(1.044-.092*dot(a,a),.76,1.);
  clr=clr*vignette+vec3(.012,.01,.027);
@@ -1771,7 +1830,7 @@ function initLayout(){
  document.title=sceneData.name;
  document.querySelector('#loc b').textContent=sceneData.name;
  if(sceneData.dusk){switchLight();eve=1}
- if(sceneData.rain){switchRain();rain=1}
+ mapWeather(sceneData);
 }
 function walkable(x,z){
  if(Math.abs(x)>20.5||Math.abs(z)>8.5)return false;
@@ -1983,6 +2042,7 @@ void main(){
  if(layer>2.5){
   vec3 fill=mix(vec3(1.025,.983,.963),vec3(.676,.735,1.01),eve);
   c*=fill*mix(1.,.935,rain);
+  if(flurry>0.)c=mix(c,c*vec3(.931,.965,1.012)+vec3(.019,.026,.045),flurry);
   c+=vec3(.98,.61,.31)*(.055+.08*eve)*lit*max(0.,nd);
  }
  col=vec4(c,member);
@@ -2239,6 +2299,100 @@ function drawHearts(){
  G.disable(G.BLEND);G.depthMask(true)
 }
 
+// Weather is shared by the editor, its exports and the standalone game.
+const skies={
+ clear:['晴','M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0'],
+ rain:['细雨','M5 15a4 4 0 0 1 0-8 6.5 6.5 0 0 1 12.3 1A3.5 3.5 0 0 1 19 15M9 14l-2 5m7-5-2 5m5-2-2 5'],
+ snow:['飘雪','M12 2v20M3.34 7l17.32 10M3.34 17l17.32-10M9 4l3 3 3-3M9 20l3-3 3 3M3.6 10.6l4-1.1-1.1-4m11 13-1.1-4 4-1.1M3.6 13.4l4 1.1-1.1 4m11-13-1.1 4 4 1.1']
+};
+let rainy=false,snowy=false,rain=0,flurry=0,snowpack=0;
+function nextWeather(){return rainy?'snow':snowy?'clear':'rain'}
+function setWeather(mode,instant=false){
+ rainy=mode==='rain';snowy=mode==='snow';
+ if(instant){rain=+rainy;flurry=snowpack=+snowy}
+ const btn=$('weather'),[label,path]=skies[mode];
+ btn.lastElementChild.textContent=label;
+ btn.querySelector('path').setAttribute('d',path);
+ btn.title='当前'+label+'，切换到'+skies[nextWeather()][0]+'（T）';
+ btn.setAttribute('aria-label',btn.title)
+}
+function mapWeather(data){
+ setWeather(data.snow?'snow':data.rain?'rain':'clear',true)
+}
+function switchWeather(){setWeather(nextWeather());setLayer(3)}
+function advanceWeather(dt){
+ rain=mix(rain,rainy?1:0,1-Math.exp(-dt*1.9));
+ flurry=mix(flurry,+snowy,1-Math.exp(-dt*(snowy?2.3:3.2)));
+ // Falling flakes react quickly. Snow on cold surfaces builds up more slowly.
+ snowpack=clamp(snowpack+dt*(snowy?.19:rainy?-.68:-.38),0,1);
+ if(!snowy&&flurry<.001)flurry=0
+}
+
+// A fixed world-space volume follows the view. Only its distant edges wrap,
+// so crossing the bridge changes the parallax without dragging the snow.
+const flakeV=`#version 300 es
+precision highp float;
+out vec4 mote;
+`+sharedGL+`
+vec3 seed3(float i){
+ vec3 p=fract(vec3(i)*vec3(.1031,.1030,.0973));
+ p+=dot(p,p.yxz+33.33);
+ return fract((p.xxy+p.yxx)*p.zyx);
+}
+void main(){
+ float i=float(gl_VertexID+1);
+ vec3 a=seed3(i),b=seed3(i+1741.72);
+ float size=.21+.79*b.x*b.x;
+ float phase=6.283*a.z;
+ float speed=.61+.56*size+.68*b.y;
+ float fall=mod(a.y*15.-t*speed,15.);
+ float gust=.58*sin(.69*t)+.23*sin(.93*t+phase);
+ vec2 p=a.xz*44.;
+ p.x+=t*(.34+.14*b.y)+gust+.123*sin(2.1*t+phase+fall*.23);
+ p.y+=.22*sin(1.47*t+phase*.8)+.18*cos(t*.58);
+ vec2 offset=mod(p-cam.xz+22.,44.)-22.;
+ vec3 pos=vec3(cam.x+offset.x,fall-1.78,cam.z+offset.y);
+ gl_Position=project(pos);
+ float z=max(gl_Position.w,4.);
+ float nearField=smoothstep(2.,10.,foc-z);
+ float distanceFade=1.-smoothstep(13.,21.9,max(abs(offset.x),abs(offset.y)));
+ float fade=distanceFade*smoothstep(4.5,8.2,z)*smoothstep(0.,.55,fall)*(1.-smoothstep(13.,15.,fall));
+ float flutter=.78+.22*sin(phase+(.93+b.z)*t);
+ float px=res.y/lens*reach/z;
+ float diameter=(.017+.057*size)*px;
+ gl_PointSize=clamp(diameter*(1.+nearField*.51),1.8,14.);
+ float alpha=(.73+.27*size)*flutter*fade*flurry;
+ alpha*=mix(1.,.59,nearField)*smoothstep(.16,1.5,diameter);
+ float focus=1.-smoothstep(.0,.87,nearField);
+ float glow=1.-smoothstep(.04,1.2,length(vec2(abs(pos.x)-4.35,pos.y-1.53)));
+ mote=vec4(alpha,focus,glow*(1.-smoothstep(.3,1.8,abs(pos.z+sign(pos.x)*1.12))),b.z);
+}`;
+const flakeF=`#version 300 es
+precision highp float;
+in vec4 mote;
+out vec4 col;
+uniform float eve;
+void main(){
+ vec2 q=abs(gl_PointCoord*2.-1.);
+ float d=length(q);
+ float shape=mix(d,max(max(q.x,q.y),.73*(q.x+q.y)),mote.y);
+ float soft=1.-smoothstep(.04,1.,shape);
+ float ice=1.-smoothstep(.53,1.,shape);
+ vec3 frost=mix(vec3(.93,.96,1.),vec3(.68,.81,1.),eve*mote.w);
+ vec3 colour=mix(frost,vec3(1.,.88,.64),mote.z);
+ col=vec4(colour,mix(soft,ice,mote.y)*mote.x);
+}`;
+let flakeProgram;
+function drawSnow(){
+ if(!flakeProgram)flakeProgram=program(flakeV,flakeF);
+ params(flakeProgram,targets,0);
+ // Test against scene depth, but do not write to the depth-of-field buffer.
+ G.bindVertexArray(null);G.depthMask(false);G.enable(G.BLEND);
+ G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
+ G.drawArrays(G.POINTS,0,8500);
+ G.disable(G.BLEND);G.depthMask(true)
+}
+
 const G=gl;
 // Camera basis shared by the shaders, the upright cutouts and ground picking.
 const wideLens=15.34;
@@ -2382,13 +2536,12 @@ function advance(){
  }
  lookX=mix(lookX,p.x*mix(.96,1,blend),q);
  lookZ=mix(lookZ,p.z*mix(.62,.87,blend),q);
- rain=mix(rain,rainy?1:0,1-Math.exp(-dt*1.9));
+ advanceWeather(dt);
  lens=mix(lens,tgtLens,q);eve=mix(eve,blue?1:0,1-Math.exp(-dt*3.3));
  animateFigures();
  let text=p.x< -11?'松林驿道':p.x< -4.6?'西堤':p.x<4.6?'西桥':p.x<12?'旅店前街':'北门巷';
  if($('locName').textContent!==text)$('locName').textContent=text
 }
-let rainy=false,rain=0;
 let shadows,sparks;
 function animate(){
  for(const p of [player,...townies]){
@@ -2398,13 +2551,13 @@ function animate(){
  if(aim){let [x,z]=aim.at(-1);shadow(x,foot(x,z)+.035,z,.24+.035*Math.sin(time*6),.23,1,12)}
  shadows=mesh(shadows);
  for(let [x,y,z] of lanterns){
-  const light=Math.max(eve,rain*.56);
+  const light=Math.max(eve,rain*.56,flurry*.84);
   const d=.50+1.24*light+.035*Math.sin(7*time+x);
   card(x,y-d/2,z+.04,d,d,10,mul([1.4,.62,.135],.10+light),[-1,-1,1,1]);
  }
  for(let i=0;i<340;i++){
   const x=24*Math.sin(i*55.73)+Math.sin(time*.32+i)*.55,z=-3+11*Math.sin(31.45*i),y=1.21+1.6*Math.cos(time*.34+i*152.4);
-  const f=Math.max(0,Math.sin(time*1.7+223*i))*eve*(1-rain);
+  const f=Math.max(0,Math.sin(time*1.7+223*i))*eve*(1-rain)*(1-flurry);
   if(f>.13)card(x,y,z,.047+.061*f,.049+.069*f,13,mul([2.07,1.49,.69],f),[-1,-1,1,1]);
  }
  sparks=mesh(sparks);
@@ -2435,7 +2588,7 @@ function params(p,b,pass){
  G.uniform2f(loc(p,'right'),rightX,rightZ);
  G.uniform2f(loc(p,'angle'),tilt,rise);
  G.uniform1i(loc(p,'pass'),pass);
- for(let [k,v] of Object.entries({t:time,eve,layer,lens:lens*scale,rain,reach,foc:reach-((player.z-cz)*rightX-(player.x-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
+ for(let [k,v] of Object.entries({t:time,eve,layer,lens:lens*scale,rain,flurry,snowpack,reach,foc:reach-((player.z-cz)*rightX-(player.x-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
  if(p===scene){
   layoutParams(p);
   bind(p,'houses',0,texHouses);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);
@@ -2487,7 +2640,9 @@ function render(){
  G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
  if(layer===3)draw(world.ao);if(layer>1)draw(shadows);
  G.blendFunc(G.SRC_ALPHA,G.ONE);if(layer===3)draw(sparks);
- G.disable(G.BLEND);G.depthMask(true);drawCorners();drawHearts();
+ G.disable(G.BLEND);G.depthMask(true);drawCorners();
+ if(layer===3&&flurry>.001)drawSnow();
+ drawHearts();
  if(editing)drawPreview();
  G.disable(G.DEPTH_TEST);params(post,null,3);
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
@@ -2504,13 +2659,7 @@ function frame(ms){
 function hideHint(){$('info').style.opacity=0}
 function setLayer(i){if(i===1)endPat();layer=i;$('view').lastElementChild.textContent=['','地形','布景','光影'][layer];hideHint()}
 function switchLight(){blue=!blue;$('lamp').lastElementChild.textContent=blue?'暮蓝':'斜阳';setLayer(3)}
-function switchRain(){
- rainy=!rainy;
- $('weather').setAttribute('aria-pressed',String(rainy));
- $('weather').lastElementChild.textContent=rainy?'细雨':'晴';
- setLayer(3)
-}
-$('weather').onclick=switchRain;
+$('weather').onclick=switchWeather;
 function switchCamera(){
  endPat();
  streetView=!streetView;
@@ -2568,7 +2717,7 @@ window.addEventListener('keydown',e=>{
  if(e.code==='Space'&&document.activeElement.tagName==='BUTTON')return;
  if(e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW','ShiftLeft'].includes(e.code)){movingKeys.add(e.code);hideHint();e.preventDefault();return}
  if(e.repeat)return;
- let fn={KeyQ:turnAround,KeyE:()=>startPat(townies[nextFriend]),Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchRain,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{endPat();aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=openingLens()}}[e.code];
+ let fn={KeyQ:turnAround,KeyE:()=>startPat(townies[nextFriend]),Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchWeather,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{endPat();aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=openingLens()}}[e.code];
  if(fn){fn();e.preventDefault()}
 });
 window.addEventListener('keyup',e=>movingKeys.delete(e.code));window.addEventListener('blur',()=>{movingKeys.clear();endPat()});
@@ -2585,7 +2734,9 @@ Promise.all([bld.decode(),tree.decode()]).then(()=>{
  }
  texPlants=scenery(tree);texHouses=scenery(bld);texMat=tex(makeMaterial());initFigures();
  dummyDepth=tex(null,1,1,true,true);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);
- depth=fb(2048,2048,true);setCamera(0);world=makeMap();setCamera(blend);initLayout();dimensions();addEventListener('resize',dimensions);
+ depth=fb(2048,2048,true);setCamera(0);world=makeMap();setCamera(blend);initLayout();
+ if(!sceneData)setWeather(new URLSearchParams(location.search).get('weather')==='snow'?'snow':'clear',true);
+ dimensions();addEventListener('resize',dimensions);
  render();$('msg').style.display='none';window.ready=true;window.dispatchEvent(new Event('scene-ready'));setTimeout(hideHint,4600);requestAnimationFrame(frame)
 }).catch(e=>{console.error(e);$('msg').textContent=e.message});
 
