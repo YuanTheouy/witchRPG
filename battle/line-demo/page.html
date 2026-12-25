@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="魔女在第二位能让骑士挡刀，退到队尾能躲开长枪。切换站位，看看同一场战斗如何变化。"><title>北方小城 · 西桥　|　一维战斗</title>
+<style>
+*{box-sizing:border-box}
+body{background:#0b1012;color:#fff6db;margin:0;font:14px "Microsoft YaHei",sans-serif;display:grid;place-items:center;height:100dvh;overflow:hidden;user-select:none}
+main{position:relative;width:min(100vw,177.77778dvh);aspect-ratio:16/9;isolation:isolate}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#fx{touch-action:manipulation}
+#message{position:absolute;inset:46% 0 auto;text-align:center;letter-spacing:.2em;text-shadow:0 1px 6px #000}
+nav{position:absolute;z-index:2;display:flex;align-items:center;gap:3px;bottom:2.4%;right:2%;padding:4px;border:1px solid #ead8a745;border-radius:4px;background:#10161bc9;backdrop-filter:blur(10px);font-size:clamp(11px,1.02vw,15px);transition:opacity .36s}
+nav i{width:1px;height:1em;background:#ffe3a46b;margin:0 .25em}
+nav span{padding:0 .55em;opacity:.78;letter-spacing:.08em}
+button{display:flex;align-items:center;justify-content:center;gap:.5em;font:inherit;letter-spacing:.05em;color:inherit;background:none;border:0;cursor:pointer;padding:.53em .7em;border-radius:2px;white-space:nowrap}
+button[aria-pressed=true]{background:#ddbb782e;color:#ffdb8e}
+button:hover,button:focus-visible{background:#fff2cd26;outline-color:#f0cc89}
+button svg{width:1.3em;height:1.3em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.immersive nav{opacity:0;pointer-events:none}.immersive main{cursor:none}
+@media(max-width:760px){nav{bottom:0;right:50%;transform:translate(50%,100%);font-size:11px;gap:0}button{padding:.6em}nav span{display:none}}
+@media(max-height:540px) and (orientation:landscape){nav{bottom:1%;right:1%;transform:none;font-size:10px}button{padding:.45em}nav span{display:none}}
+@media(hover:none){.immersive nav{opacity:1;pointer-events:auto}}
+@media(max-aspect-ratio:1/1){nav{bottom:-8px}button{min-height:34px}}
+</style>
+<main>
+<canvas id="out" aria-label="西桥上的一维战斗"></canvas><canvas id="fx" width="1600" height="900" aria-hidden="true"></canvas>
+<div id="message" role="status">北 方 小 城　·　西 桥</div>
+<nav aria-label="演示控制">
+<span>魔女站位</span>
+<button id="near" title="魔女在第 2 位，紧邻骑士（2）" aria-pressed="true">第二位</button>
+<button id="far" title="魔女在第 4 位，远离长枪（4）" aria-pressed="false">队尾</button>
+<i></i>
+<button id="duel" title="从长枪突刺开始回看（D）">看突袭</button>
+<button id="play" title="暂停或继续（空格）" aria-label="暂停"></button>
+<button id="restart" title="重播（R）" aria-label="重播"><svg viewBox="0 0 24 24"><path d="M3 5v6h6M4 10a8 8 0 1 1 1 8"/></svg></button>
+<i></i>
+<button id="audio" title="音效（M）" aria-label="音效" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="wave" d="m17 10 4 4m-4 0 4-4"/></svg></button>
+<button id="hide" title="隐藏或显示战斗提示（H）" aria-label="隐藏战斗提示"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+<button id="full" title="全屏（F）" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></svg></button>
+</nav>
+</main>
+<script>/*CODE*/</script>
+</html>

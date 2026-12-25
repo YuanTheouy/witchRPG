@@ -2,7 +2,7 @@
 // overlapping surface in the same rest pose. The vertex shader articulates it.
 const MOON=0,SNOW=1,BLOOM=5;
 // The three witches share the residents' height range, including hair and hats.
-const heights=[.96,.93,.87,.91,.99,.90];
+const heights=[.96,.93,.87,.91,.99,.90,.98,.98,.90,.94];
 const partySpacing=1.06;
 const looks=[
  // hair, gown, trim, ribbon, iris, metal
@@ -11,7 +11,11 @@ const looks=[
  ['67403b','803939','f4dcae','923d37','623831','ffb345'],
  ['613349','402844','b77d85','d27e65','5f4232','ffd483'],
  ['563727','263854','84623f','557083','4a5555','e7bd84'],
- ['8b473b','275047','c95655','af4350','5c863f','ffcd64']
+ ['8b473b','275047','c95655','af4350','5c863f','ffcd64'],
+ ['493344','2b455c','6297ae','477b97','5986ae','f8cf87'],
+ ['422935','64283b','cf4641','aa3541','dd6b31','ffc479'],
+ ['3b2739','35213c','9d3749','cf4340','dd593a','ffb764'],
+ ['bc8276','522535','b13a4d','79243a','cc4531','ffd484']
 ];
 function makeFigure(style){
  const moon=style===MOON,snow=style===SNOW,flower=style===BLOOM;
@@ -289,6 +293,58 @@ function makeFigure(style){
   oval(HEAD,'56a4c6',x,y,z+.021,.032,.043,.028,0,BRASS);
   thread(HEAD,bow,.009,[[.431,1.185,.318],[.437,1.259,.339],[.419,1.336,.397]]);
   oval(HEAD,'f7fbff',.431,1.185,.318,.032,.054,.029,0,BRASS)
+ }else if(style>=6){
+  // Fitted mantles, crested helmets and equipment on the same skeleton as the town.
+  const guard=style===6,spear=style===7,scout=style===8;
+  const metal=guard?'9eb5c2':'564456';
+  const rim=guard?'d3e7ed':'ae8380';
+  both(s=>oval(BODY,metal,s*.224,.727,.05,.159,.132,.186,-s*.42,BRASS));
+  oval(BODY,edge,0,.834,.10,.36,.113,.261);
+  oval(BODY,gold,0,.772,.354,.067,.062,.037,0,BRASS);
+  if(guard||spear){
+   oval(HEAD,metal,0,1.531,-.028,.575,.392,.582,0,BRASS,24,12);
+   rings(HEAD,rim,BRASS,28,[[0,1.435,0,.555,.57],[0,1.489,0,.59,.592],[0,1.533,0,.568,.566]]);
+   both(s=>{
+    oval(HEAD,metal,s*.49,1.227,.123,.106,.258,.242,s*.086,BRASS);
+    oval(HEAD,gold,s*.56,1.282,.177,.052,.059,.054,0,BRASS);
+    thread(HEAD,gold,.019,[[0,1.51,.594],[s*.131,1.715,.485],[s*.12,1.855,.322],[0,1.92,0]],BRASS)
+   });
+   oval(HEAD,gold,0,1.528,.576,.077,.106,.046,0,BRASS);
+   oval(HEAD,edge,0,1.945,-.195,.112,.126,.327);
+   oval(HEAD,bow,0,1.884,-.452,.089,.109,.247);
+  }else{
+   oval(HEAD,dress,0,1.494,-.097,.586,.443,.585);
+   rings(HEAD,edge,0,28,[[0,1.414,-.01,.565,.562],[0,1.475,-.01,.59,.61],[0,1.526,-.01,.581,.59]]);
+   if(scout){
+    oval(HEAD,dress,0,1.036,.304,.425,.143,.19);
+    both(s=>oval(HEAD,bow,.345*s,1.792,-.02,.093,.257,.107,-s*.49));
+   }else{
+    rings(HEAD,dress,0,20,[[0,1.482,0,.692,.669],[0,1.533,0,.679,.651],
+      [0,1.669,0,.539,.562],[.086,1.917,-.04,.386,.343],[.382,2.078,-.06,.135,.123],[.65,1.928,-.055,.009,.009]]);
+    oval(HEAD,gold,.644,1.887,-.047,.061,.076,.062,0,BRASS);
+   }
+   oval(HEAD,gold,0,1.494,.599,.058,.082,.045,0,BRASS)
+  }
+  if(guard){
+   rings(BODY,gold,BRASS,8,[[.034,.073,.463,.012,.016],[.034,.315,.463,.322,.088],[.034,.722,.463,.302,.085],[.034,.778,.463,.019,.02]]);
+   oval(BODY,dress,.034,.462,.517,.248,.261,.072);
+   oval(BODY,gold,.034,.473,.595,.049,.214,.017,0,BRASS);
+   oval(BODY,gold,.034,.512,.593,.162,.036,.019,0,BRASS);
+  }else if(scout){
+   both(s=>thread(BODY,'f7d7aa',.036,[[s*.134,.373,.418],[s*.236,.394,.589],[s*.32,.544,.803]],BRASS))
+  }else{
+   const x=-.233;
+   thread(BODY,'552835',.038,[[x,.07,.438],[x,1.554,.682]]);
+   thread(BODY,gold,.025,[[x,.312,.486],[x,.685,.551]],BRASS);
+   if(spear){
+    rings(BODY,'d6ddec',BRASS,5,[[x,1.429,.656,.04,.041],[x,1.622,.691,.112,.121],[x,2.063,.787,0,0]]);
+    oval(BODY,gold,x,1.429,.662,.067,.07,.071,0,BRASS);
+    oval(BODY,edge,x,1.354,.665,.092,.064,.135)
+   }else{
+    oval(BODY,gold,x,1.572,.686,.132,.182,.13,0,BRASS);
+    oval(BODY,'e84e53',x,1.638,.706,.105,.155,.105,0,BRASS)
+   }
+  }
  }else if(style===4){
   oval(HEAD,'43546e',0,1.605,0,.519,.286,.523);
   oval(HEAD,edge,0,1.491,.028,.559,.069,.548);

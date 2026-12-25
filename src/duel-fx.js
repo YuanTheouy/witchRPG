@@ -1,0 +1,137 @@
+// Only light trails, numbers and bars live in the overlay. Project each
+// endpoint again after camera motion. Keep CSS pixels for touch targets.
+const spell=$('spell'),ink=spell.getContext('2d');
+if(enabledDuel())$('info').textContent='点击守卫交战　·　按住头顶轻揉　·　空格拉近';
+function anchorAt(p,h,r){
+ const q=headScreen(p,r),unit=q.radius/.304;
+ return {x:q.x,y:q.y+unit*(.708-h-(p.jump||0)/heights[p.style])*rise,unit}
+}
+function drawDuel(){
+ if(!enabledDuel()){$('challenge').hidden=true;return}
+ const r={left:0,top:0,width:can.clientWidth,height:can.clientHeight};
+ if(!fight){
+  if(spell.style.display==='block')spell.style.display='none';
+  const {x,y}=anchorAt(guards.a,1.14,r);
+  const mark=$('challenge');
+  mark.hidden=x<0||x>r.width||y<0||y>r.height;
+  if(!mark.hidden){
+   mark.style.left=x+'px';mark.style.top=(y-21)+'px'
+  }
+  return
+ }
+ const d=fight;
+ if(!['ready','play','win'].includes(d.phase)){spell.style.display='none';return}
+ if(spell.width!==can.width||spell.height!==can.height){spell.width=can.width;spell.height=can.height}
+ spell.style.display='block';
+ ink.setTransform(spell.width/r.width,0,0,spell.height/r.height,0,0);ink.clearRect(0,0,r.width,r.height);
+ const {f,dt:t,actor}=d.frame,prep=d.phase==='ready';
+ const size=clamp(r.height/790,.55,1.5);
+ if(d.phase==='play')paintSkill(d.frame,r,size);
+ for(const [id,p] of Object.entries(team)){
+  const before=f.before[id];
+  if(p.gone||p.fade>0||before.hp===0)continue;
+  const {x,y,unit}=anchorAt(p,1.23,r);
+  const w=Math.min(unit*.72,76*size),h=Math.max(3,4*size),friend=before.friend;
+  const hp=prep?before.hp:p.hp;
+  ink.save();ink.translate(Math.round(x),Math.round(y));
+  ink.shadowColor='#09101d';ink.shadowBlur=4;ink.shadowOffsetY=1;
+  const active=actor===id&&!prep&&d.phase==='play';
+  ink.fillStyle=active?'#ffdf97':'#19121f';ink.fillRect(-w/2-2,-2,w+4,h+4);
+  ink.shadowBlur=0;ink.shadowOffsetY=0;
+  ink.fillStyle='#372b3c';ink.fillRect(-w/2-1,-1,w+2,h+2);
+  ink.fillStyle=friend?'#80e3be':'#ff8474';ink.fillRect(-w/2,0,w*hp/before.max,h);
+  ink.fillStyle='#fff8d95c';ink.fillRect(-w/2,0,w*hp/before.max,1);
+  if(prep&&r.width>570){
+   ink.textAlign='center';ink.fillStyle='#fff6df';ink.shadowBlur=3;ink.shadowOffsetY=1;
+   ink.font='600 '+clamp(size*14,10,21)+'px system-ui,sans-serif';
+   ink.lineWidth=2.5;ink.strokeStyle='#131121a0';
+   const text=names[id];ink.strokeText(text,0,-8);ink.fillText(text,0,-8)
+  }
+  ink.restore()
+ }
+ for(const e of f.blows){
+  const a=t-e.at;if(a<0||a>.72)continue;
+  const {x,y,unit}=anchorAt(team[e.id],1.41,r);
+  ink.save();ink.globalAlpha=1-curve(a,.4,.72);
+  ink.translate(x,y-unit*.29*curve(a,0,.63));
+  ink.fillStyle=e.amount>0?'#adffd9':f.before[e.id].friend?'#ffb18b':'#fff4ca';
+  ink.strokeStyle='#311928';ink.lineWidth=4*size;ink.lineJoin='round';ink.textAlign='center';
+  ink.font='bold '+(size*(29+13*Math.sin(pi*clamp(a/.24,0,1))))+'px Georgia,serif';
+  const n=(e.amount>0?'+':'')+e.amount;ink.strokeText(n,0,0);ink.fillText(n,0,0);ink.restore()
+ }
+}
+function paintSkill({f,dt:t,impact},r,s){
+ const at=(id,y=.58)=>anchorAt(team[id],y,r);
+ const src=at(f.id),key=f.key;
+ const magic=key==='连锁闪电'||key==='雷枪',heal=key==='治疗术',arrow=key.endsWith('箭');
+ const hue=magic?'#a497ff':heal?'#83fac2':arrow?'#78deff':key==='吟唱'?'#e984fa':'#ffae66';
+ ink.save();ink.globalCompositeOperation='lighter';ink.lineCap='round';
+ function stroke(points,w,color){
+  ink.beginPath();for(const [x,y] of points)ink.lineTo(x,y);
+  ink.strokeStyle=color;ink.lineWidth=w;ink.stroke()
+ }
+ function glow(x,y,r,c){
+  const grad=ink.createRadialGradient(x,y,0,x,y,r);
+  grad.addColorStop(0,c);grad.addColorStop(1,c+'00');ink.fillStyle=grad;ink.fillRect(x-r,y-r,2*r,2*r)
+ }
+ function sigil(origin,rad,alpha){
+  ink.save();ink.globalAlpha=alpha;ink.translate(origin.x,origin.y);ink.scale(1,.32);
+  ink.rotate(t*1.8);
+  for(const k of [1,.88]){
+   ink.strokeStyle=hue;ink.lineWidth=2*s;ink.beginPath();ink.arc(0,0,rad*k,0,2*pi);ink.stroke()
+  }
+  const star=Array.from({length:9},(_,i)=>[Math.cos(.75*pi*i)*rad,Math.sin(.75*pi*i)*rad]);
+  stroke(star,1.3*s,'#ffe6b5');ink.restore()
+ }
+ const charge=curve(t,0,.35)*(1-curve(impact,-.05,.27));
+ if((magic||heal||key==='吟唱')&&charge){
+  sigil(at(f.id,.05),src.unit*(.36+.24*charge),charge*.87);
+  ink.globalAlpha=charge*.76;glow(src.x+src.unit*(f.before[f.id].friend?.3:-.3),src.y,src.unit*.34,hue)
+ }
+ for(const [i,e] of f.blows.entries()){
+  const a=t-e.at,b=at(e.id);
+  const start=magic&&i?at(f.blows[i-1].id):src;
+  const dx=b.x-start.x,dy=b.y-start.y;
+  if(magic&&a>=-.17&&a<.34){
+   const pts=[],n=i?10:32;
+   for(let j=0;j<=n;j++){
+    const u=j/n,zig=Math.sin(j*24.37+Math.floor(t*24)*5.67)*Math.sin(pi*u);
+    pts.push([start.x+dx*u,start.y+dy*u+src.unit*(zig*.092-Math.sin(pi*u)*(i?.23:.51))])
+   }
+   ink.globalAlpha=(1-curve(a,.035,.34))*curve(a,-.17,-.02);
+   ink.shadowColor=hue;ink.shadowBlur=13*s;
+   stroke(pts,8*s,'#865af3');stroke(pts,2.7*s,'#edfaff');ink.shadowBlur=0
+  }
+  if(arrow&&a>=-.35&&a<.07){
+   const u=clamp((a+.35)/.35,0,1),tail=clamp(u-.32,0,1);
+   const x=start.x+dx*u,y=start.y+dy*u;
+   ink.globalAlpha=1-curve(a,0,.07);
+   stroke([[start.x+dx*tail,start.y+dy*tail],[x,y]],3*s,hue);
+   glow(x,y,20*s,hue)
+  }
+  if(heal&&a>-.38&&a<.76)sigil(at(e.id,.05),b.unit*.49,curve(a,-.38,0)*(1-curve(a,.14,.76)));
+  if(f.cover&&a>-.56&&a<.46){
+   ink.globalAlpha=curve(a,-.56,-.18)*(1-curve(a,.12,.46));
+   ink.beginPath();ink.ellipse(b.x+.29*b.unit,b.y,.15*b.unit,.47*b.unit,-.16,0,pi*2);
+   ink.strokeStyle='#8ddfff';ink.lineWidth=4*s;ink.stroke()
+  }
+  if(a<-.16||a>.58)continue;
+  if(!magic&&!arrow&&!heal){
+   const u=curve(a,-.16,.17),dir=key==='贯阵突刺'?.1:.92;
+   ink.globalAlpha=Math.sin(pi*u);
+   const ray=offset=>[b.x+offset*b.unit,b.y-offset*dir*b.unit];
+   stroke([ray(-.45),ray(.45)],s*7,hue);stroke([ray(-.44),ray(.48)],s*2,'#ffffec')
+  }
+  if(a<0)continue;
+  ink.globalAlpha=.77*(1-curve(a,0,.34));glow(b.x,b.y,b.unit*.7,hue);
+  ink.globalAlpha=1-curve(a,.11,.56);
+  for(let j=0;j<17;j++){
+   const angle=j*2.4,dist=(.16+.59*(1-Math.exp(-6*a)))*(.85+Math.cos(j*5)*.29);
+   const x=b.x+b.unit*dist*Math.cos(angle),y=b.y+b.unit*(dist*Math.sin(angle)+(heal?-a:a*a));
+   const z=(j%3+2)*s;
+   ink.fillStyle=j%2?'#fff5bb':hue;ink.fillRect(x,y,z,z);
+   if(j%4===0)ink.fillRect(x-z,y+z*.32,z*3,z*.36)
+  }
+ }
+ ink.restore()
+}

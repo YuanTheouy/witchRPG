@@ -20,8 +20,16 @@ button svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:ro
 @media(max-width:1330px){#info{top:18px;bottom:auto}}
 @media(max-width:790px){#loc{bottom:auto;top:12px;left:15px}#loc b{font-size:17px}#bar{right:50%;transform:translateX(50%);font-size:12px}#bar button{padding:8px 7px}#info{top:auto;bottom:80px;max-width:90%;white-space:normal;font-size:12px}}
 @media(max-width:485px){#bar{gap:0}#bar button{padding:8px 6px;gap:4px}#bar i{display:none}#bar #weather span,#bar #camera span{display:none}}
+__DUELCSS__
 </style>
 <body><main><canvas id="out" tabindex="0" aria-label="北方小城，点击移动，方向键或 WASD 行走。"></canvas>
+<canvas id="spell" aria-hidden="true"></canvas>
+<button id="challenge" title="与桥头守卫交战" aria-label="挑战西桥守卫" hidden><svg viewBox="0 0 24 24"><path d="M3 3l4 1 12 13-2 2L4 7ZM21 3l-4 1-4 4m8-5-1 4-4 4m-6 3-5 5m3-7-5 5m1-4 7 7m2 0 7-7M3 21l3-3m12 0 3 3"/></svg></button>
+<section id="duel" aria-label="西桥交战" hidden>
+ <header><small id="round"></small><strong id="skill"></strong></header>
+ <footer><div id="tactic"></div>
+ <nav><button id="back">撤退</button><button id="second">月亮 · 二位</button><button id="fourth">月亮 · 四位</button><button id="rate">1×</button><button id="act">开战</button></nav></footer>
+</section>
 <div id="msg">北 方 小 城</div>
 <div id="loc"><svg viewBox="0 0 44 44" fill="none" stroke="#ffe4a1"><circle cx="22" cy="22" r="15"/><path d="M22 1l4 17 16 4-16 4-4 17-4-17-16-4 16-4Z" fill="#272025"/><path d="M22 1v21l4-4ZM42 22H22l4 4ZM22 43V22l-4 4ZM2 22H22l-4-4Z" fill="#ffe4a1"/></svg><b>北方小城</b><i></i><span id="locName">西桥</span></div>
 <nav id="bar">
@@ -52,5 +60,13 @@ __LAYOUT__
 __FIGURES__
 __PARTY__
 __WEATHER__
+const BattleLine=(()=>{
+__BATTLE__
+__COMBAT__
+__REEL__
+return Reel;
+})();
 __ENGINE__
+__ENCOUNTER__
+__DUELFX__
 </script></body></html>

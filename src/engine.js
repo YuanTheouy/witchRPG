@@ -92,6 +92,7 @@ function valid(x,z){
  return true
 }
 function goTo(x,z){
+ approach=null;
  endPat();
  if(sceneData){aim=route(x,z);return}
  x=clamp(x,-18.5,18.5);z=clamp(z,-4.18,2.8);
@@ -101,10 +102,11 @@ function goTo(x,z){
  aim=ok?[[x,z]]:[[a,0],[x,0],[x,z]]
 }
 function advance(){
+ if(fight){advanceDuel();advanceWeather(dt);eve=mix(eve,blue?1:0,1-Math.exp(-dt*3.3));animateFigures();return}
  const key=(a,b)=>Number(movingKeys.has(a)||movingKeys.has(b));
  let dx=key('ArrowRight','KeyD')-key('ArrowLeft','KeyA'),dz=key('ArrowDown','KeyS')-key('ArrowUp','KeyW');
  const p=player,spd=(movingKeys.has('ShiftLeft')?6.6:3.8)*dt;p.moving=false;
- if(dx||dz){aim=null;if(pat||time-spinStart<2.66)endPat()}
+ if(dx||dz){aim=null;approach=null;if(pat||time-spinStart<2.66)endPat()}
  else if(aim){dx=aim[0][0]-p.x;dz=aim[0][1]-p.z}
  let d=Math.hypot(dx,dz);
  if(d>.001){
@@ -145,13 +147,18 @@ function advance(){
  lens=mix(lens,tgtLens,q);eve=mix(eve,blue?1:0,1-Math.exp(-dt*3.3));
  animateFigures();
  let text=p.x< -11?'松林驿道':p.x< -4.6?'西堤':p.x<4.6?'西桥':p.x<12?'旅店前街':'北门巷';
- if($('locName').textContent!==text)$('locName').textContent=text
+ if($('locName').textContent!==text)$('locName').textContent=text;
+ if(approach&&aim!==approach){
+  if(enabledDuel()&&!aim&&!pat&&spinStart<time-2.66&&Math.abs(player.x-guards.a.x)<3.9)enterDuel();
+  approach=null
+ }
 }
 let shadows,sparks;
 function animate(){
- for(const p of [player,...townies]){
+ for(const p of cast()){
+  if(p.gone)continue;
   const h=heights[p.style];
-  shadow(p.x,foot(p.x,p.z)+.018,p.z,h*.245,h*.149,.78)
+  shadow(p.x,foot(p.x,p.z)+.018,p.z,h*.245,h*.149,.78*(1-(p.fade||0)))
  }
  if(aim){let [x,z]=aim.at(-1);shadow(x,foot(x,z)+.035,z,.24+.035*Math.sin(time*6),.23,1,12)}
  shadows=mesh(shadows);
@@ -252,6 +259,7 @@ function render(){
  G.disable(G.DEPTH_TEST);params(post,null,3);
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
  G.bindVertexArray(null);G.drawArrays(G.TRIANGLES,0,3);
+ drawDuel();
 }
 function frame(ms){
  if(!mtime)mtime=ms;
@@ -262,7 +270,7 @@ function frame(ms){
  requestAnimationFrame(frame)
 }
 function hideHint(){$('info').style.opacity=0}
-function setLayer(i){if(i===1)endPat();layer=i;$('view').lastElementChild.textContent=['','地形','布景','光影'][layer];hideHint()}
+function setLayer(i){if(i===1){endPat();if(approach)approach=aim=null}layer=i;$('view').lastElementChild.textContent=['','地形','布景','光影'][layer];hideHint()}
 function switchLight(){blue=!blue;$('lamp').lastElementChild.textContent=blue?'暮蓝':'斜阳';setLayer(3)}
 $('weather').onclick=switchWeather;
 function switchCamera(){
@@ -280,14 +288,16 @@ $('view').onclick=()=>setLayer(layer%3+1);$('lamp').onclick=switchLight;$('zoom'
 if(document.fullscreenEnabled)$('full').onclick=full;else $('full').hidden=true;
 $('bar').addEventListener('click',e=>{if(e.detail>0)e.target.closest('button')?.blur()});
 can.addEventListener('pointermove',e=>{
+ if(fight)return;
  if(pat&&pat.pointer===e.pointerId){strokeHead(e);return}
- if(!editing&&e.pointerType!=='touch')can.style.cursor=headAt(e)?'pointer':''
+ if(!editing&&e.pointerType!=='touch')can.style.cursor=headAt(e)||enemyAt(e)?'pointer':''
 });
 for(const event of ['pointerup','pointercancel','lostpointercapture'])can.addEventListener(event,finishStroke);
 can.addEventListener('pointerdown',e=>{
- if(editing||e.button!==0)return;
+ if(editing||fight||e.button!==0)return;
  const friend=headAt(e);
  if(friend){startPat(friend,e);can.focus();return}
+ if(enemyAt(e)){challenge();return}
  const r=can.getBoundingClientRect(),sx=((e.clientX-r.left)/r.width-.5)*r.width/r.height,sy=.5-(e.clientY-r.top)/r.height;
  const [cx,cz]=cameraCenter(),viewSize=lens*scale,a=sy*viewSize/reach;
  function onPlane(y){
@@ -316,11 +326,16 @@ can.addEventListener('pointerdown',e=>{
  }
  goTo(x,z);hideHint();can.focus()
 });
-can.addEventListener('wheel',e=>{e.preventDefault();tgtLens=clamp(tgtLens*Math.exp(clamp(e.deltaY,-130,130)*.00165),portraitLens,17.6);hideHint()},{passive:false});
+can.addEventListener('wheel',e=>{e.preventDefault();if(fight)return;tgtLens=clamp(tgtLens*Math.exp(clamp(e.deltaY,-130,130)*.00165),portraitLens,17.6);hideHint()},{passive:false});
 window.addEventListener('keydown',e=>{
  if(editing||e.metaKey||e.altKey||e.ctrlKey)return;
+ if(fight){duelKey(e);return}
+ const walkKey=e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW'].includes(e.code);
+ if(approach&&(walkKey||['Escape','KeyE','KeyQ','KeyR'].includes(e.code))){
+  approach=aim=null;
+ }
  if(e.code==='Space'&&document.activeElement.tagName==='BUTTON')return;
- if(e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW','ShiftLeft'].includes(e.code)){movingKeys.add(e.code);hideHint();e.preventDefault();return}
+ if(walkKey||e.code==='ShiftLeft'){movingKeys.add(e.code);hideHint();e.preventDefault();return}
  if(e.repeat)return;
  let fn={KeyQ:turnAround,KeyE:()=>startPat(townies[nextFriend]),Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchWeather,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{endPat();aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=openingLens()}}[e.code];
  if(fn){fn();e.preventDefault()}

@@ -17,6 +17,12 @@ const parts = {
   FIGURES: 'figure-shaders.js',
   PARTY: 'party.js',
   WEATHER: 'weather.js',
+  BATTLE: '../battle/data.js',
+  COMBAT: '../battle/engine.js',
+  REEL: '../battle/line-demo/sequence.js',
+  ENCOUNTER: 'encounter.js',
+  DUELFX: 'duel-fx.js',
+  DUELCSS: 'duel.css',
   ENGINE: 'engine.js',
 };
 const atlases = {

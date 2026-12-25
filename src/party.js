@@ -67,15 +67,18 @@ function updatePat(){
  pat.dx=mix(pat.dx,pat.x,q);pat.dy=mix(pat.dy,pat.y,q)
 }
 function restYaw(p){
+ if(p.facing!=null)return p.facing;
  if(p.moving)return p.direction??p.dir*Math.PI/2;
  if(p===townies[0])return -.33;
  if(p===townies[1])return .33;
  if(p===townies[2])return .7;
  return p.dir*Math.PI/2
 }
+const guests=[];
+function cast(){return [player,...townies,...guests]}
 function animateFigures(){
  const phase=curve(time-spinStart,0,2.66);
- for(const p of [player,...townies]){
+ for(const p of cast()){
   const rest=restYaw(p),active=pat?.friend===p;
   const facing=active?Math.atan2(-rightZ,rightX):rest;
   const prev=p.yaw??rest;
@@ -136,8 +139,14 @@ function drawFigures(target,pass){
  const shader=figureProgram;
  params(shader,target,pass);
  bind(shader,'shadeMap',3,pass===1?dummyDepth:depth.d);
- for(const f of [player,...townies]){
+ for(const f of cast()){
+  if(f.gone)continue;
   const model=figures[f.style],state=figurePose(f);
+  state.anchor[1]+=f.jump||0;
+  state.anchor[3]*=1-(f.fade||0);
+  state.mood[3]+=f.lean||0;
+  state.turn[2]+=f.nod||0;
+  state.mood[0]=Math.max(state.mood[0],f.flinch||0);
   for(const key of ['anchor','turn','motion','mood'])G.uniform4fv(loc(shader,key),state[key]);
   const member=f===player||f===townies[0]||f===townies[1];
   G.uniform1f(loc(shader,'member'),member?1:.5);
