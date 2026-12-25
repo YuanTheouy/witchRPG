@@ -42,6 +42,7 @@ function drawDuel(){
   ink.fillStyle='#372b3c';ink.fillRect(-w/2-1,-1,w+2,h+2);
   ink.fillStyle=friend?'#80e3be':'#ff8474';ink.fillRect(-w/2,0,w*hp/before.max,h);
   ink.fillStyle='#fff8d95c';ink.fillRect(-w/2,0,w*hp/before.max,1);
+  const state=t>=f.hit?f.after[id]:before;
   if(r.width>570||!prep){
    ink.textAlign='center';ink.fillStyle=active?'#ffe29c':'#fff6df';ink.shadowBlur=3;ink.shadowOffsetY=1;
    ink.font='600 '+clamp(size*14,10,21)+'px system-ui,sans-serif';
@@ -49,14 +50,23 @@ function drawDuel(){
    const label=(text,dy)=>{ink.strokeText(text,0,dy);ink.fillText(text,0,dy)};
    if(prep)label((friend?['前 · ','中 · ','后 · '][seat]:'')+names[id],-8);
    else if(hp>0){
-    const state=t>=f.hit?f.after[id]:before;
-    const status=[state.shield?'盾 '+state.shield:'',state.echo?'月影':'',state.seed?'花种':'',state.ice?'霜印':'',
-     state.broken?'破甲':'',state.chilled?'减攻':''].filter(Boolean).join(' ');
+    const status=[state.broken?'破甲':'',state.wet?'潮湿':''].filter(Boolean).join(' ');
     label(String(hp),-6);
     if(status&&!finished()){
-     ink.fillStyle=friend?'#a7f6f2':'#ffd48a';
+     ink.fillStyle='#ffd48a';
      label(status,-9-clamp(size*14,10,21))
     }
+   }
+  }
+  if(!finished()&&hp>0){
+   const n=state.maxAP+state.maxPP,step=Math.min(w/(n+.3),10*size);
+   ink.shadowBlur=0;ink.shadowOffsetY=0;
+   for(let i=0;i<n;i++){
+    const ap=i<state.maxAP,filled=ap?i<state.ap:i-state.maxAP<state.pp;
+    ink.save();ink.translate((i-(n-1)/2+(ap?-.15:.15))*step,h+step*.68+1);
+    ink.rotate(pi/4);ink.fillStyle='#10131f';ink.fillRect(-step*.38,-step*.38,.76*step,.76*step);
+    ink.fillStyle=filled?(ap?'#ff8e78':'#66ccff'):'#484655';
+    ink.fillRect(-step*.265,-step*.265,.53*step,.53*step);ink.restore()
    }
   }
   ink.restore()
@@ -75,8 +85,10 @@ function drawDuel(){
 function paintSkill({f,dt:t,impact},r,s){
  const at=(id,y=.58)=>anchorAt(team[id],y,r);
  const src=at(f.id),key=f.key;
- const magic=key==='雷枪',heal=key==='治疗术'||key==='花种绽放',arrow=key==='炎矢'||key==='烈焰风暴';
- const hue=magic?'#a497ff':heal?'#83fac2':arrow?'#ff6842':'#ffae66';
+ const sdef=B.skills[f.skill];
+ const heal=!!sdef?.heal,arrow=['贯穿箭','破咏箭','追射','炎矢','烈焰风暴','魔力弹'].includes(key);
+ const magic=!!sdef?.thunder,water=key==='唤雨',guard=sdef?.phase==='guard';
+ const hue=magic||key==='魔力弹'?'#a497ff':heal?'#83fac2':water||guard||['贯穿箭','追射','破咏箭'].includes(key)?'#6fceff':arrow||sdef?.cast?'#ff6842':'#ffae66';
  ink.save();ink.globalCompositeOperation='lighter';ink.lineCap='round';
  function stroke(points,w,color){
   ink.beginPath();for(const [x,y] of points)ink.lineTo(x,y);
@@ -95,22 +107,14 @@ function paintSkill({f,dt:t,impact},r,s){
   const star=Array.from({length:9},(_,i)=>[Math.cos(.75*pi*i)*rad,Math.sin(.75*pi*i)*rad]);
   stroke(star,1.3*s,'#ffe6b5');ink.restore()
  }
- if(f.gift&&impact>=0){
-  // Follow both figures on the return from a lunge, including camera motion.
-  const dest=at(f.gift.to,.78),u=clamp(impact/(f.len-f.hit),0,1);
-  const tint={护盾:'#80c3ff',花种:'#77ed91',霜印:'#78eaff',月影:'#d1a1ff'}[f.gift.key];
-  const trail=[];
-  for(let j=0;j<=16;j++){
-   const a=clamp(u*1.27-.39*(1-j/16),0,1);
-   trail.push([mix(src.x,dest.x,a),mix(src.y,dest.y,a)-Math.sin(pi*a)*src.unit*.53])
-  }
-  ink.save();ink.globalAlpha=Math.sin(pi*u)**.6;
-  stroke(trail,4.5*s,tint);stroke(trail,1.45*s,'#fff9ec');
-  const [x,y]=trail.at(-1);glow(x,y,16*s,tint);glow(x,y,6*s,'#fffceb');
-  ink.restore()
+ if(guard){
+  const g=at(f.id,.46),q=Math.sin(pi*t/f.len)**.5;
+  ink.save();ink.globalAlpha=q;ink.translate(g.x,g.y);ink.scale(.65,1);
+  ink.beginPath();ink.arc(0,0,g.unit*.5,0,2*pi);ink.strokeStyle=hue;ink.lineWidth=3*s;ink.stroke();
+  glow(0,0,g.unit*.53,hue);ink.restore()
  }
  const charge=curve(t,0,.35)*(1-curve(impact,-.05,.27));
- if((magic||heal||arrow)&&charge){
+ if((magic||heal||arrow||water||sdef?.cast)&&charge){
   sigil(at(f.id,.05),src.unit*(.36+.24*charge),charge*.87);
   ink.globalAlpha=charge*.76;glow(src.x+src.unit*(f.before[f.id].friend?.3:-.3),src.y,src.unit*.34,hue)
  }
@@ -135,9 +139,9 @@ function paintSkill({f,dt:t,impact},r,s){
    stroke([[start.x+dx*tail,start.y+dy*tail],[x,y]],3*s,hue);
    glow(x,y,20*s,hue)
   }
-  if(heal&&a>-.38&&a<.76)sigil(at(e.id,.05),b.unit*.49,curve(a,-.38,0)*(1-curve(a,.14,.76)));
+  if((water||heal)&&a>-.38&&a<.76)sigil(at(e.id,.05),b.unit*.49,curve(a,-.38,0)*(1-curve(a,.14,.76)));
   if(a<-.16||a>.58)continue;
-  if(!magic&&!arrow&&!heal){
+  if(!magic&&!arrow&&!heal&&!water){
    const u=curve(a,-.16,.17),dir=key==='贯阵突刺'?.1:.92;
    ink.globalAlpha=Math.sin(pi*u);
    const ray=offset=>[b.x+offset*b.unit,b.y-offset*dir*b.unit];

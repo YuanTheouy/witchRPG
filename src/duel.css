@@ -35,7 +35,7 @@ body.fighting #out{cursor:default}
 #duel header{top:4%}
 #duel footer{bottom:max(3.4%,env(safe-area-inset-bottom))}
 #tactic{padding:0 8px;text-wrap:balance}
-#duel nav,#squad,#modes,.bookHead,.bookFoot,.allies,.choices{display:flex;align-items:center}
+#duel nav,#squad,#modes,.bookHead,.bookFoot,.allies{display:flex;align-items:center}
 #squad,#modes{pointer-events:auto;gap:6px}
 #modes{color:#fbeed2;background:#101925e8;box-shadow:0 4px 28px #060e1d55;border:1px solid #d6ab646e;border-radius:6px;padding:4px}
 #modes span{font:600 1.21em "Songti SC",serif;color:#ffda93;margin:0 1.1em}
@@ -53,7 +53,7 @@ body.fighting #out{cursor:default}
 #duel .member[aria-pressed=true]{transform:translateY(-4px)}
 #duel button:disabled{opacity:.4;cursor:default}
 #duel :is(#again,#loadout){color:#ffe2a0}
-#book{width:min(580px,94vw);max-width:94vw;max-height:91dvh;padding:0;overflow:auto;overscroll-behavior:contain;color:#fcf0d4;background:linear-gradient(140deg,#1b2a3b,#131826);border:1px solid #dbb97f99;border-radius:10px;box-shadow:0 22px 74px #0009;text-align:left;font:14px/1.6 system-ui,sans-serif}
+#book{width:min(744px,95vw);max-width:95vw;max-height:91dvh;padding:0;overflow:auto;overscroll-behavior:contain;color:#fcf0d4;background:linear-gradient(140deg,#1b2a3b,#131826);border:1px solid #dbb97f99;border-radius:10px;box-shadow:0 22px 74px #0009;text-align:left;font:14px/1.6 system-ui,sans-serif}
 #book::backdrop{background:#070d1e7a;backdrop-filter:blur(4px)}
 #sheets{padding:15px 22px 20px}#book b{color:#ffdea1}
 .bookHead,.bookFoot{justify-content:space-between;gap:10px}
@@ -65,14 +65,74 @@ body.fighting #out{cursor:default}
 .boon{margin:12px 0;padding:12px 14px;border-left:2px solid #e9bf7d;background:#070e1e61}
 .boon small{display:block;color:#d6e4f1}
 #book .boon p{margin:.2em 0 0}
-.choices{flex-wrap:wrap;gap:10px;margin:14px 0}
-.choices label{flex:1;color:#c0cee0;font-size:.92em}
-.choices select{display:block;margin-top:4px;color:#fff4dc;background:#263649;border:1px solid #c1def040;font:inherit;font-size:14px;min-height:38px;padding:5px;border-radius:4px;width:100%;cursor:pointer}
-.bookFoot{font-size:13px;color:#b6c7d7;margin-top:17px;border-top:1px solid #ffffff22;padding-top:12px}
+.bookFoot{font-size:13px;color:#b6c7d7;margin-top:10px;border-top:1px solid #ffffff22;padding-top:12px}
 .bookFoot button{border:1px solid #d8be8f66;color:#f8d69b;padding:6px}
-.entry{display:flex;gap:12px;align-items:baseline;border-top:1px solid #dce9ff19;padding:8px 2px}
-.entry i{font-size:13px;padding:.1em .4em}.entry small{display:block;color:#b4c6dc;font-size:.92em}
-.entry.differs{background:#f4c97921;color:#ffdb96}
+.ap,.pp{font-style:normal;font-weight:600;letter-spacing:.02em}.ap{color:#ffac98}.pp{color:#92d7ff}
+#duel .member span{font-size:.87em;max-width:12em;word-spacing:.14em}
+body:has(#book[open]) main{touch-action:auto}
+#book[data-sheet=skills]{width:min(990px,96vw)}
+#book{touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#b89c6b #0e182a}
+#book .guide{color:#b9cbe0;font-size:13px}
+#book button:disabled{opacity:.36;cursor:default}
+#book button:focus-visible,#book select:focus-visible{outline:2px solid #ffda98;outline-offset:1px}
+#book button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #e6bd7980}
+#book .allies{padding:4px;background:#091221a8;border-radius:6px}
+#book i{font-style:normal;font-size:11px;color:#e6d4b4;border:1px solid #eacd914d;padding:0 .25em;border-radius:2px}
+#book select{min-width:0;cursor:pointer;color:#f8f4e8;background:#22364b;border:1px solid #798fa468;border-radius:4px;font:inherit;letter-spacing:0;height:36px;padding:0 5px}
+#book select:hover{border-color:#cfb98e}
+#book .spec,.bookFoot div,.rowActions{display:flex;align-items:center;gap:6px}
+#book .spec{justify-content:space-between;flex-wrap:wrap;margin:9px 0}
+#book .add{border:1px solid #c3ae7a85;color:#ffdf9a}
+#book .numbers{font-variant-numeric:tabular-nums}
+#book .columns,#book .program{display:grid;grid-template-columns:36px 1.3fr 1.16fr 1.16fr 1fr 128px;align-items:center;gap:5px 9px}
+#book .columns{padding:8px 10px;color:#cbbaa1;font-size:12px;letter-spacing:.13em}
+#book .columns span:last-child{text-align:center}
+#book .program{position:relative;padding:9px;border-radius:4px;margin-bottom:5px;font-size:14px;color:inherit;letter-spacing:0;font-weight:400;background:#0c1627c9;border-left:2px solid #dc856f}
+#book .program.pp{border-left-color:#67b5e2}
+#book .program small{grid-column:2/-1;color:#bccde1;font-size:12px}
+#book .program .move{min-width:0}
+#book .move select{color:#ffb9a2;font-weight:600;width:100%}
+#book .pp .move select{color:#a5ddff}
+#book .lock{color:#b9cbe0;font-size:13px;text-align:center}
+#book .rowActions{gap:3px}
+#book .rowActions button,#book .switch{line-height:1;height:32px;width:30px;padding:0;letter-spacing:0;border:1px solid #adc5dd35;font-size:18px}
+#book .switch{border-radius:50%;width:30px;height:30px;font:600 16px Georgia,serif}
+#book .program.off select,#book .program.off .lock{opacity:.5}
+#book .off .switch{color:#999;text-decoration:line-through}
+#book .entry{border-top:1px solid #dce9ff24;padding:9px 5px}
+#book summary{cursor:pointer}
+#book .entry small{color:#b9cbe0;margin-left:.8em}
+#book .differs{background:#f4c9791f;color:#ffdf9b}
+#book .trace{padding:7px 12px;background:#050d174d;margin-top:7px;font-size:13px}
+#book .trace span{display:block}
+#book .entry summary em{display:inline-block;white-space:nowrap}
+.accepted{color:#a5e5c7}.declined{color:#d1b6aa}
+#book [data-revise]{display:inline-flex;font-size:13px;color:#ffdfa7;border:1px solid #ffdaac66;padding:5px 10px;margin:5px 0}
+@media(max-width:920px){
+ #sheets{padding:10px}
+ #book .columns,#book .program{grid-template-columns:30px 1.33fr 1.16fr 1.16fr 1fr 112px;gap:5px}
+ #book .program{font-size:13px;padding:7px 5px}
+ #book .rowActions button{width:26px}
+ #book .rowActions{gap:2px}
+ #book select{padding:0 2px}
+ .bookHead{padding:8px 14px}
+}
+@media(max-width:725px){
+ #book .columns{display:none}
+ #book .program{grid-template-columns:31px 1fr 1fr;gap:7px 5px;padding:9px 6px}
+ #book .program .rowActions{grid-column:3;grid-row:1;justify-content:end;gap:4px}
+ #book .program select{width:100%}
+ #book .program .switch{grid-column:1;grid-row:1}
+ #book .program .move{grid-column:2;grid-row:1}
+ #book .program [data-field=c1]{grid-column:1/3;grid-row:2}
+ #book .program [data-field=c2]{grid-column:3;grid-row:2}
+ #book .program :is([data-field=aim],.lock){grid-column:1/3;grid-row:3}
+ #book .program:after{content:"← 优先目标";grid-column:3;grid-row:3;color:#b0c0d3;font-size:12px}
+ #book .program:has(.lock):after{content:"技能指定"}
+ #book .program small{grid-column:1/-1;grid-row:4}
+ #book .bookFoot{flex-wrap:wrap}.bookFoot button{letter-spacing:0}
+ #book .program .rowActions button{width:min(8vw,32px)}
+}
 @media(max-height:530px),(max-width:680px){
  #duel header{top:2.5%;gap:5px}
  #duel footer{bottom:2%;gap:5px}
@@ -88,13 +148,13 @@ body.fighting #out{cursor:default}
  #duel .member{padding:5px 3px;min-width:0;width:23vw;justify-items:center}
  #duel .member b{max-width:22vw;white-space:nowrap}
  #duel .member:last-child{margin-left:0}
- #duel .member span{font-size:10px;max-width:21vw}
+ #duel .member span{font-size:min(2.48vw,11px);max-width:22vw;word-spacing:0;letter-spacing:-.035em}
  #duel header{gap:3px}
  #duel #round{font-size:11px}
  #duel footer{gap:3px}
  #sheets{padding:10px 13px 15px}.bookHead{padding:9px 13px}
  .allies{flex-wrap:wrap}.allies button{flex-basis:43%}
- .choices label{flex-basis:44%}
+
  #duel button{padding:7px}
 }
 @media(max-width:540px) and (orientation:portrait){

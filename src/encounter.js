@@ -16,7 +16,7 @@ for(const id of ['witch','hunter','traveler']){
 }
 let fight=null,approach=null;
 const B=BridgeBattle;
-let squadPlan=B.plan(),lastResult=null;
+let squadPlan=B.plan(),lastResult=null,editOnReady=null;
 const clean=str=>String(str).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const who=id=>clean(names[id]);
 const shortName=id=>names[id].replace('守桥骑士','骑士').replace('魔女','');
@@ -79,7 +79,8 @@ function regroup(){
 function pickSeat(i){
  if(fight?.phase!=='ready')return;
  const a=fight.selected;
- if(a===i||a<0){fight.selected=a===i?-1:i;duelUI();return}
+ if(a===i){openBook('skills');return}
+ if(a<0){fight.selected=i;duelUI();return}
  const line=squadPlan.order;
  [line[i],line[a]]=[line[a],line[i]];
  regroup()
@@ -90,6 +91,7 @@ function setEnemy(mode){
 }
 function leaveDuel(){
  if(!fight||fight.phase==='return')return;
+ editOnReady=null;
  if($('book').open)$('book').close();
  Object.assign(fight,{phase:'return',from:snapshot(),exitCam:cameraState(),elapsed:0});
  duelUI()
@@ -153,6 +155,7 @@ function sampleDuel(){
 }
 function effectText(f,full=false){
  const text=f.blows.map(e=>(full?names[e.id]:shortName(e.id))+' '+(e.amount>0?'+':'')+e.amount).join('　');
+ if(f.protect&&f.pool==='pp')return (f.protect===f.id?'自身':'保护'+(full?names[f.protect]:shortName(f.protect)));
  return text||f.reason
 }
 function duelUI(){
@@ -172,26 +175,27 @@ function duelUI(){
  if(prep){
   $('spear').setAttribute('aria-pressed',String(!p.mode));
   $('raid').setAttribute('aria-pressed',String(!!p.mode));
-  $('round').textContent=p.mode?'刺客和咒术师集中打队尾，枪卫最后出手。':'枪卫打前两位，刺客追残血，咒术师打全队。';
-  $('tactic').textContent=selected<0?'四选三，点两人换位。出招后把能力传给下一位。':
-    B.stats[p.order[selected]].gift+' · '+B.stats[p.order[selected]].hint;
+  $('round').textContent=B.dangers[p.mode].hint;
+  $('tactic').textContent=selected<0?'点两人换位  ·  连点同一人编写战术':
+    names[p.order[selected]]+'　再点本人编辑，点队友换位';
   $('squad').innerHTML=p.order.map((id,i)=>{
-   const s=B.stats[id];
-   const label=['前','中','后','备'][i];
+   const s=fight.roster.units[id],label=['前','中','后','备'][i];
    return '<button data-seat="'+i+'" class="member '+id+'" aria-pressed="'+(i===selected)+'"><b><i>'+label+'</i>'+who(id)+'</b><span>'+
-    (i<2?s.gift+' → '+clean(shortName(p.order[i+1])):i===2?'收尾 · 不回传':s.gift+' · 替补')+'</span></button>'
+    '<em class="ap">AP '+s.maxAP+'</em> <em class="pp">PP '+s.maxPP+'</em> 速 '+s.speed+'</span></button>'
   }).join('');
   return
  }
  const f=frame.f,r=fight.reel;
- $('round').textContent='第 '+f.round+' 轮　/　'+(done?'西桥对练':names[frame.actor]);
- $('skill').textContent=done?({win:r.survivors.length===3?'全员生还':'战斗胜利',loss:'全队倒下',limit:'六轮未决'}[phase]):frame.label;
+ const paid=f.pool?f.pool.toUpperCase()+' '+f.before[f.id][f.pool]+' → '+f.after[f.id][f.pool]:'';
+ $('round').textContent='第 '+f.round+' 轮　/　'+(done?'西桥对练':names[frame.actor]+(paid?'　'+paid:''));
+ $('skill').textContent=done?({win:'战斗胜利',loss:'战斗落败',limit:'平局'}[phase]):frame.label;
  if(done){
-  $('tactic').textContent='我方 '+r.survivors.length+'/3 生还　·　敌方 '+r.enemies.filter(id=>r.units[id].hp).length+'/3 在场　·　战报可查每步原因';
+  $('tactic').textContent='剩余生命　我方 '+r.score[0]+'%　敌方 '+r.score[1]+'%　·　我方 '+r.survivors.length+'/3 生还';
  }else{
-  const notes=[...f.notes];
-  if(f.gift)notes.push(f.gift.key+' → '+shortName(f.gift.to));
-  $('tactic').textContent=notes.join('　·　')||f.reason||effectText(f)
+  const why=f.skips?.flatMap(s=>s.trace.map(t=>({id:s.id,...t}))).find(t=>t.key==='interrupt'&&t.why.startsWith('PP'));
+  const label=f.n?'第 '+f.n+' 条　':'';
+  $('tactic').textContent=why?shortName(why.id)+' · '+B.skills[why.key].name+'　'+why.why:
+   label+([...(f.protect?[effectText(f)]:[]),...f.notes].join(' · ')||f.reason||effectText(f))
  }
 }
 function placeCamera(a,b,t){
@@ -236,6 +240,9 @@ function advanceDuel(){
    d.phase='ready';
    d.frame={f:{key:'入场',hit:0,len:0,blows:[],before:roster.units,after:roster.units},actor:null,dt:0,impact:0};
    duelUI()
+   if(editOnReady){
+    d.selected=squadPlan.order.indexOf(editOnReady);editOnReady=null;duelUI();openBook('skills')
+   }
   }
   return
  }
@@ -246,7 +253,7 @@ function advanceDuel(){
 function poseDuel(frame,slots){
  const {f,dt:t,impact}=frame;
  const k=f.key,attack=f.blows.length>0;
- const leap=k==='突袭',strike=['碎甲斩','强击','横扫'].includes(k),thrust=k==='贯阵突刺';
+ const leap=k==='突袭',strike=['碎甲斩','强击','横扫','反击'].includes(k),thrust=k==='贯阵突刺';
  const reachOut=curve(t,Math.max(0,f.hit-(leap?1.23:.49)),f.hit)*(1-curve(t,f.hit+.09,f.len-.06));
  const beat=curve(impact,-.2,0)*(1-curve(impact,.02,.36));
  const contact=f.blows[0]?.id;
@@ -255,15 +262,27 @@ function poseDuel(frame,slots){
   const slot=slots[id],sign=f.before[id].friend?1:-1;
   let {x,z,facing}=slot;
   p.jump=p.nod=p.lean=p.fade=p.flinch=0;
-  if(id===f.id&&attack&&k!=='花种绽放'){
+  if(f.protect&&f.protect!==id&&(f.guarded===id||f.skill==='cover'&&f.id===id)){
+   const to=slots[f.protect],u=f.skill==='cover'?curve(t,0,.7):1-curve(t,f.hit+.08,f.len);
+   x=mix(x,to.x+sign*.48,u);z=mix(z,to.z+.31,u);p.lean=-.16*u
+  }
+  if(id===f.id&&attack){
    p.lean=-.12*beat;p.nod=.15*beat;
    facing+=sign*.24*reachOut;
    if(leap||strike||thrust){
-    const hit=slots[contact];
-    x=mix(x,hit.x-sign*(thrust?1.01:.55),reachOut);
-    const lane=hit.z>.18?-.24:.28;
-    z=mix(z,hit.z+lane,reachOut)+Math.sin(pi*reachOut)*lane;
-    p.jump=(leap?.86:.21)*Math.sin(pi*reachOut)
+    const hit=f.guarded&&f.protect!==contact?{x:slots[f.protect].x-sign*.48,z:slots[f.protect].z+.31}:slots[contact];
+    // Strike past a standing ally or enemy from the current lane.
+    // Crossing the entire line for a melee effect would hide both health bars.
+    const blocked=!leap&&Object.entries(slots).some(([k,s])=>
+     k!==id&&k!==contact&&f.before[k].hp&&!f.before[k].bench&&(s.x-x)*sign>0&&(hit.x-s.x)*sign>.08);
+    if(blocked){
+     x+=sign*.32*reachOut;z+=.1*reachOut;p.jump=.055*reachOut
+    }else{
+     x=mix(x,hit.x-sign*(thrust?1.01:.73),reachOut);
+     const lane=hit.z>.18?-.24:.28;
+     z=mix(z,hit.z+lane,reachOut)+Math.sin(pi*reachOut)*lane;
+     p.jump=(leap?.76:.18)*Math.sin(pi*reachOut)
+    }
    }else{
     x+=sign*.19*reachOut;z+=.17*reachOut;p.jump=.082*reachOut;
    }

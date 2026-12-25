@@ -74,18 +74,19 @@ function verify(){
   checkFormation();
   actDuel();tick();actDuel();
   const elapsed=fight.elapsed;tick();assert.equal(fight.elapsed,elapsed);
-  seekAction(2);tick();assert.equal(team.knight.hp,38);
-  seekAction(1);tick();assert.equal(team.knight.hp,55);
+  seekAction(2);tick();assert.equal(team.b.hp,21);assert.equal(fight.frame.f.after.hunter.pp,1);
+  seekAction(1);tick();assert.equal(team.b.hp,32);assert.equal(fight.frame.f.after.hunter.pp,2);
   actDuel();if(fps===20)changeRate();
-  finish('win',2);
-  regroup();until('ready');swap(1,2);
-  actDuel();finish('win',3);assert.equal(fight.previous.reel.survivors.length,2);
-  regroup();until('ready');swap(1,2);swap(2,3);
-  actDuel();finish('win',3);
+  finish('loss',1);
+  regroup();until('ready');
+  squadPlan.rules.hunter[1].c1='later';
+  actDuel();finish('win',3);assert.equal(fight.previous.reel.survivors.length,1);
+  regroup();until('ready');swap(2,3);
+  actDuel();finish('win',2);
   regroup();until('ready');setEnemy(1);until('ready');checkFormation();
-  actDuel();finish('limit',1);
-  regroup();until('ready');swap(0,2);
-  actDuel();finish('loss',0);
+  actDuel();finish('loss',2);
+  regroup();until('ready');swap(1,2);
+  actDuel();finish('win',3);
   leaveDuel();until(undefined);
   for(const [k,v] of Object.entries(camera))assert(Math.abs(cameraState()[k]-v)<1e-8);
   for(const [id,p] of Object.entries(team)){
@@ -100,6 +101,6 @@ function verify(){
    setEnemy(1-squadPlan.mode);until('ready');
    leaveDuel();until(undefined);
   }
-  console.log('West Bridge entry, swaps, both enemy lines, paused seek, damage, win/loss/limit, retreat and camera restore OK',fps)
+  console.log('West Bridge entry, swaps, both enemy lines, paused seek, damage, AP/PP, win/loss, retreat and camera restore OK',fps)
  }
 }

@@ -1,167 +1,259 @@
-// West Bridge: the line is the turn order. A spell only travels one seat.
-// No renderer, clock, inventory or random source participates in resolution.
+// West Bridge. One encounter, fixed AP/PP budgets. Rules are data used by
+// both sides, by the editor, and by the post-battle decision trace.
 const BridgeBattle=(()=>{
- const heroes=['knight','witch','traveler','hunter'], rivals=['a','b','c'];
+ const heroes=['knight','witch','hunter','traveler'],rivals=['a','b','c'];
+ const unit=(hp,speed,ap,pp,power,magic)=>({hp,speed,ap,pp,power,magic});
  const stats={
-  knight:{hp:55,power:14,magic:6,gift:'护盾',hint:'为下一人挡 12 点伤害，持续本轮。'},
-  witch:{hp:32,power:7,magic:15,gift:'月影',hint:'下一人的伤害或治疗增加一半，向下取整。'},
-  traveler:{hp:38,power:9,magic:12,gift:'花种',hint:'下一人本轮存活且生命不高于一半时，回复 12，限一次。'},
-  hunter:{hp:35,power:13,magic:10,gift:'霜印',hint:'下一人打中的敌人，下次攻击减半。'},
-  a:{hp:53},b:{hp:39},c:{hp:40}
+  knight:unit(62,19,3,2,14,5),witch:unit(36,15,3,2,6,17),
+  hunter:unit(39,11,3,2,15,8),traveler:unit(44,20,3,2,9,14),
+  a:unit(61,17,3,1,17,4),b:unit(42,16,3,1,16,5),c:unit(54,13,3,1,6,21)
  };
- const skills={hit:'强击',smash:'碎甲斩',bolt:'雷枪',sweep:'横扫',heal:'治疗术',pass:'不出手'};
- const conditions={always:'总是',wound:'有人不高于半血',broken:'敌方有人破甲',group:'敌人至少两名',hurt:'有人受伤'};
- const targets={low:'血最少',first:'最前方',last:'最后方'};
+ const charms={none:'无饰品',speed:'羽饰 · 速度 +6',ap:'琥珀戒 · AP +1',pp:'月纹章 · PP +1'};
+ const windows={turn:'主动行动',cast:'敌方吟唱时',guard:'单体受击前',after:'主动命中后'};
+ const skill=(name,cost,info,opt={})=>({name,cost,info,phase:'turn',...opt});
+ const skills={
+  smash:skill('碎甲斩',1,'单体，留下破甲。强击或雷枪能消耗破甲追加 12 点。',{melee:true}),
+  hit:skill('强击',1,'单体，消耗破甲追加 12 点。',{melee:true}),
+  bolt:skill('魔力弹',1,'单体魔法，无需吟唱。',{magic:true}),
+  lance:skill('雷枪',2,'单体雷击，潮湿追加 8 点。消耗破甲追加 12 点。',{magic:true,cast:true,thunder:true}),
+  storm:skill('连锁闪电',2,'雷击敌方全体，每个潮湿目标多受 8 点。',{magic:true,cast:true,thunder:true,area:true}),
+  rain:skill('唤雨',1,'打湿敌方全体，持续至本场结束。',{magic:true,area:true}),
+  sweep:skill('横扫',2,'近战攻击敌方全体。',{melee:true,area:true}),
+  shot:skill('贯穿箭',2,'重击一名敌人，可直接瞄准后方。'),
+  heal:skill('治疗术',1,'治疗一名受伤的同伴，也能治疗自己。',{heal:true}),
+  cover:skill('掩护',1,'同伴遭单体攻击前，代为承受并减伤 8 点。',{phase:'guard',ally:true}),
+  block:skill('格挡',1,'自己遭单体攻击前，减伤 11 点。',{phase:'guard',ally:true}),
+  counter:skill('反击',1,'自己受到近战伤害且存活后，反击出手者。',{phase:'after',melee:true}),
+  chase:skill('追射',1,'其他队员命中后，追击其中一名存活目标。',{phase:'after'}),
+  aid:skill('急救',1,'受伤后立即治疗一名本次被打伤且存活的队员。',{phase:'after',heal:true}),
+  interrupt:skill('破咏箭',2,'在吟唱时打断并伤害施法者，对方仍消耗 AP。',{phase:'cast'}),
+  spear:skill('贯阵突刺',1,'刺向最前两人，第二人承受一半伤害。',{melee:true,area:true,enemy:true}),
+  ambush:skill('突袭',1,'单体近战。',{melee:true,enemy:true}),
+  flame:skill('烈焰风暴',2,'吟唱，对敌方全体造成魔法伤害。',{magic:true,cast:true,area:true,enemy:true}),
+  fire:skill('炎矢',1,'单体魔法，无需吟唱。',{magic:true,enemy:true})
+ };
+ const conditions={
+  any:'不限',half:'目标生命 ≤ 50%',critical:'目标生命 ≤ 25%',hurt:'目标受伤',healthy:'目标满血',
+  broken:'目标已破甲',intact:'目标未破甲',wet:'目标潮湿',dry:'目标干燥',
+  front:'目标在队首',last:'目标在队尾',selfHalf:'自身生命 ≤ 50%',selfFront:'自身在队首',
+  ap2:'自身 AP ≥ 2',ap1:'自身 AP = 1',pp2:'自身 PP ≥ 2',pp3:'自身 PP ≥ 3',
+  many:'敌人 ≥ 2',alone:'敌人仅 1 名',wet2:'潮湿敌人 ≥ 2',first:'首轮',later:'第二轮起',
+  spell:'本次为魔法',physical:'本次为物理',thunder:'本次为雷击',single:'本次为单体',group:'本次为群攻',
+  knight:'目标为骑士',witch:'目标为月亮',hunter:'目标为雪',traveler:'目标为花',
+  a:'目标为枪卫',b:'目标为刺客',c:'目标为咒术师'
+ };
+ const aims={first:'最前方',last:'最后方',low:'生命最低',ratio:'血量比例最低',high:'生命最高',
+  magic:'魔力最高',fast:'速度最快',broken:'破甲优先',wet:'潮湿优先',self:'自己优先'};
+ const rule=(key,c1='any',c2='any',aim='first')=>({key,c1,c2,aim,on:true});
  const dangers=[
-  {title:'枪阵',order:['a','b','c'],moves:{
-   a:['贯阵突刺','前两人 · 17 / 9',[17,9],'front'],
-   b:['突袭','血量最少者 · 12',[12],'low'],
-   c:['烈焰风暴','全队 · 7',[7],'all']
-  }},
-  {title:'伏击',order:['b','c','a'],moves:{
-   b:['突袭','队尾 · 26',[26],'last'],
-   c:['炎矢','队尾 · 24',[24],'last'],
-   a:['贯阵突刺','前两人 · 9 / 5',[9,5],'front']
-  }}
+  {title:'枪阵',order:['a','b','c'],hint:'枪卫贯穿前两人，刺客找魔力最高者，咒术师吟唱群攻。',
+   rules:{a:[rule('spear'),rule('counter')],b:[rule('ambush','any','any','magic')],
+    c:[rule('flame','many'),rule('fire','any','any','low')]}},
+  {title:'伏击',order:['b','c','a'],hint:'刺客和炎矢集火队尾，枪卫会掩护咒术师。',
+   rules:{b:[rule('ambush','any','any','last'),rule('block')],c:[rule('fire','any','any','last')],
+    a:[rule('cover','c'),rule('spear')]}}
  ];
  function plan(){
-  const rule=(when,skill,other,aim='low')=>({when,skill,other,aim});
-  return {order:['knight','witch','hunter','traveler'],mode:0,rules:{
-   knight:rule('always','smash','hit'),witch:rule('broken','bolt','sweep'),
-   hunter:rule('always','hit','sweep'),traveler:rule('wound','heal','smash')
-  }}
+  return {order:heroes.slice(),mode:0,charms:Object.fromEntries(heroes.map(id=>[id,'none'])),rules:{
+   knight:[rule('cover','witch'),rule('counter','pp2'),rule('smash','intact','any','low'),rule('hit','any','any','low')],
+   witch:[rule('storm','wet2'),rule('lance','broken','any','low'),rule('bolt','any','any','low'),rule('block','half')],
+   hunter:[rule('interrupt'),rule('chase','any','any','low'),rule('shot','any','any','low'),rule('hit','any','any','low')],
+   traveler:[rule('aid','half','any','ratio'),rule('heal','half','any','ratio'),rule('rain','dry','many'),rule('bolt','any','any','low')]
+  }};
+ }
+ const limit=10;
+ const targetSide=s=>s.heal||s.ally?'friend':'enemy';
+ function filters(key){
+  const s=skills[key],ally=targetSide(s)==='friend';
+  const omit=(ally?rivals:heroes).slice();
+  if(ally)omit.push('broken','intact','wet','dry');
+  if(s.phase==='turn')omit.push('physical','spell','thunder','group','single');
+  if(s.phase==='guard')omit.push('group','single');
+  if(s.phase==='cast')omit.push('physical','spell');
+  return Object.keys(conditions).filter(c=>!omit.includes(c))
+ }
+ function targets(key){
+  const s=skills[key];
+  if(s.area||['guard','cast'].includes(s.phase)||key==='counter')return [];
+  return Object.keys(aims).filter(k=>s.heal?!['wet','broken'].includes(k):k!=='self')
  }
  function value(id,key){
-  const {magic,power}=stats[id];
-  return {hit:power,smash:power-5,bolt:magic,sweep:Math.ceil(power*.45),heal:magic+5}[key]||0;
+  const {power:p,magic:m}=stats[id];
+  return {hit:p,smash:p-4,bolt:Math.ceil(m*.8),lance:m+10,storm:Math.ceil(m*.78),rain:3,
+   sweep:Math.ceil(.75*p),shot:2*p+2,heal:m+6,chase:Math.ceil(.7*p),counter:p,
+   interrupt:Math.ceil(.67*p),aid:Math.ceil(.67*m)+4,ambush:p,spear:p,flame:m,fire:m-2}[key]||0
  }
  function init(p){
-  const formation=p.order.slice(0,3),enemies=dangers[p.mode].order;
-  const units={};
+  const formation=p.order.slice(0,3),enemies=dangers[p.mode].order.slice(),units={};
   for(const id of heroes.concat(rivals)){
-   const max=stats[id].hp;
-   units[id]={friend:heroes.includes(id),hp:max,max,shield:0,seed:false,echo:false,ice:false,
-    broken:false,chilled:false,bench:id===p.order[3]};
+   const s=stats[id],charm=p.charms[id];
+   const ap=s.ap+(charm==='ap'),pp=s.pp+(charm==='pp');
+   units[id]={friend:heroes.includes(id),max:s.hp,hp:s.hp,speed:s.speed+(charm==='speed'?6:0),
+    ap,pp,maxAP:ap,maxPP:pp,broken:false,wet:false,bench:id===p.order[3]};
   }
-  return {formation,enemies,units};
+  const order=formation.concat(enemies).sort((a,b)=>units[b].speed-units[a].speed);
+  return {formation,enemies,units,order}
  }
- const live=(order,units)=>order.filter(id=>units[id].hp>0);
- function target(list,aim,units){
-  if(aim==='first')return list[0];
-  if(aim==='last')return list.at(-1);
-  return list.reduce((a,b)=>units[b].hp<units[a].hp?b:a)
- }
- function threatened(p,id,units){
-  const list=live(p.order.slice(0,3),units);
-  const [,,,kind]=dangers[p.mode].moves[id];
-  return kind==='front'?list.slice(0,2):kind==='all'?list:[target(list,kind,units)];
- }
- function decide(rule,allies,foes,u){
-  const ok={always:true,wound:allies.some(k=>2*u[k].hp<=u[k].max),hurt:allies.some(k=>u[k].hp<u[k].max),
-   broken:foes.some(k=>u[k].broken),group:foes.length>=2}[rule.when];
-  const key=ok?rule.skill:rule.other;
-  const reason=rule.when==='always'?'':conditions[rule.when]+(ok?'，条件成立':'，条件不成立');
-  if(key==='pass')return {key,ids:[],reason:reason||'主动招式关闭'};
-  if(key==='heal'){
-   const pool=allies.filter(k=>u[k].hp<u[k].max);
-   if(!pool.length)return {key:'pass',ids:[],reason:'无人受伤，治疗没有目标'};
-   return {key,ids:[pool.reduce((a,b)=>u[a].hp/u[a].max<=u[b].hp/u[b].max?a:b)],reason};
-  }
-  if(key==='sweep')return {key,ids:foes,reason};
-  const marked=foes.filter(k=>u[k].broken);
-  const preferMarked=key==='bolt'&&marked.length>0;
-  const pool=preferMarked?marked:foes;
-  const aim=(preferMarked?'优先破甲 · ':'')+targets[rule.aim];
-  return {key,ids:[target(pool,rule.aim,u)],reason,aim};
+ function choose(pool,aim,u){
+  const score=k=>({low:-u[k].hp,ratio:-u[k].hp/u[k].max,high:u[k].hp,fast:u[k].speed,
+   magic:stats[k].magic,broken:+u[k].broken,wet:+u[k].wet})[aim]||0;
+  return aim==='last'?pool.at(-1):pool.reduce((a,b)=>score(b)>score(a)?b:a)
  }
  function create(p){
-  const {formation,enemies,units:u}=init(p);
-  const steps=[],enemy=dangers[p.mode];
-  const copy=()=>Object.fromEntries(Object.entries(u).map(([k,v])=>[k,{...v}]));
-  let duration=0,round=1;
-  function event(key,id,reason='',len=1.38,hit=.63){
-   return {key,id,reason,round,len,hit,before:copy(),start:duration,blows:[],notes:[]}
+  const {formation,enemies,units:u,order}=init(p),steps=[];
+  const lists={...p.rules,...dangers[p.mode].rules};
+  const live=ids=>ids.filter(id=>u[id].hp>0);
+  const friends=id=>live(u[id].friend?formation:enemies);
+  const foes=id=>live(u[id].friend?enemies:formation);
+  const standing=()=>live(formation).length&&live(enemies).length;
+  const copy=()=>Object.fromEntries(Object.entries(u).map(([id,v])=>[id,{...v}]));
+  let round=1,duration=0;
+  function matches(c,id,k,source){
+   const t=u[k],v=u[id],line=friends(k),opp=foes(id);
+   return {any:true,half:t.hp*2<=t.max,critical:t.hp*4<=t.max,hurt:t.hp<t.max,healthy:t.hp===t.max,
+    broken:t.broken,intact:!t.broken,wet:t.wet,dry:!t.wet,front:line[0]===k,last:line.at(-1)===k,
+    selfHalf:v.hp*2<=v.max,selfFront:friends(id)[0]===id,ap2:v.ap>=2,ap1:v.ap===1,pp2:v.pp>=2,pp3:v.pp>=3,
+    many:opp.length>=2,alone:opp.length===1,wet2:opp.filter(a=>u[a].wet).length>=2,
+    first:round===1,later:round>1,spell:!!source?.magic,physical:!source?.magic,thunder:!!source?.thunder,
+    group:!!source?.area,single:!source?.area}[c]??(c===k)
   }
-  function push(f){
-   f.after=copy();steps.push(f);duration+=f.len
+  // Candidate sets only include legal subjects of the current event.
+  function candidates(key,id,ctx){
+   const s=skills[key];
+   if(s.phase==='turn')return s.heal?friends(id).filter(k=>u[k].hp<u[k].max):foes(id);
+   const {actor,ids,source}=ctx,opposed=u[actor].friend!==u[id].friend;
+   if(key==='cover')return opposed&&!ids.includes(id)?ids:[];
+   if(key==='block')return opposed&&ids.includes(id)?[id]:[];
+   if(key==='interrupt')return opposed?[actor]:[];
+   if(key==='counter')return opposed&&source.melee&&ids.includes(id)&&u[actor].hp?[actor]:[];
+   if(key==='aid')return opposed?live(ids).filter(k=>u[k].hp<u[k].max):[];
+   return !opposed&&id!==actor?live(ids):[]
   }
+  function decide(id,phase,ctx={}){
+   const trace=[],pool=phase==='turn'?'ap':'pp',label=pool.toUpperCase();
+   for(const [i,r] of lists[id].entries()){
+    const s=skills[r.key];
+    if(s.phase!==phase)continue;
+    const possible=candidates(r.key,id,ctx);
+    if(!possible.length&&phase!=='turn')continue;
+    const row={n:i+1,key:r.key,why:''};trace.push(row);
+    if(!r.on){row.why='已停用';continue}
+    if(!possible.length){row.why='没有受伤的同伴';continue}
+    let picks=possible;
+    for(const cond of [r.c1,r.c2]){
+     picks=picks.filter(k=>matches(cond,id,k,ctx.source));
+     if(!picks.length){row.why='不满足「'+conditions[cond]+'」';break}
+    }
+    if(!picks.length)continue;
+    if(u[id][pool]<s.cost){row.why=label+' 不足，剩 '+u[id][pool]+'，需要 '+s.cost;continue}
+    const target=r.aim==='self'&&picks.includes(id)?id:choose(picks,r.aim,u);
+    const ids=r.key==='spear'?possible.slice(0,2):s.area?possible:[target];
+    const selected=[r.c1,r.c2].filter(c=>c!=='any').map(c=>conditions[c]);
+    if(targets(r.key).length)selected.push(aims[r.aim]);
+    row.why=selected.join(' · ')||'时机符合';row.used=true;
+    return {id,ids,key:r.key,s,pool,trace,n:row.n}
+   }
+   return {id,trace}
+  }
+  function frame(id,key,len=1.28,hit=.55){
+   return {id,key,len,hit,start:duration,round,before:copy(),blows:[],notes:[],trace:[],skips:[]}
+  }
+  function spend(d){
+   const {id,key,s,pool,n,trace}=d;
+   const f=frame(id,s.name,s.phase!=='turn'?1.04:s.magic?1.48:1.27,s.phase!=='turn'?.42:.58);
+   Object.assign(f,{skill:key,phase:s.phase,n,trace,pool,cost:s.cost,ids:d.ids.slice(),reason:trace.at(-1).why});
+   u[id][pool]-=s.cost;
+   return f
+  }
+  function push(f){f.after=copy();steps.push(f);duration+=f.len}
   function change(f,id,amount){
-   const v=u[id],n=Math.min(v.max-v.hp,Math.max(-v.hp,amount));
-   v.hp+=n;
-   f.blows.push({id,amount:n,at:f.hit+f.blows.length*.09});
+   const t=u[id],actual=Math.min(t.max-t.hp,Math.max(-t.hp,amount))||0;
+   t.hp+=actual;f.blows.push({id,amount:actual,at:f.hit+f.blows.length*.075})
   }
-  function bloom(){
-   for(const id of formation){
-    const v=u[id];
-    if(v.seed&&v.hp>0&&v.hp*2<=v.max){
-     const f=event('花种绽放',id,'生命不高于一半，花种生效',1.06,.38);
-     v.seed=false;change(f,id,12);push(f)
+  function apply(f,ids,reduction=0){
+   const {id,skill:key}=f,s=skills[key];
+   ids.forEach((k,i)=>{
+    let n=value(id,key);
+    if(s.heal){change(f,k,n);return}
+    if(key==='spear'&&i)n=Math.floor(n/2);
+    if(s.thunder&&u[k].wet){n+=8;if(!f.notes.includes('潮湿增伤'))f.notes.push('潮湿增伤')}
+    if(u[k].broken&&['hit','lance'].includes(key)){n+=12;u[k].broken=false;f.notes.push('击破 +12')}
+    if(key==='smash'){u[k].broken=true;f.notes.push('破甲')}
+    if(key==='rain')u[k].wet=true;
+    change(f,k,-Math.max(0,n-reduction))
+   });
+   if(key==='rain')f.notes.push('全体潮湿')
+  }
+  // A spell can be stopped once, a single hit can be intercepted once.
+  // Reactions cannot open another reaction window.
+  function pre(phase,ctx,skips){
+   for(const id of order){
+    if(!u[id].hp)continue;
+    const d=decide(id,phase,ctx);
+    if(d.s)return d;
+    if(d.trace.length)skips.push({id,trace:d.trace})
+   }
+  }
+  function act(d){
+   const {id:actor,s:source}=d,ctx={actor,source,ids:d.ids};
+   const skips=[];
+   const stop=source.cast&&pre('cast',ctx,skips);
+   if(stop){
+    const cast=spend(d);cast.key='吟唱 · '+source.name;cast.notes.push('遭打断');cast.skips=skips;cast.len=.86;
+    push(cast);
+    const arrow=spend(stop);apply(arrow,stop.ids);arrow.notes.push('取消'+source.name);push(arrow);return
+   }
+   const guard=!source.area&&!source.heal&&pre('guard',ctx,skips);
+   let reduction=0;
+   if(guard){
+    const f=spend(guard);
+    reduction=guard.key==='cover'?8:11;f.notes.push('减伤 '+reduction);
+    f.protect=d.ids[0];ctx.ids=[guard.id];push(f)
+   }
+   const f=spend(d);f.skips=skips;
+   if(guard){f.guarded=guard.id;f.protect=d.ids[0];f.notes.push(guard.s.name+'减伤')}
+   apply(f,ctx.ids,reduction);push(f);
+   if(source.heal)return;
+   ctx.ids=f.blows.filter(b=>b.amount<0).map(b=>b.id);
+   for(const id of order){
+    if(!standing())break;
+    if(!u[id].hp)continue;
+    const response=decide(id,'after',ctx);
+    if(response.s){
+     const follow=spend(response);apply(follow,response.ids);push(follow)
+    }else if(response.trace.length)f.skips.push({id,trace:response.trace})
+   }
+  }
+  push(frame(formation[0],'入场',0,0));
+  // Every productive pass spends at least 1 AP. Waiting preserves AP.
+  while(standing()&&order.some(id=>u[id].hp&&u[id].ap)){
+   let acted=false;
+   for(const id of order){
+    if(!standing())break;
+    if(!u[id].hp||!u[id].ap)continue;
+    const d=decide(id,'turn');
+    if(d.s){act(d);acted=true}
+    else{
+     const f=frame(id,'待机',.78,.2);f.trace=d.trace;
+     f.reason='保留 '+u[id].ap+' AP · '+(d.trace[0]?.why||'未设置主动技');push(f)
     }
    }
+   if(!acted||!standing()||!order.some(id=>u[id].hp&&u[id].ap))break;
+   round++
   }
-  function ally(id,i){
-   const actor=u[id];
-   const {key,ids,reason,aim}=decide(p.rules[id],live(formation,u),live(enemies,u),u);
-   if(key==='pass'){push(event('待机',id,reason,.76,.3));return}
-   const melee=['hit','smash','sweep'].includes(key);
-   const f=event(skills[key],id,reason,melee?1.25:1.48,melee?.54:.66);
-   f.aim=aim;
-   const amount=Math.floor(value(id,key)*(actor.echo?1.5:1));
-   if(actor.echo)f.notes.push('月影增幅');
-   if(actor.ice&&key!=='heal')f.notes.push('霜印减攻');
-   for(const k of ids){
-    const v=u[k];
-    if(key==='heal'){change(f,k,amount);continue}
-    const shatter=v.broken&&(key==='hit'||key==='bolt');
-    if(shatter){f.notes.push('击破 +10');v.broken=false}
-    if(key==='smash'){v.broken=true;f.notes.push('留下破甲')}
-    if(actor.ice)v.chilled=true;
-    change(f,k,-amount-(shatter?10:0))
-   }
-   actor.echo=actor.ice=false;
-   const recipient=live(formation.slice(i+1),u)[0];
-   if(recipient&&live(enemies,u).length){
-    const v=u[recipient];f.gift={key:stats[id].gift,to:recipient};
-    if(id==='knight')v.shield=12;
-    if(id==='traveler')v.seed=true;
-    if(id==='witch')v.echo=true;
-    if(id==='hunter')v.ice=true;
-   }
-   push(f);bloom()
-  }
-  function rival(id){
-   const [key,why,hits]=enemy.moves[id];
-   const f=event(key,id,why,id==='b'?1.79:1.56,id==='b'?.94:.67);
-   if(u[id].chilled)f.notes.push('霜印减半');
-   threatened(p,id,u).forEach((k,i)=>{
-    const n=Math.floor((hits[i]||hits[0])*(u[id].chilled?.5:1));
-    const shield=Math.min(n,u[k].shield);
-    if(shield){u[k].shield-=shield;f.notes.push('护盾挡下 '+shield)}
-    change(f,k,shield-n);
-   });
-   u[id].chilled=false;push(f);bloom()
-  }
-  push(event('入场',formation[0],'',0,0));
-  let ended='limit';
-  for(round=1;round<=6;round++){
-   for(const id of formation)Object.assign(u[id],{seed:false,shield:0,echo:false,ice:false});
-   for(let i=0;i<3;i++){
-    if(u[formation[i]].hp)ally(formation[i],i);
-    if(!live(enemies,u).length){ended='win';break}
-    if(u[enemies[i]].hp)rival(enemies[i]);
-    if(!live(formation,u).length){ended='loss';break}
-   }
-   if(ended!=='limit'||round===6)break;
-  }
-  const survivors=live(formation,u);
-  push(event({win:'胜利',loss:'落败',limit:'僵持'}[ended],formation[0],'',0,0));
-  return {steps,formation,enemies,units:u,duration,ended,survivors,round}
+  const survivors=live(formation);
+  const sum=(ids,key)=>ids.reduce((n,k)=>n+u[k][key],0);
+  const diff=sum(formation,'hp')*sum(enemies,'max')-sum(enemies,'hp')*sum(formation,'max');
+  const ended=diff>0?'win':diff<0?'loss':'limit';
+  const result=ids=>+(100*sum(ids,'hp')/sum(ids,'max')).toFixed(1);
+  push(frame(formation[0],{win:'胜利',loss:'落败',limit:'平局'}[ended],0,0));
+  return {steps,formation,enemies,order,units:u,duration,ended,survivors,round,score:[result(formation),result(enemies)]}
  }
  function at(reel,t){
   const i=Math.max(1,reel.steps.findLastIndex(s=>s.start<=t));
   const f=reel.steps[i],dt=t-f.start;
-  return {f,i,dt,t,reel,label:f.key,actor:f.id,impact:dt-f.hit};
+  return {f,i,dt,t,reel,label:f.key,actor:f.id,impact:dt-f.hit}
  }
- return {plan,init,create,at,value,threatened,stats,conditions,targets,skills,dangers,heroes,rivals};
+ return {plan,rule,init,create,at,value,stats,skills,conditions,aims,filters,targets,dangers,heroes,rivals,windows,charms,limit};
 })();
 if(typeof module!=='undefined')module.exports=BridgeBattle;
