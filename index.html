@@ -20,8 +20,48 @@ button svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:ro
 @media(max-width:1330px){#info{top:18px;bottom:auto}}
 @media(max-width:790px){#loc{bottom:auto;top:12px;left:15px}#loc b{font-size:17px}#bar{right:50%;transform:translateX(50%);font-size:12px}#bar button{padding:8px 7px}#info{top:auto;bottom:80px;max-width:90%;white-space:normal;font-size:12px}}
 @media(max-width:485px){#bar{gap:0}#bar button{padding:8px 6px;gap:4px}#bar i{display:none}#bar #weather span,#bar #camera span{display:none}}
+#spell,#duel{position:absolute;inset:0;pointer-events:none}
+#spell{display:none}
+#challenge[hidden],#duel[hidden],#duel button[hidden],body.fighting :is(#bar,#info,#loc,#resume),.hide #challenge{display:none}
+#challenge{position:absolute;transform:translate(-50%,-50%);width:42px;height:42px;padding:0;isolation:isolate;background:none;color:#ffeabc}
+#challenge:before{content:"";position:absolute;inset:9px;z-index:-1;transform:rotate(45deg);box-shadow:0 0 0 2px #341d27ba,0 2px 11px #191321b8;outline:1px solid #ffe8ab;background:linear-gradient(130deg,#a43736,#461c29);border-radius:3px}
+#challenge:before,#challenge svg{animation:floatSword 2.4s ease-in-out infinite}
+@keyframes floatSword{50%{translate:0 -3px}}
+#challenge:hover:before{background:#bc493c}
+#duel{color:#fff4da;text-align:center;font-size:clamp(12px,1.55vh,17px);text-shadow:0 2px 4px #070d14,0 0 10px #061020;
+ background:linear-gradient(180deg,#091226b8,transparent 28%,transparent 70%,#090c15a6)}
+#duel:not([hidden]){animation:showDuel .32s ease-out both}
+@keyframes showDuel{from{opacity:0}to{opacity:1}}
+#duel header,#duel footer{position:absolute;width:100%;display:grid;justify-items:center;gap:clamp(4px,1.2vh,13px)}
+#duel header{top:6%}
+#duel small{font-size:1em;letter-spacing:.21em;color:#ffe6ad}
+#duel strong{font-family:"Songti SC","STSong",serif;letter-spacing:.16em;font-size:clamp(20px,3.7vh,44px);line-height:1.1;display:flex;align-items:center;gap:16px}
+#duel strong:before,#duel strong:after{content:"";width:min(12vw,135px);height:1px;background:linear-gradient(90deg,transparent,#ffdc99)}
+#duel strong:after{transform:rotate(180deg)}
+#duel footer{bottom:max(4.5%,env(safe-area-inset-bottom))}
+#tactic{font-size:1.12em;letter-spacing:.07em;font-weight:500;text-shadow:0 1px 3px #03060a,0 0 5px #000,0 0 14px #000}
+#duel nav{pointer-events:auto;display:flex;gap:4px;padding:5px;border:1px solid #efcd9080;background:#121727e3;box-shadow:0 6px 22px #090e1c45;border-radius:6px;backdrop-filter:blur(10px)}
+#duel button{padding:.7em 1.34em}
+#duel button[aria-pressed=true]{color:#ffd898;box-shadow:inset 0 0 0 1px #ebc27c70}
+#duel #act{background:linear-gradient(#ffe2a1,#e7ae69);font-weight:650;color:#34252b;min-width:6.8em}
+#duel #act:hover{filter:brightness(1.12)}
+body.fighting #out{cursor:default}
+@media(max-width:620px),(max-height:465px){
+ #duel header{top:3%;gap:3px}#duel footer{bottom:2.5%}
+ #duel button{padding:8px 7px;letter-spacing:0}#duel #act{min-width:4.5em}
+ #duel nav{padding:3px;gap:2px}#tactic{font-size:12px;letter-spacing:0}
+ #challenge{transform:translate(-50%,-50%) scale(.85)}
+}
+
 </style>
 <body><main><canvas id="out" tabindex="0" aria-label="北方小城，点击移动，方向键或 WASD 行走。"></canvas>
+<canvas id="spell" aria-hidden="true"></canvas>
+<button id="challenge" title="与桥头守卫交战" aria-label="挑战西桥守卫" hidden><svg viewBox="0 0 24 24"><path d="M3 3l4 1 12 13-2 2L4 7ZM21 3l-4 1-4 4m8-5-1 4-4 4m-6 3-5 5m3-7-5 5m1-4 7 7m2 0 7-7M3 21l3-3m12 0 3 3"/></svg></button>
+<section id="duel" aria-label="西桥交战" hidden>
+ <header><small id="round"></small><strong id="skill"></strong></header>
+ <footer><div id="tactic"></div>
+ <nav><button id="back">撤退</button><button id="second">月亮 · 二位</button><button id="fourth">月亮 · 四位</button><button id="rate">1×</button><button id="act">开战</button></nav></footer>
+</section>
 <div id="msg">北 方 小 城</div>
 <div id="loc"><svg viewBox="0 0 44 44" fill="none" stroke="#ffe4a1"><circle cx="22" cy="22" r="15"/><path d="M22 1l4 17 16 4-16 4-4 17-4-17-16-4 16-4Z" fill="#272025"/><path d="M22 1v21l4-4ZM42 22H22l4 4ZM22 43V22l-4 4ZM2 22H22l-4-4Z" fill="#ffe4a1"/></svg><b>北方小城</b><i></i><span id="locName">西桥</span></div>
 <nav id="bar">
@@ -47,7 +87,7 @@ bld.src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABagAAAQ+CAYAAAA6bNi7AABVe
 // overlapping surface in the same rest pose. The vertex shader articulates it.
 const MOON=0,SNOW=1,BLOOM=5;
 // The three witches share the residents' height range, including hair and hats.
-const heights=[.96,.93,.87,.91,.99,.90];
+const heights=[.96,.93,.87,.91,.99,.90,.98,.98,.90,.94];
 const partySpacing=1.06;
 const looks=[
  // hair, gown, trim, ribbon, iris, metal
@@ -56,7 +96,11 @@ const looks=[
  ['67403b','803939','f4dcae','923d37','623831','ffb345'],
  ['613349','402844','b77d85','d27e65','5f4232','ffd483'],
  ['563727','263854','84623f','557083','4a5555','e7bd84'],
- ['8b473b','275047','c95655','af4350','5c863f','ffcd64']
+ ['8b473b','275047','c95655','af4350','5c863f','ffcd64'],
+ ['493344','2b455c','6297ae','477b97','5986ae','f8cf87'],
+ ['422935','64283b','cf4641','aa3541','dd6b31','ffc479'],
+ ['3b2739','35213c','9d3749','cf4340','dd593a','ffb764'],
+ ['bc8276','522535','b13a4d','79243a','cc4531','ffd484']
 ];
 function makeFigure(style){
  const moon=style===MOON,snow=style===SNOW,flower=style===BLOOM;
@@ -334,6 +378,58 @@ function makeFigure(style){
   oval(HEAD,'56a4c6',x,y,z+.021,.032,.043,.028,0,BRASS);
   thread(HEAD,bow,.009,[[.431,1.185,.318],[.437,1.259,.339],[.419,1.336,.397]]);
   oval(HEAD,'f7fbff',.431,1.185,.318,.032,.054,.029,0,BRASS)
+ }else if(style>=6){
+  // Fitted mantles, crested helmets and equipment on the same skeleton as the town.
+  const guard=style===6,spear=style===7,scout=style===8;
+  const metal=guard?'9eb5c2':'564456';
+  const rim=guard?'d3e7ed':'ae8380';
+  both(s=>oval(BODY,metal,s*.224,.727,.05,.159,.132,.186,-s*.42,BRASS));
+  oval(BODY,edge,0,.834,.10,.36,.113,.261);
+  oval(BODY,gold,0,.772,.354,.067,.062,.037,0,BRASS);
+  if(guard||spear){
+   oval(HEAD,metal,0,1.531,-.028,.575,.392,.582,0,BRASS,24,12);
+   rings(HEAD,rim,BRASS,28,[[0,1.435,0,.555,.57],[0,1.489,0,.59,.592],[0,1.533,0,.568,.566]]);
+   both(s=>{
+    oval(HEAD,metal,s*.49,1.227,.123,.106,.258,.242,s*.086,BRASS);
+    oval(HEAD,gold,s*.56,1.282,.177,.052,.059,.054,0,BRASS);
+    thread(HEAD,gold,.019,[[0,1.51,.594],[s*.131,1.715,.485],[s*.12,1.855,.322],[0,1.92,0]],BRASS)
+   });
+   oval(HEAD,gold,0,1.528,.576,.077,.106,.046,0,BRASS);
+   oval(HEAD,edge,0,1.945,-.195,.112,.126,.327);
+   oval(HEAD,bow,0,1.884,-.452,.089,.109,.247);
+  }else{
+   oval(HEAD,dress,0,1.494,-.097,.586,.443,.585);
+   rings(HEAD,edge,0,28,[[0,1.414,-.01,.565,.562],[0,1.475,-.01,.59,.61],[0,1.526,-.01,.581,.59]]);
+   if(scout){
+    oval(HEAD,dress,0,1.036,.304,.425,.143,.19);
+    both(s=>oval(HEAD,bow,.345*s,1.792,-.02,.093,.257,.107,-s*.49));
+   }else{
+    rings(HEAD,dress,0,20,[[0,1.482,0,.692,.669],[0,1.533,0,.679,.651],
+      [0,1.669,0,.539,.562],[.086,1.917,-.04,.386,.343],[.382,2.078,-.06,.135,.123],[.65,1.928,-.055,.009,.009]]);
+    oval(HEAD,gold,.644,1.887,-.047,.061,.076,.062,0,BRASS);
+   }
+   oval(HEAD,gold,0,1.494,.599,.058,.082,.045,0,BRASS)
+  }
+  if(guard){
+   rings(BODY,gold,BRASS,8,[[.034,.073,.463,.012,.016],[.034,.315,.463,.322,.088],[.034,.722,.463,.302,.085],[.034,.778,.463,.019,.02]]);
+   oval(BODY,dress,.034,.462,.517,.248,.261,.072);
+   oval(BODY,gold,.034,.473,.595,.049,.214,.017,0,BRASS);
+   oval(BODY,gold,.034,.512,.593,.162,.036,.019,0,BRASS);
+  }else if(scout){
+   both(s=>thread(BODY,'f7d7aa',.036,[[s*.134,.373,.418],[s*.236,.394,.589],[s*.32,.544,.803]],BRASS))
+  }else{
+   const x=-.233;
+   thread(BODY,'552835',.038,[[x,.07,.438],[x,1.554,.682]]);
+   thread(BODY,gold,.025,[[x,.312,.486],[x,.685,.551]],BRASS);
+   if(spear){
+    rings(BODY,'d6ddec',BRASS,5,[[x,1.429,.656,.04,.041],[x,1.622,.691,.112,.121],[x,2.063,.787,0,0]]);
+    oval(BODY,gold,x,1.429,.662,.067,.07,.071,0,BRASS);
+    oval(BODY,edge,x,1.354,.665,.092,.064,.135)
+   }else{
+    oval(BODY,gold,x,1.572,.686,.132,.182,.13,0,BRASS);
+    oval(BODY,'e84e53',x,1.638,.706,.105,.155,.105,0,BRASS)
+   }
+  }
  }else if(style===4){
   oval(HEAD,'43546e',0,1.605,0,.519,.286,.523);
   oval(HEAD,edge,0,1.491,.028,.559,.069,.548);
@@ -2189,15 +2285,18 @@ function updatePat(){
  pat.dx=mix(pat.dx,pat.x,q);pat.dy=mix(pat.dy,pat.y,q)
 }
 function restYaw(p){
+ if(p.facing!=null)return p.facing;
  if(p.moving)return p.direction??p.dir*Math.PI/2;
  if(p===townies[0])return -.33;
  if(p===townies[1])return .33;
  if(p===townies[2])return .7;
  return p.dir*Math.PI/2
 }
+const guests=[];
+function cast(){return [player,...townies,...guests]}
 function animateFigures(){
  const phase=curve(time-spinStart,0,2.66);
- for(const p of [player,...townies]){
+ for(const p of cast()){
   const rest=restYaw(p),active=pat?.friend===p;
   const facing=active?Math.atan2(-rightZ,rightX):rest;
   const prev=p.yaw??rest;
@@ -2258,8 +2357,14 @@ function drawFigures(target,pass){
  const shader=figureProgram;
  params(shader,target,pass);
  bind(shader,'shadeMap',3,pass===1?dummyDepth:depth.d);
- for(const f of [player,...townies]){
+ for(const f of cast()){
+  if(f.gone)continue;
   const model=figures[f.style],state=figurePose(f);
+  state.anchor[1]+=f.jump||0;
+  state.anchor[3]*=1-(f.fade||0);
+  state.mood[3]+=f.lean||0;
+  state.turn[2]+=f.nod||0;
+  state.mood[0]=Math.max(state.mood[0],f.flinch||0);
   for(const key of ['anchor','turn','motion','mood'])G.uniform4fv(loc(shader,key),state[key]);
   const member=f===player||f===townies[0]||f===townies[1];
   G.uniform1f(loc(shader,'member'),member?1:.5);
@@ -2393,6 +2498,475 @@ function drawSnow(){
  G.disable(G.BLEND);G.depthMask(true)
 }
 
+const BattleLine=(()=>{
+// 数据表可同时由本地网页、Node 测试程序加载。数值均为试玩参数。
+const Content = (() => {
+  const team = {
+    witch:   {name:"魔女", color:"#bc9aff", max:36, power:3, magic:10, speed:18, rp:2, weapon:"staff"},
+    knight:  {name:"骑士", color:"#83cafa", max:66, power:8, magic:2, speed:8, rp:1, weapon:"shield"},
+    hunter:  {name:"猎人", color:"#80dbad", max:39, power:7, magic:3, speed:13, rp:2, weapon:"bow"},
+    traveler:{name:"旅人", color:"#ffba7b", max:43, power:6, magic:6, speed:10, rp:2, weapon:"sword"}
+  };
+  const guards = {
+    a:{name:"守卫甲",max:68,speed:16,power:18,armor:3,ai:"strike",intent:"斩击中路前排，优先攻击中间一列"},
+    b:{name:"守卫乙",max:58,speed:15,power:20,armor:2,ai:"hunt",intent:"突袭魔力最高的队员，无视前排阻挡"},
+    c:{name:"守卫丙",max:62,speed:12,power:19,armor:1,ai:"chant",intent:"吟唱一轮，下次行动对全体造成 19 点伤害"}
+  };
+  const weapons = {
+    staff:{name:"星辉杖",power:0,magic:5,armor:0,range:true},
+    shield:{name:"剑与盾",power:2,magic:0,armor:4},
+    bow:{name:"猎弓",power:4,magic:0,armor:0,range:true,bow:true},
+    greatbow:{name:"重弓",power:7,magic:0,armor:0,range:true,bow:true,speed:-5},
+    sword:{name:"长剑",power:5,magic:0,armor:1}
+  };
+  const charms = {
+    none:{name:"无饰品"},power:{name:"狼牙坠",power:4},magic:{name:"紫晶戒",magic:4},
+    armor:{name:"铁护符",armor:3},speed:{name:"羽饰",speed:5},rp:{name:"月纹章",rp:1}
+  };
+  // phase 决定触发窗口，kind 是结算器，stat / scale / base 决定数值。
+  const skills = {
+    storm:{name:"连锁闪电",phase:"turn",cost:2,kind:"storm",stat:"magic",scale:0.9,base:2,element:"雷",desc:"雷击目标及最多两名相邻敌人。潮湿者额外受到 10 点伤害。"},
+    lance:{name:"雷枪",phase:"turn",cost:2,kind:"hit",stat:"magic",scale:1.55,base:3,element:"雷",desc:"单体雷击。破甲额外 +10，潮湿额外 +6。"},
+    bolt:{name:"魔力弹",phase:"turn",cost:1,kind:"hit",stat:"magic",scale:0.75,base:2,element:"魔",desc:"单体魔法，无视护甲。"},
+    smash:{name:"碎甲斩",phase:"turn",cost:1,kind:"break",stat:"power",scale:0.85,base:1,element:"物",desc:"命中后破甲至下一轮结束。破甲目标失去护甲，物理受伤 +3。"},
+    shot:{name:"贯穿箭",phase:"turn",cost:2,kind:"hit",gear:"bow",stat:"power",scale:2,base:4,element:"物",desc:"弓系重击，攻击一名敌人。"},
+    aid:{name:"治疗术",phase:"turn",cost:1,kind:"heal",side:"friend",stat:"magic",scale:1.1,base:6,desc:"恢复一名受伤队友的生命，无法复活。"},
+    swing:{name:"横扫",phase:"turn",cost:2,kind:"sweep",stat:"power",scale:0.95,base:2,element:"物",desc:"对目标所在一排造成物理伤害。"},
+    attack:{name:"普通攻击",phase:"turn",cost:1,kind:"hit",stat:"power",scale:1,base:0,element:"物",desc:"使用武器进行单体攻击。没有可用主动指令时会自动使用。"},
+    cover:{name:"掩护",phase:"threat",cost:1,kind:"cover",gear:"shield",side:"friend",desc:"同伴受到单体攻击前，代为承受，额外减伤 5。"},
+    counter:{name:"反击",phase:"damaged",cost:1,kind:"hit",stat:"power",scale:1.3,base:3,element:"物",desc:"自己遭到近战攻击并存活后，反击攻击者。"},
+    chase:{name:"追射",phase:"hit",cost:1,kind:"hit",gear:"bow",stat:"power",scale:1,base:2,element:"物",desc:"其他队员主动攻击命中后，追击本次命中的一名存活敌人。每次行动最多一次。"},
+    interrupt:{name:"破咏箭",phase:"cast",cost:1,kind:"stop",gear:"bow",stat:"power",scale:0.6,base:1,element:"物",desc:"敌人开始吟唱时打断施法，并造成物理伤害。"}
+  };
+  const phases={turn:"主动",hit:"友军命中后",threat:"同伴遇袭前",damaged:"受近战攻击后",cast:"敌方吟唱时"};
+  const conditions={
+    always:"无额外条件",wetCount:"潮湿敌人数 ≥",broken:"目标已破甲",wet:"目标潮湿",dry:"目标干燥",
+    lightning:"受到雷电伤害",magicHit:"受到魔法伤害",ally:"指定同伴",selfHP:"自身生命 ≤",hp:"目标生命 ≤",
+    front:"目标在前排",back:"目标在后排",selfFront:"自身在前排",selfBack:"自身在后排",enemies:"存活敌人数 ≥",ap:"自身 AP ≥",rp:"自身 RP ≥"
+  };
+  const targets={low:"生命最低",ratio:"生命比例最低",high:"生命最高",wet:"潮湿优先",broken:"破甲优先",first:"从左到右",caster:"吟唱者优先",self:"自己",event:"事件目标"};
+  const items={
+    water:{name:"水桶",note:"浸湿所有存活敌人，持续至下一轮结束。",aim:"row"},
+    potion:{name:"小型药水",note:"为一名存活队员恢复 24 生命。",aim:"heal",value:24},
+    bomb:{name:"沉默炸弹",note:"打断正在吟唱的敌人，使其下次行动落空。",aim:"cast"},
+    ether:{name:"月光露",note:"为一名队员恢复 1 RP，不超过上限。",aim:"rp",value:1}
+  };
+  const rule=(skill,cond="always",target="low",value=1,reserve=0)=>({skill,cond,target,value,reserve,on:true});
+  const formation=["","knight","traveler","witch","","hunter"];
+  function fresh(){
+    const lists={
+      witch:[rule("storm","wetCount","wet",3),rule("lance","broken"),rule("bolt")],
+      knight:[rule("cover","ally","event","witch"),rule("counter","always","event",1,1),rule("smash","always","high")],
+      hunter:[rule("chase","lightning","low"),rule("shot")],
+      traveler:[rule("aid","hp","ratio",45),rule("smash","always","high")]
+    };
+    const actors={};
+    for(const [id,u] of Object.entries(team))actors[id]={weapon:u.weapon,charm:"none",rules:lists[id]};
+    return {actors,formation:formation.slice(),pipe:false,scout:false,elite:false,focus:"",protect:"",banMagic:false,
+      autoHeal:false,askBomb:false,pauseBefore:"",pauseEmpty:false};
+  }
+  const examples=[
+    ["条件回退","直接单步。敌方干燥且没有破甲，检查魔女的前两条指令为何被跳过。"],
+    ["水桶引雷","魔女选招前暂停。点水桶，再单步。观察连锁闪电和猎人追射。"],
+    ["优先级覆盖","已将魔力弹提至首位。泼水再单步，试着把它下移后重试。"],
+    ["保留反应点","连续单步三次。骑士先放弃反击，再掩护魔女。将反击的保留值改为 0 对照。"],
+    ["普通人追射","旅人已装备猎弓和追射。先单步，再用狼牙坠或长剑对照伤害与武器限制。"],
+    ["探索联动","已打开战前水管。直接单步，比较连锁闪电与剩余水桶。"]
+  ];
+  function sample(index){
+    const c=fresh();
+    if(index===1||index===2)c.pauseBefore="witch";
+    if(index===2)c.actors.witch.rules.unshift(c.actors.witch.rules.pop());
+    if(index===4){
+      c.actors.traveler.weapon="bow";c.actors.traveler.rules.unshift(rule("chase","lightning"));
+      c.pipe=true;
+    }
+    if(index===5)c.pipe=true;
+    return c;
+  }
+  return {team,guards,weapons,charms,skills,phases,conditions,targets,items,rule,examples,fresh,sample};
+})();
+if(typeof module!=="undefined")module.exports=Content;
+
+// Headless, deterministic combat. Nothing here reads the DOM or uses timers.
+const Combat=((D)=>{
+  const copy=x=>JSON.parse(JSON.stringify(x));
+  const gearName={bow:"弓类武器",shield:"剑与盾"};
+  const party=Object.keys(D.team), foes=Object.keys(D.guards);
+  function stats(cfg,id){
+    const base=D.team[id],a=cfg.actors[id],w=D.weapons[a.weapon],ch=D.charms[a.charm];
+    const add=k=>(base[k]||0)+(w[k]||0)+(ch[k]||0);
+    return {...base,power:add("power"),magic:add("magic"),speed:add("speed"),armor:add("armor"),rpMax:add("rp"),weapon:a.weapon};
+  }
+  function missing(u,s){
+    if(!s.gear)return "";
+    return (s.gear==="bow"?D.weapons[u.weapon].bow:u.weapon===s.gear)?"":"需要"+gearName[s.gear]+"，当前为"+D.weapons[u.weapon].name;
+  }
+  function amount(u,s){return s.stat?Math.floor(u[s.stat]*s.scale)+s.base:0}
+  // Compare the first different action, ignoring inserted item records but including
+  // target changes, reaction choices, and changes in actual damage / healing.
+  function compare(history,previous){
+    const turns=h=>h.filter(f=>f.kind==="turn");
+    const signature=f=>f&&JSON.stringify([f.id,f.action,f.chain,f.effects]);
+    const now=turns(history),old=turns(previous);
+    for(let i=0;i<Math.max(now.length,old.length);i++){
+      if(signature(now[i])!==signature(old[i]))
+        return {index:i+1,now:now[i],old:old[i]};
+    }
+    return null;
+  }
+  function describe(r){
+    const suffix=["hp","selfHP"].includes(r.cond)?" "+r.value+"%":
+      ["ap","rp","wetCount","enemies"].includes(r.cond)?" "+r.value:"";
+    return (r.cond==="ally"?(D.team[r.value]?.name||"队友")+"遇袭":D.conditions[r.cond]+suffix);
+  }
+  function options(id){
+    const sk=D.skills[id],p=sk.phase;
+    let cond=["always","selfHP","hp","wetCount","enemies","selfFront","selfBack","front","back","ap","rp"];
+    if(sk.side!=="friend")cond.push("broken","wet","dry");
+    if(p==="hit")cond.push("lightning","magicHit");
+    if(p==="threat")cond.push("ally");
+    let target=sk.side==="friend"?["ratio","low","self"]:["low","ratio","high","first","wet","broken","caster"];
+    if(["damaged","cast","threat"].includes(p))target=["event"];
+    return {cond,target};
+  }
+  function create(cfg=D.fresh()){
+    const units={};
+    for(const id of party){
+      const a=stats(cfg,id);
+      units[id]={...a,id,hp:a.max,friend:true,pos:cfg.formation.indexOf(id),ap:2,rp:a.rpMax};
+    }
+    for(const [pos,id] of foes.entries()){
+      const a={...D.guards[id]};
+      if(cfg.elite){a.max+=35;a.power+=7;a.intent=a.intent.replace("19 点","26 点")}
+      units[id]={...a,id,hp:a.max,pos,friend:false,ap:1,rp:0,wet:cfg.pipe?2:0,broken:0};
+    }
+    const order=Object.keys(units).sort((a,b)=>units[b].speed-units[a].speed);
+    const s={cfg:copy(cfg),units,round:1,order,queue:order.slice(),bag:{},history:[],ended:"",prompt:null,seq:0,checked:-1};
+    for(const id of Object.keys(D.items))s.bag[id]=1;
+    return s;
+  }
+  const list=(s,ids)=>ids.map(i=>s.units[i]).filter(u=>u.hp>0);
+  const wet=(s,u)=>u.wet>=s.round;
+  const broken=(s,u)=>u.broken>=s.round;
+  const lead=s=>s.units[s.queue[0]];
+  const percent=u=>100*u.hp/u.max;
+  function available(s,key){
+    if(!s.bag[key]||s.ended)return [];
+    if(key==="water")return list(s,foes);
+    if(key==="bomb")return list(s,foes).filter(u=>u.chant);
+    return list(s,party).filter(u=>key==="potion"?u.hp<u.max:u.rp<u.rpMax);
+  }
+  function select(s,u,r,ev){
+    const sk=D.skills[r.skill],resource=sk.phase==="turn"?"ap":"rp";
+    const result={why:"",targets:[]},fail=why=>({...result,why});
+    if(!r.on)return fail("规则已停用");
+    const miss=missing(u,sk);
+    if(miss)return fail(miss);
+    if(s.cfg.banMagic&&sk.stat==="magic")return fail("临时指令禁止魔法");
+    if(u[resource]<sk.cost)return fail(resource.toUpperCase()+" 不足 "+u[resource]+"/"+sk.cost);
+    if(u[resource]-sk.cost<r.reserve)return fail("仅余 "+u[resource]+" "+resource.toUpperCase()+"，施放后无法保留 "+r.reserve+" 点");
+    const enemy=list(s,foes),ally=list(s,party);
+    let pool=ev.ids?list(s,ev.ids):(sk.side==="friend"?ally:enemy);
+    if(sk.kind==="heal")pool=pool.filter(a=>a.hp<a.max);
+    if(sk.kind==="cover"&&s.cfg.protect&&ev.ids[0]!==s.cfg.protect)return fail("本场只保护"+D.team[s.cfg.protect].name);
+    if(!pool.length)return fail(sk.kind==="heal"?"没有受伤的存活队友":"没有合法目标");
+    if(sk.kind==="cover"&&s.cfg.layout==="line"&&Math.abs(pool[0].pos-u.pos)!==1)return fail("只能掩护相邻队友");
+    const n=Number(r.value);
+    switch(r.cond){
+      case "wetCount":{const count=enemy.filter(v=>wet(s,v)).length;if(count<n)return fail("潮湿敌人 "+count+"/"+n);break}
+      case "enemies":if(enemy.length<n)return fail("存活敌人 "+enemy.length+"/"+n);break;
+      case "broken":pool=pool.filter(v=>broken(s,v));if(!pool.length)return fail("没有破甲目标");break;
+      case "wet":pool=pool.filter(v=>wet(s,v));break;
+      case "dry":pool=pool.filter(v=>!wet(s,v));break;
+      case "front":pool=pool.filter(v=>v.pos<3);break;
+      case "back":pool=pool.filter(v=>v.pos>=3);break;
+      case "selfFront":if(u.pos>=3)return fail("自身位于后排");break;
+      case "selfBack":if(u.pos<3)return fail("自身位于前排");break;
+      case "hp":pool=pool.filter(v=>percent(v)<=n);break;
+      case "selfHP":if(percent(u)>n)return fail("自身生命 "+Math.ceil(percent(u))+"% ＞ "+n+"%");break;
+      case "ap":case "rp":if(u[r.cond]<n)return fail(r.cond.toUpperCase()+" 仅有 "+u[r.cond]+"/"+n);break;
+      case "lightning":if(ev.element!=="雷")return fail("本次并非雷电伤害");break;
+      case "magicHit":if(!["魔","雷"].includes(ev.element))return fail("本次并非魔法伤害");break;
+      case "ally":if(!s.cfg.protect)pool=pool.filter(v=>v.id===r.value);break;
+    }
+    if(r.target==="self")pool=pool.filter(v=>v===u);
+    if(!pool.length)return fail("无符合「"+describe(r)+"」的目标");
+    const scores={low:v=>v.hp,high:v=>-v.hp,ratio:percent,wet:v=>wet(s,v)?0:1,broken:v=>broken(s,v)?0:1,caster:v=>v.chant?0:1,first:v=>v.pos};
+    const score=scores[r.target]||scores.first;
+    pool.sort((a,b)=>score(a)-score(b)||a.pos-b.pos);
+    const focused=sk.side!=="friend"&&pool.find(v=>v.id===s.cfg.focus);
+    const target=focused||pool[0];
+    result.targets=[target];
+    if(["storm","sweep"].includes(sk.kind)){
+      result.targets.push(...enemy.filter(v=>v!==target&&Math.floor(v.pos/3)===Math.floor(target.pos/3)).sort((a,b)=>Math.abs(a.pos-target.pos)-Math.abs(b.pos-target.pos)).slice(0,2));
+    }
+    result.why=(focused?"本场集火":D.targets[r.target])+" → "+target.name;
+    return result;
+  }
+  function makeFrame(s,id,kind="turn"){
+    return {id,kind,round:s.round,action:"",lines:[],effects:[],before:copy(s.units),chain:[]};
+  }
+  function line(f,type,text){f.lines.push({type,text})}
+  function hurt(f,target,value,source,element){
+    const dmg=Math.min(target.hp,Math.max(1,value));
+    target.hp-=dmg;
+    f.effects.push({id:target.id,amount:-dmg,source:source.id,element});
+    line(f,"damage",target.name+" −"+dmg+" 生命 · "+target.hp+"/"+target.max+(target.hp?"":" · 倒下"));
+  }
+  function heal(f,v,value,src){
+    const h=Math.min(value,v.max-v.hp);v.hp+=h;
+    f.effects.push({id:v.id,amount:h,source:src,element:"愈"});
+    line(f,"heal",v.name+" +"+h+" 生命 · "+v.hp+"/"+v.max);
+  }
+  function decide(s,u,ev,f){
+    const rules=s.cfg.actors[u.id].rules;
+    for(let i=0;i<rules.length;i++){
+      const r=rules[i],sk=D.skills[r.skill];
+      if(sk.phase!==ev.phase)continue;
+      const sel=select(s,u,r,ev);
+      const note=u.name+" #"+(i+1)+" "+sk.name;
+      if(!sel.targets.length){line(f,"skip",note+" 跳过 · "+sel.why);continue}
+      line(f,"pass",note+" · "+(sk.kind==="cover"&&s.cfg.protect?"指定保护"+D.team[s.cfg.protect].name:describe(r))+" · "+sel.why);
+      return {key:r.skill,targets:sel.targets};
+    }
+    if(ev.phase==="turn"){
+      const r=D.rule("attack","always","first"),v=select(s,u,r,ev);
+      line(f,"pass","无主动规则命中，普攻兜底 · "+v.why);
+      return {key:"attack",targets:v.targets};
+    }
+  }
+  function apply(s,u,pick,f){
+    const {key,targets}=pick,sk=D.skills[key],r=sk.phase==="turn"?"ap":"rp";
+    u[r]-=sk.cost;
+    if(sk.phase==="turn")f.action=sk.name;
+    else f.chain.push({actor:u.id,key});
+    line(f,"use",u.name+" · "+sk.name+" → "+targets.map(t=>t.name).join("、")+" · "+r.toUpperCase()+" "+(u[r]+sk.cost)+" → "+u[r]);
+    const base=amount(u,sk);
+    if(sk.kind==="cover")return;
+    if(sk.kind==="heal"){heal(f,targets[0],base,u.id);return}
+    for(const v of targets){
+      let value=base,mods=[];
+      if(sk.element==="物"){
+        if(broken(s,v)){value+=3;mods.push("破甲 +3")}
+        else if(v.armor){value-=v.armor;mods.push("护甲 −"+v.armor)}
+      }
+      if(sk.element==="雷"&&wet(s,v)){
+        const add=sk.kind==="storm"?10:6;value+=add;mods.push("潮湿 +"+add);
+      }
+      if(key==="lance"&&broken(s,v)){value+=10;mods.push("破甲 +10")}
+      if(sk.kind==="stop"){v.chant=false;v.stopped=true}
+      hurt(f,v,value,u,sk.element);
+      if(mods.length)f.lines.at(-1).text+="（基础 "+base+"，"+mods.join("，")+"）";
+      if(sk.kind==="break"&&v.hp){v.broken=s.round+1;line(f,"state",v.name+" 破甲，至第 "+v.broken+" 轮结束")}
+    }
+  }
+  // Each trigger is offered once per eligible ally. A reaction cannot emit another hit trigger.
+  function react(s,ev,f,except){
+    for(const id of s.order){
+      const u=s.units[id];
+      if(!u.friend||!u.hp||u===except||!ev.ids.some(v=>s.units[v].hp))continue;
+      if(ev.phase==="damaged"&&u!==ev.defender)continue;
+      const pick=decide(s,u,ev,f);
+      if(!pick)continue;
+      apply(s,u,pick,f);
+      if(["cast","threat"].includes(ev.phase))return u;
+    }
+  }
+  function allyTurn(s,u,f){
+    const pick=decide(s,u,{phase:"turn"},f);
+    apply(s,u,pick,f);
+    const sk=D.skills[pick.key];
+    if(sk.element)react(s,{phase:"hit",ids:pick.targets.map(v=>v.id),element:sk.element},f,u);
+  }
+  function enemyTurn(s,u,f){
+    u.ap=0;
+    let pool=list(s,party);
+    if(u.ai==="chant"){
+      if(u.stopped){u.stopped=false;f.action="施法落空";line(f,"skip","上轮吟唱被打断，失去本次行动");return}
+      if(!u.chant){
+        u.chant=true;f.action="吟唱";
+        line(f,"state","守卫丙开始吟唱 · 下次行动对全体造成 "+u.power+" 点伤害");
+        react(s,{phase:"cast",ids:[u.id]},f);
+        return;
+      }
+      u.chant=false;f.action="烈焰风暴";line(f,"use","吟唱完成 · 全体魔法伤害");
+      for(const v of pool)hurt(f,v,u.power,u,"焰");
+      return;
+    }
+    const hunt=u.ai==="hunt";
+    const rank=v=>s.cfg.layout==="line"?v.pos:(v.pos>=3?10:0)+Math.abs(v.pos%3-1);
+    pool.sort((a,b)=>(hunt?b.magic-a.magic:rank(a)-rank(b))||a.pos-b.pos);
+    // The line encounter's spear is an area attack. Cover only intercepts single hits.
+    if(u.ai==="pierce"){
+      f.action="贯阵突刺";
+      line(f,"use","长枪贯穿队首两人，第二人承受一半威力");
+      for(const [i,v] of pool.slice(0,2).entries()){
+        hurt(f,v,Math.floor(u.power/(i+1))-v.armor,u,"物");
+        if(v.hp)react(s,{phase:"damaged",ids:[u.id],defender:v},f);
+      }
+      return;
+    }
+    const target=pool[0];f.action=hunt?"突袭":"斩击";
+    line(f,"use",(hunt?"突袭魔力最高者":"斩击前排，优先中路")+" → "+target.name);
+    const cover=react(s,{phase:"threat",ids:[target.id]},f,target);
+    const actual=cover||target;
+    line(f,"state","攻击 "+u.power+" · 护甲 −"+actual.armor+(cover?" · 掩护 −5":""));
+    hurt(f,actual,u.power-actual.armor-(cover?5:0),u,"物");
+    if(actual.hp)react(s,{phase:"damaged",ids:[u.id],defender:actual},f);
+  }
+  function record(s,f){
+    f.after=copy(s.units);f.bag=copy(s.bag);f.queue=s.queue.slice();
+    s.history.push(f);return f;
+  }
+  function useItem(s,key,id,automatic=false){
+    const possible=available(s,key);
+    if(!possible.length)return null;
+    const target=id?possible.find(t=>t.id===id):possible[0];
+    if(!target)return null;
+    const f=makeFrame(s,"item","item");f.action=D.items[key].name;f.item=key;
+    s.bag[key]--;
+    line(f,"use",(automatic?"自动使用":"手动使用")+" · "+f.action+" ×1");
+    if(key==="water"){
+      possible.forEach(v=>{v.wet=s.round+1;f.effects.push({id:v.id,element:"水"})});
+      line(f,"state",possible.length+" 名敌人潮湿，至第 "+(s.round+1)+" 轮结束");
+    }else if(key==="bomb"){
+      target.chant=false;target.stopped=true;line(f,"state",target.name+" 的吟唱被打断，下次行动落空");
+      f.effects.push({id:target.id,element:"默"});
+      if(s.prompt?.kind==="bomb")s.prompt=null;
+    }else if(key==="potion")heal(f,target,D.items[key].value,"item");
+    else{target.rp+=D.items[key].value;line(f,"state",target.name+" RP +1");f.effects.push({id:target.id,element:"RP+"})}
+    return record(s,f);
+  }
+  function checkPause(s){
+    if(s.ended||s.prompt)return s.prompt;
+    if(s.checked!==s.seq){
+      s.checked=s.seq;
+      const u=lead(s);
+      if(s.cfg.pauseBefore===u.id)s.prompt={kind:"before",text:u.name+" 即将行动，可先使用道具。"};
+    }
+    return s.prompt;
+  }
+  function answer(s,yes=false){
+    const m=s.prompt;s.prompt=null;
+    if(m?.kind==="bomb"&&yes)useItem(s,"bomb");
+  }
+  function step(s){
+    if(s.ended||checkPause(s))return null;
+    const u=lead(s),f=makeFrame(s,u.id);
+    s.queue.shift();
+    if(u.friend)allyTurn(s,u,f);else enemyTurn(s,u,f);
+    s.seq++;
+    if(u.ap&&u.hp)s.queue.push(u.id);
+    s.queue=s.queue.filter(id=>s.units[id].hp);
+    if(!list(s,foes).length)s.ended="win";
+    else if(!list(s,party).length)s.ended="loss";
+    const spent=s.cfg.pauseEmpty&&f.before.knight.rp>0&&s.units.knight.rp===0&&s.units.knight.hp;
+    if(!s.ended&&!s.queue.length&&s.round>=12)s.ended="limit";
+    record(s,f);
+    if(!s.ended&&s.cfg.autoHeal&&s.bag.potion){
+      const v=list(s,party).filter(a=>percent(a)<20).sort((a,b)=>percent(a)-percent(b))[0];
+      if(v)useItem(s,"potion",v.id,true);
+    }
+    if(!s.ended&&!s.queue.length){
+      s.round++;s.queue=s.order.filter(id=>s.units[id].hp);
+      for(const id of s.queue){
+        const v=s.units[id];v.ap=v.friend?2:1;v.rp=v.rpMax||0;
+      }
+    }
+    if(!s.ended){
+      if(s.cfg.askBomb&&u.chant&&s.bag.bomb)s.prompt={kind:"bomb",text:"守卫丙正在吟唱，是否使用沉默炸弹？"};
+      else if(spent)s.prompt={kind:"empty",text:"骑士 RP 已耗尽，本轮无法再掩护。"};
+      else checkPause(s);
+    }
+    if(s.ended)line(f,"state",{"win":"全部守卫已击败","loss":"全队倒下","limit":"达到 12 轮上限"}[s.ended]);
+    return f;
+  }
+  return {copy,create,step,compare,missing,amount,options,stats,select,describe,checkPause,answer,useItem,available,party,foes,lead,wet,broken};
+})(typeof module!=="undefined"?require("./data.js"):Content);
+if(typeof module!=="undefined")module.exports=Combat;
+
+// One engine turn may contain several animations. Keep the actual event snapshots for seeking.
+const Reel = ((D,C)=>{
+  const captions={
+    '连锁闪电':'三名守卫都已潮湿，雷击依次命中。',
+    '追射':'雷击命中，猎人消耗 1 RP 追射。',
+    '贯阵突刺':'长枪贯穿队首两人。',
+    '贯穿箭':'瞄准生命最低的敌人。',
+    '破咏箭':'猎人消耗 1 RP，打断吟唱。',
+    '吟唱':'下一次行动将攻击全队。',
+    '治疗术':'魔女的生命低于 45%，旅人优先治疗。',
+    '雷枪':'雷枪命中破甲目标，追加雷伤。'
+  };
+  // Length and time of first impact in seconds.
+  const timing={'入场':[3.15,3.15],'连锁闪电':[2.28,.98],'追射':[1.12,.56],
+    '贯阵突刺':[2.12,.93],'突袭':[2.97,1.47],'贯穿箭':[1.32,.66],'吟唱':[1.15,.75],
+    '破咏箭':[1.27,.53],'治疗术':[1.68,.7],'碎甲斩':[1.18,.55],'雷枪':[1.98,.94],'胜利':[3.45,4]};
+  function create(far=false){
+    const cfg=D.fresh();
+    cfg.layout='line';
+    cfg.formation=far?['knight','traveler','hunter','witch']:['knight','witch','traveler','hunter'];
+    cfg.pipe=true;
+    cfg.actors.hunter.rules.push(D.rule('interrupt','always','event'));
+    const state=C.create(cfg);
+    state.units.a.ai='pierce';
+    state.units.a.intent='贯穿队首两人';
+    state.units.b.intent='突袭魔力最高的队员';
+    const steps=[];
+    let duration=0;
+    function add(key,id,round,before,after,effects=[],cover=false){
+      const [len,hit]=timing[key];
+      const blows=effects.map((e,i)=>({...e,at:hit+i*(key==='连锁闪电'?.176:.084)}));
+      steps.push({key,id,round,before:C.copy(before),after:C.copy(after),blows,cover,hit,start:duration,len});
+      duration+=len;
+    }
+    add('入场','witch',1,state.units,state.units);
+    while(!state.ended){
+      const f=C.step(state);
+      const response=f.chain.find(c=>c.key!=='cover');
+      if(response){
+        const middle=C.copy(f.after);
+        // Undo only reaction damage. A chase can strike the same enemy as the initial spell.
+        for(const e of f.effects.filter(e=>e.source===response.actor))middle[e.id].hp-=e.amount;
+        if(response.key==='interrupt'){
+          middle[f.id].chant=true;
+          delete middle[f.id].stopped;
+        }
+        middle[response.actor]=f.before[response.actor];
+        add(f.action,f.id,f.round,f.before,middle,f.effects.filter(e=>e.source===f.id));
+        add(D.skills[response.key].name,response.actor,f.round,middle,f.after,f.effects.filter(e=>e.source===response.actor));
+      }else add(f.action,f.id,f.round,f.before,f.after,f.effects,f.chain.some(c=>c.key==='cover'));
+    }
+    if(state.ended!=='win')throw Error('请重新检查演示的战斗配置');
+    add('胜利','witch',state.round,state.units,state.units);
+    return {far,duration,steps,units:state.units,formation:cfg.formation,clash:steps.find(s=>s.key==='贯阵突刺').start};
+  }
+  function at(reel,t){
+    const i=Math.max(0,reel.steps.findLastIndex(s=>s.start<=t));
+    const f=reel.steps[i],dt=t-f.start;
+    let label=f.key,note=captions[f.key],actor=f.id;
+    const w=f.after.witch;
+    if(f.key==='入场'){
+      label='西桥';note=reel.far?'魔女在第 4 位，远离枪锋。':'魔女在第 2 位，紧邻骑士。';
+    }
+    if(f.key==='贯阵突刺')note=reel.far?'长枪贯穿骑士和旅人，魔女避开枪尖。':'长枪贯穿骑士，刺中第 2 位的魔女。';
+    if(f.key==='突袭'){
+      note='越过骑士，直取魔女。';
+      if(dt>.77){
+        if(f.cover){label='掩护';actor='knight';note='骑士与魔女相邻，花 1 RP 挡下突袭。'}
+        else {note='魔女与骑士相隔两人，无法触发掩护。'}
+      }
+    }
+    if(f.key==='碎甲斩')note=f.before[f.blows[0].id].broken>=f.round?'攻击已破甲的守卫，追加物理伤害。':'击碎护甲，为后续攻击创造机会。';
+    if(f.key==='胜利'){label='战斗胜利';note='全员生还　·　魔女生命 '+w.hp+' / '+w.max+'　·　'+f.round+' 轮'}
+    return {f,i,dt,t,reel,label,note,actor,impact:dt-f.hit};
+  }
+  return {create,at};
+})(typeof module!=='undefined'?require('../data.js'):Content,typeof module!=='undefined'?require('../engine.js'):Combat);
+if(typeof module!=='undefined')module.exports=Reel;
+
+return Reel;
+})();
 const G=gl;
 // Camera basis shared by the shaders, the upright cutouts and ground picking.
 const wideLens=15.34;
@@ -2487,6 +3061,7 @@ function valid(x,z){
  return true
 }
 function goTo(x,z){
+ approach=null;
  endPat();
  if(sceneData){aim=route(x,z);return}
  x=clamp(x,-18.5,18.5);z=clamp(z,-4.18,2.8);
@@ -2496,10 +3071,11 @@ function goTo(x,z){
  aim=ok?[[x,z]]:[[a,0],[x,0],[x,z]]
 }
 function advance(){
+ if(fight){advanceDuel();advanceWeather(dt);eve=mix(eve,blue?1:0,1-Math.exp(-dt*3.3));animateFigures();return}
  const key=(a,b)=>Number(movingKeys.has(a)||movingKeys.has(b));
  let dx=key('ArrowRight','KeyD')-key('ArrowLeft','KeyA'),dz=key('ArrowDown','KeyS')-key('ArrowUp','KeyW');
  const p=player,spd=(movingKeys.has('ShiftLeft')?6.6:3.8)*dt;p.moving=false;
- if(dx||dz){aim=null;if(pat||time-spinStart<2.66)endPat()}
+ if(dx||dz){aim=null;approach=null;if(pat||time-spinStart<2.66)endPat()}
  else if(aim){dx=aim[0][0]-p.x;dz=aim[0][1]-p.z}
  let d=Math.hypot(dx,dz);
  if(d>.001){
@@ -2540,13 +3116,18 @@ function advance(){
  lens=mix(lens,tgtLens,q);eve=mix(eve,blue?1:0,1-Math.exp(-dt*3.3));
  animateFigures();
  let text=p.x< -11?'松林驿道':p.x< -4.6?'西堤':p.x<4.6?'西桥':p.x<12?'旅店前街':'北门巷';
- if($('locName').textContent!==text)$('locName').textContent=text
+ if($('locName').textContent!==text)$('locName').textContent=text;
+ if(approach&&aim!==approach){
+  if(enabledDuel()&&!aim&&!pat&&spinStart<time-2.66&&Math.abs(player.x-guards.a.x)<3.9)enterDuel();
+  approach=null
+ }
 }
 let shadows,sparks;
 function animate(){
- for(const p of [player,...townies]){
+ for(const p of cast()){
+  if(p.gone)continue;
   const h=heights[p.style];
-  shadow(p.x,foot(p.x,p.z)+.018,p.z,h*.245,h*.149,.78)
+  shadow(p.x,foot(p.x,p.z)+.018,p.z,h*.245,h*.149,.78*(1-(p.fade||0)))
  }
  if(aim){let [x,z]=aim.at(-1);shadow(x,foot(x,z)+.035,z,.24+.035*Math.sin(time*6),.23,1,12)}
  shadows=mesh(shadows);
@@ -2647,6 +3228,7 @@ function render(){
  G.disable(G.DEPTH_TEST);params(post,null,3);
  bind(post,'pic',0,targets.color);bind(post,'deep',1,targets.d);
  G.bindVertexArray(null);G.drawArrays(G.TRIANGLES,0,3);
+ drawDuel();
 }
 function frame(ms){
  if(!mtime)mtime=ms;
@@ -2657,7 +3239,7 @@ function frame(ms){
  requestAnimationFrame(frame)
 }
 function hideHint(){$('info').style.opacity=0}
-function setLayer(i){if(i===1)endPat();layer=i;$('view').lastElementChild.textContent=['','地形','布景','光影'][layer];hideHint()}
+function setLayer(i){if(i===1){endPat();if(approach)approach=aim=null}layer=i;$('view').lastElementChild.textContent=['','地形','布景','光影'][layer];hideHint()}
 function switchLight(){blue=!blue;$('lamp').lastElementChild.textContent=blue?'暮蓝':'斜阳';setLayer(3)}
 $('weather').onclick=switchWeather;
 function switchCamera(){
@@ -2675,14 +3257,16 @@ $('view').onclick=()=>setLayer(layer%3+1);$('lamp').onclick=switchLight;$('zoom'
 if(document.fullscreenEnabled)$('full').onclick=full;else $('full').hidden=true;
 $('bar').addEventListener('click',e=>{if(e.detail>0)e.target.closest('button')?.blur()});
 can.addEventListener('pointermove',e=>{
+ if(fight)return;
  if(pat&&pat.pointer===e.pointerId){strokeHead(e);return}
- if(!editing&&e.pointerType!=='touch')can.style.cursor=headAt(e)?'pointer':''
+ if(!editing&&e.pointerType!=='touch')can.style.cursor=headAt(e)||enemyAt(e)?'pointer':''
 });
 for(const event of ['pointerup','pointercancel','lostpointercapture'])can.addEventListener(event,finishStroke);
 can.addEventListener('pointerdown',e=>{
- if(editing||e.button!==0)return;
+ if(editing||fight||e.button!==0)return;
  const friend=headAt(e);
  if(friend){startPat(friend,e);can.focus();return}
+ if(enemyAt(e)){challenge();return}
  const r=can.getBoundingClientRect(),sx=((e.clientX-r.left)/r.width-.5)*r.width/r.height,sy=.5-(e.clientY-r.top)/r.height;
  const [cx,cz]=cameraCenter(),viewSize=lens*scale,a=sy*viewSize/reach;
  function onPlane(y){
@@ -2711,11 +3295,16 @@ can.addEventListener('pointerdown',e=>{
  }
  goTo(x,z);hideHint();can.focus()
 });
-can.addEventListener('wheel',e=>{e.preventDefault();tgtLens=clamp(tgtLens*Math.exp(clamp(e.deltaY,-130,130)*.00165),portraitLens,17.6);hideHint()},{passive:false});
+can.addEventListener('wheel',e=>{e.preventDefault();if(fight)return;tgtLens=clamp(tgtLens*Math.exp(clamp(e.deltaY,-130,130)*.00165),portraitLens,17.6);hideHint()},{passive:false});
 window.addEventListener('keydown',e=>{
  if(editing||e.metaKey||e.altKey||e.ctrlKey)return;
+ if(fight){duelKey(e);return}
+ const walkKey=e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW'].includes(e.code);
+ if(approach&&(walkKey||['Escape','KeyE','KeyQ','KeyR'].includes(e.code))){
+  approach=aim=null;
+ }
  if(e.code==='Space'&&document.activeElement.tagName==='BUTTON')return;
- if(e.code.startsWith('Arrow')||['KeyA','KeyD','KeyS','KeyW','ShiftLeft'].includes(e.code)){movingKeys.add(e.code);hideHint();e.preventDefault();return}
+ if(walkKey||e.code==='ShiftLeft'){movingKeys.add(e.code);hideHint();e.preventDefault();return}
  if(e.repeat)return;
  let fn={KeyQ:turnAround,KeyE:()=>startPat(townies[nextFriend]),Space:near,KeyV:switchCamera,KeyN:switchLight,KeyT:switchWeather,KeyH:hud,KeyF:full,Digit1:()=>setLayer(1),Digit2:()=>setLayer(2),Digit3:()=>setLayer(3),KeyR:()=>{endPat();aim=null;if(sceneData)resetSpawn();else player.x=player.z=0;player.dir=0;tgtLens=openingLens()}}[e.code];
  if(fn){fn();e.preventDefault()}
@@ -2739,5 +3328,357 @@ Promise.all([bld.decode(),tree.decode()]).then(()=>{
  dimensions();addEventListener('resize',dimensions);
  render();$('msg').style.display='none';window.ready=true;window.dispatchEvent(new Event('scene-ready'));setTimeout(hideHint,4600);requestAnimationFrame(frame)
 }).catch(e=>{console.error(e);$('msg').textContent=e.message});
+
+// West Bridge is a sparring encounter. Keep the real hero, companions,
+// camera and weather alive throughout. Editor maps own their own layout.
+function sentry(style,x,z,dir){
+ return {style,x,z,dir,step:0,facing:dir===1?.66:-.77}
+}
+const guards={
+ knight:sentry(6,-3.73,-.59,1),a:sentry(7,2.53,-.53,3),
+ b:sentry(8,5.09,-1.04,3),c:sentry(9,6.48,-1.33,3)
+};
+if(!sceneData&&!editing)guests.push(...Object.values(guards));
+const team={...guards,witch:player,hunter:townies[0],traveler:townies[1]};
+const names={knight:'守桥骑士',witch:'月亮魔女',traveler:'花魔女',hunter:'雪魔女',a:'枪卫',b:'刺客',c:'咒术师'};
+let fight=null,approach=null;
+const enabledDuel=()=>!sceneData&&!editing&&layer>1;
+function enemyAt(e){
+ if(!enabledDuel()||document.body.classList.contains('hide'))return false;
+ const rect=can.getBoundingClientRect();
+ return ['a','b','c'].some(id=>{
+  const {x,y,radius}=headScreen(team[id],rect);
+  const w=Math.max(radius,e.pointerType==='touch'?15:10);
+  return Math.abs(e.clientX-x)<w&&e.clientY>y-w*1.23&&e.clientY<y+radius*2.18
+ })
+}
+function challenge(){
+ if(fight||!enabledDuel())return;
+ if(approach)return;
+ endPat();hideHint();can.focus({preventScroll:true});movingKeys.clear();aim=null;
+ // From the riverbank, walk back onto the deck before tightening the lens.
+ if(player.x< -1.2||player.x>3.8||Math.abs(player.z)>.94){
+  goTo(player.x<0?-.64:2.12,0);approach=aim;
+ }else enterDuel()
+}
+function snapshot(){
+ return Object.fromEntries(Object.entries(team).map(([id,p])=>[id,{
+  x:p.x,z:p.z,facing:p.facing,dir:p.dir,fade:p.fade||0,jump:p.jump||0
+ }]))
+}
+function cameraState(){return {lookX,lookZ,lens,blend,cameraLift}}
+function enterDuel(){
+ const home=snapshot();
+ fight={phase:'enter',elapsed:0,from:home,home,cam:cameraState(),far:false,
+  hidden:document.body.classList.contains('hide'),paused:false,rate:1,reel:BattleLine.create(false)};
+ document.body.classList.remove('hide');
+ document.body.classList.add('fighting');
+ $('bar').inert=true;$('challenge').hidden=true;
+ for(const p of Object.values(team))p.moving=false;
+ duelUI()
+}
+function toSlots(order){
+ const slots={};
+ order.forEach((id,i)=>slots[id]={x:-.55-i*.865,z:.16-i*.09,facing:.91});
+ ['a','b','c'].forEach((id,i)=>slots[id]={x:1.39+i*.87,z:.09-i*.153,facing:-.94});
+ return slots
+}
+function moveActor(p,x,z,face){
+ const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+ p.moving=d>dt*.24;
+ if(p.moving)p.step+=d/.259;
+ p.x=x;p.z=z;p.facing=face
+}
+function regroup(far){
+ if(!fight||!['ready','win'].includes(fight.phase))return;
+ if(fight.far===far&&fight.phase==='ready')return;
+ Object.assign(fight,{far,phase:'swap',from:snapshot(),elapsed:0,paused:false,reel:BattleLine.create(far)});
+ duelUI()
+}
+function leaveDuel(){
+ if(!fight||fight.phase==='return')return;
+ Object.assign(fight,{phase:'return',from:snapshot(),exitCam:cameraState(),elapsed:0});
+ duelUI()
+}
+function finishDuel(){
+ for(const [id,p] of Object.entries(team)){
+  Object.assign(p,fight.home[id],{jump:0,lean:0,nod:0,flinch:0,gone:false,fade:0,moving:false});
+ }
+ document.body.classList.toggle('hide',fight.hidden);
+ document.body.classList.remove('fighting');$('bar').inert=false;
+ fight=null;$('duel').hidden=true;can.focus({preventScroll:true})
+}
+function actDuel(){
+ if(!fight)return;
+ if(fight.phase==='win'){leaveDuel();return}
+ if(fight.phase==='ready'){
+  fight.phase='play';fight.elapsed=fight.reel.steps[1].start;
+  fight.frame=BattleLine.at(fight.reel,fight.elapsed)
+ }else if(fight.phase==='play')fight.paused=!fight.paused;
+ duelUI()
+}
+function changeRate(){
+ if(fight?.phase!=='play')return;
+ fight.rate=fight.rate===1?2:fight.rate===2?4:1;duelUI()
+}
+function duelKey(e){
+ if(e.repeat)return;
+ if(document.activeElement.tagName==='BUTTON'&&['Enter','Space'].includes(e.code))return;
+ const fn={Escape:leaveDuel,Digit2:()=>regroup(false),Digit4:()=>regroup(true),KeyF:full,Space:actDuel,Enter:actDuel,KeyX:changeRate}[e.code];
+ if(fn){e.preventDefault();fn()}
+}
+for(const [id,fn] of Object.entries({challenge,back:leaveDuel,second:()=>regroup(false),fourth:()=>regroup(true),act:actDuel,rate:changeRate})){
+ $(id).onclick=()=>{can.focus({preventScroll:true});fn()}
+}
+function duelUI(){
+ const {phase,frame,far,rate,paused}=fight;
+ const prep=phase==='ready',win=phase==='win',play=phase==='play';
+ $('duel').hidden=!(prep||play||win);
+ if($('duel').hidden)return;
+ const status=prep?'西 桥  ·  布 阵':win?'西 桥  ·  终 局':'第 '+frame.f.round+' 轮   /   '+names[frame.actor];
+ const action=prep?'桥头交锋':win?'战斗胜利':frame.label;
+ let line=prep?(far?'月亮避开枪锋，但骑士无法替她挡下突袭。':'骑士能挡下突袭，长枪仍会刺穿前两位。'):frame.note;
+ if(win)line='全员生还　·　月亮 '+frame.f.after.witch.hp+' / '+frame.f.after.witch.max+'　·　'+frame.f.round+' 轮';
+ line=line.replaceAll('旅人','花魔女').replaceAll('猎人','雪魔女').replace('三名守卫都已潮湿','守卫沾上了河水');
+ for(const [id,str] of Object.entries({round:status,skill:action,tactic:line,
+  second:win?'再战 · 二位':'月亮 · 二位',fourth:win?'再战 · 四位':'月亮 · 四位',
+  act:win?'返回西桥':prep?'开战':paused?'继续':'暂停',rate:rate+'×'})){
+  if($(id).textContent!==str)$(id).textContent=str
+ }
+ $('rate').hidden=!play;$('back').hidden=win;
+ $('second').hidden=$('fourth').hidden=play;
+ $('second').setAttribute('aria-pressed',String(!far));$('fourth').setAttribute('aria-pressed',String(far))
+}
+function placeCamera(a,b,t){
+ lookX=mix(a.lookX,b.lookX,t);lookZ=mix(a.lookZ,b.lookZ,t);
+ lens=mix(a.lens,b.lens,t);blend=mix(a.blend,b.blend,t);
+ cameraLift=mix(a.cameraLift,b.cameraLift,t);
+ setCamera(blend*blend*(3-2*blend))
+}
+function advanceDuel(){
+ const d=fight,{phase,reel}=d;
+ const back=phase==='return',swap=phase==='swap',play=phase==='play';
+ if(play&&d.paused)return;
+ d.elapsed+=dt*(play?d.rate:1);
+ const span=back?1.42:swap?.78:1.64;
+ const u=clamp(d.elapsed/span,0,1),ease=u*u*u*(u*(u*6-15)+10);
+ const position=back?d.home:toSlots(reel.formation);
+ const focus={lookX:.025,lookZ:.56,lens:Math.max(5.16,8.61*can.height/(can.width*street.scale)),blend:1,cameraLift:0};
+ if(back)placeCamera(d.exitCam,d.cam,ease);
+ else if(phase==='enter')placeCamera(d.cam,focus,ease);
+ else placeCamera(focus,focus,1);
+ if(back||phase==='enter'||swap){
+  for(const [id,p] of Object.entries(team)){
+   const from=d.from[id],to=position[id];
+   // Stagger the crossing lanes. Snow goes round the front of the party.
+   const k=swap?curve(u,0,.96):id==='knight'?curve(u,.19,.96):id==='traveler'?curve(u,0,.67):curve(u,0,.88);
+   const lane={knight:-.56,witch:.06,hunter:.77,traveler:-.18,a:-.14,b:.13,c:.02}[id];
+   const arc=Math.sin(Math.PI*k)*lane*Math.min(1,Math.abs(to.x-from.x));
+   const facing=back?to.facing??(id==='witch'?to.dir*pi/2:id==='hunter'?-.33:.33):to.facing;
+   const dir=Math.atan2(to.x-from.x,to.z-from.z);
+   const walk=curve(u,0,.24)*(1-curve(u,.62,.94))*Math.min(1,Math.abs(to.x-from.x));
+   moveActor(p,mix(from.x,to.x,k),mix(from.z,to.z,k)+arc,facing+walk*shortest(dir-facing));
+   p.fade=from.fade*(1-curve(u,.15,.73));p.gone=p.fade>=.999;
+   p.jump=from.jump*(1-k);p.lean=(p.lean||0)*(1-k);p.nod=p.flinch=0;
+  }
+  if(u>=1){
+   if(back){finishDuel();return}
+   d.phase='ready';d.frame=BattleLine.at(reel,0);duelUI()
+  }
+  return
+ }
+ if(play){
+  const previous=d.frame;d.frame=BattleLine.at(reel,d.elapsed);
+  if(d.frame.f.key==='胜利')d.phase='win';
+  if(previous.label!==d.frame.label||previous.i!==d.frame.i)duelUI()
+ }
+ poseDuel(d.frame,position)
+}
+// Absolute sampling keeps the cover, leap, even the knockback continuous at 4×.
+function poseDuel(frame,slots){
+ const {f,dt:t,impact}=frame;
+ const k=f.key,attack=k!=='入场'&&k!=='胜利';
+ const leap=k==='突袭',strike=k==='碎甲斩',thrust=k==='贯阵突刺';
+ const reachOut=curve(t,Math.max(0,f.hit-(leap?1.23:.49)),f.hit)*(1-curve(t,f.hit+.09,f.len-.06));
+ const beat=curve(impact,-.2,0)*(1-curve(impact,.02,.36));
+ const contact=f.blows[0]?.id;
+ for(const [id,p] of Object.entries(team)){
+  const slot=slots[id],sign=f.before[id].friend?1:-1;
+  let {x,z,facing}=slot;
+  p.jump=p.nod=p.lean=p.fade=p.flinch=0;
+  if(id===f.id&&attack){
+   p.lean=-.12*beat;p.nod=.15*beat;
+   if(leap||strike||thrust){
+    const hit=slots[contact];
+    x=mix(x,hit.x-sign*(thrust?1.01:.55),reachOut);
+    z=mix(z,hit.z+.29,reachOut)+Math.sin(pi*reachOut)*.31;
+    p.jump=(leap?.86:.21)*Math.sin(pi*reachOut)
+   }else{
+    x+=sign*.19*reachOut;p.jump=.082*reachOut;
+   }
+  }
+  if(f.cover&&id==='knight'){
+   const block=curve(t,.77,1.22)*(1-curve(t,1.73,2.45));
+   z+=.42*block;p.lean=.13*block
+  }
+  let hp=f.before[id].hp;
+  for(const e of f.blows)if(e.id===id&&t>=e.at){
+   const age=t-e.at;hp+=e.amount;
+   const hurt=curve(age,0,.05)*(1-curve(age,.065,.39));
+   if(e.amount<0){
+    x-=sign*.106*hurt;p.lean=.26*hurt;p.nod=-.31*hurt;p.flinch=hurt;
+    p.jump+=.08*hurt;
+    if(hp<=0)p.fade=curve(age,.12,.55)
+   }
+  }
+  if(!f.before[id].hp)p.fade=1;
+  p.gone=p.fade>=.999;p.hp=hp;
+  moveActor(p,x,z,facing)
+ }
+ if(attack){
+  const pulse=Math.sin(pi*t/f.len)**2;
+  lookX+=.049*pulse*slots[f.id].x;
+  lens*=1-.028*pulse;
+  if(impact>0&&impact<.26&&contact)lookX+=.035*Math.sin(impact*63)*(1-impact/.26)**2;
+ }
+}
+
+// Only light trails, numbers and bars live in the overlay. Project each
+// endpoint again after camera motion. Keep CSS pixels for touch targets.
+const spell=$('spell'),ink=spell.getContext('2d');
+if(enabledDuel())$('info').textContent='点击守卫交战　·　按住头顶轻揉　·　空格拉近';
+function anchorAt(p,h,r){
+ const q=headScreen(p,r),unit=q.radius/.304;
+ return {x:q.x,y:q.y+unit*(.708-h-(p.jump||0)/heights[p.style])*rise,unit}
+}
+function drawDuel(){
+ if(!enabledDuel()){$('challenge').hidden=true;return}
+ const r={left:0,top:0,width:can.clientWidth,height:can.clientHeight};
+ if(!fight){
+  if(spell.style.display==='block')spell.style.display='none';
+  const {x,y}=anchorAt(guards.a,1.14,r);
+  const mark=$('challenge');
+  mark.hidden=x<0||x>r.width||y<0||y>r.height;
+  if(!mark.hidden){
+   mark.style.left=x+'px';mark.style.top=(y-21)+'px'
+  }
+  return
+ }
+ const d=fight;
+ if(!['ready','play','win'].includes(d.phase)){spell.style.display='none';return}
+ if(spell.width!==can.width||spell.height!==can.height){spell.width=can.width;spell.height=can.height}
+ spell.style.display='block';
+ ink.setTransform(spell.width/r.width,0,0,spell.height/r.height,0,0);ink.clearRect(0,0,r.width,r.height);
+ const {f,dt:t,actor}=d.frame,prep=d.phase==='ready';
+ const size=clamp(r.height/790,.55,1.5);
+ if(d.phase==='play')paintSkill(d.frame,r,size);
+ for(const [id,p] of Object.entries(team)){
+  const before=f.before[id];
+  if(p.gone||p.fade>0||before.hp===0)continue;
+  const {x,y,unit}=anchorAt(p,1.23,r);
+  const w=Math.min(unit*.72,76*size),h=Math.max(3,4*size),friend=before.friend;
+  const hp=prep?before.hp:p.hp;
+  ink.save();ink.translate(Math.round(x),Math.round(y));
+  ink.shadowColor='#09101d';ink.shadowBlur=4;ink.shadowOffsetY=1;
+  const active=actor===id&&!prep&&d.phase==='play';
+  ink.fillStyle=active?'#ffdf97':'#19121f';ink.fillRect(-w/2-2,-2,w+4,h+4);
+  ink.shadowBlur=0;ink.shadowOffsetY=0;
+  ink.fillStyle='#372b3c';ink.fillRect(-w/2-1,-1,w+2,h+2);
+  ink.fillStyle=friend?'#80e3be':'#ff8474';ink.fillRect(-w/2,0,w*hp/before.max,h);
+  ink.fillStyle='#fff8d95c';ink.fillRect(-w/2,0,w*hp/before.max,1);
+  if(prep&&r.width>570){
+   ink.textAlign='center';ink.fillStyle='#fff6df';ink.shadowBlur=3;ink.shadowOffsetY=1;
+   ink.font='600 '+clamp(size*14,10,21)+'px system-ui,sans-serif';
+   ink.lineWidth=2.5;ink.strokeStyle='#131121a0';
+   const text=names[id];ink.strokeText(text,0,-8);ink.fillText(text,0,-8)
+  }
+  ink.restore()
+ }
+ for(const e of f.blows){
+  const a=t-e.at;if(a<0||a>.72)continue;
+  const {x,y,unit}=anchorAt(team[e.id],1.41,r);
+  ink.save();ink.globalAlpha=1-curve(a,.4,.72);
+  ink.translate(x,y-unit*.29*curve(a,0,.63));
+  ink.fillStyle=e.amount>0?'#adffd9':f.before[e.id].friend?'#ffb18b':'#fff4ca';
+  ink.strokeStyle='#311928';ink.lineWidth=4*size;ink.lineJoin='round';ink.textAlign='center';
+  ink.font='bold '+(size*(29+13*Math.sin(pi*clamp(a/.24,0,1))))+'px Georgia,serif';
+  const n=(e.amount>0?'+':'')+e.amount;ink.strokeText(n,0,0);ink.fillText(n,0,0);ink.restore()
+ }
+}
+function paintSkill({f,dt:t,impact},r,s){
+ const at=(id,y=.58)=>anchorAt(team[id],y,r);
+ const src=at(f.id),key=f.key;
+ const magic=key==='连锁闪电'||key==='雷枪',heal=key==='治疗术',arrow=key.endsWith('箭');
+ const hue=magic?'#a497ff':heal?'#83fac2':arrow?'#78deff':key==='吟唱'?'#e984fa':'#ffae66';
+ ink.save();ink.globalCompositeOperation='lighter';ink.lineCap='round';
+ function stroke(points,w,color){
+  ink.beginPath();for(const [x,y] of points)ink.lineTo(x,y);
+  ink.strokeStyle=color;ink.lineWidth=w;ink.stroke()
+ }
+ function glow(x,y,r,c){
+  const grad=ink.createRadialGradient(x,y,0,x,y,r);
+  grad.addColorStop(0,c);grad.addColorStop(1,c+'00');ink.fillStyle=grad;ink.fillRect(x-r,y-r,2*r,2*r)
+ }
+ function sigil(origin,rad,alpha){
+  ink.save();ink.globalAlpha=alpha;ink.translate(origin.x,origin.y);ink.scale(1,.32);
+  ink.rotate(t*1.8);
+  for(const k of [1,.88]){
+   ink.strokeStyle=hue;ink.lineWidth=2*s;ink.beginPath();ink.arc(0,0,rad*k,0,2*pi);ink.stroke()
+  }
+  const star=Array.from({length:9},(_,i)=>[Math.cos(.75*pi*i)*rad,Math.sin(.75*pi*i)*rad]);
+  stroke(star,1.3*s,'#ffe6b5');ink.restore()
+ }
+ const charge=curve(t,0,.35)*(1-curve(impact,-.05,.27));
+ if((magic||heal||key==='吟唱')&&charge){
+  sigil(at(f.id,.05),src.unit*(.36+.24*charge),charge*.87);
+  ink.globalAlpha=charge*.76;glow(src.x+src.unit*(f.before[f.id].friend?.3:-.3),src.y,src.unit*.34,hue)
+ }
+ for(const [i,e] of f.blows.entries()){
+  const a=t-e.at,b=at(e.id);
+  const start=magic&&i?at(f.blows[i-1].id):src;
+  const dx=b.x-start.x,dy=b.y-start.y;
+  if(magic&&a>=-.17&&a<.34){
+   const pts=[],n=i?10:32;
+   for(let j=0;j<=n;j++){
+    const u=j/n,zig=Math.sin(j*24.37+Math.floor(t*24)*5.67)*Math.sin(pi*u);
+    pts.push([start.x+dx*u,start.y+dy*u+src.unit*(zig*.092-Math.sin(pi*u)*(i?.23:.51))])
+   }
+   ink.globalAlpha=(1-curve(a,.035,.34))*curve(a,-.17,-.02);
+   ink.shadowColor=hue;ink.shadowBlur=13*s;
+   stroke(pts,8*s,'#865af3');stroke(pts,2.7*s,'#edfaff');ink.shadowBlur=0
+  }
+  if(arrow&&a>=-.35&&a<.07){
+   const u=clamp((a+.35)/.35,0,1),tail=clamp(u-.32,0,1);
+   const x=start.x+dx*u,y=start.y+dy*u;
+   ink.globalAlpha=1-curve(a,0,.07);
+   stroke([[start.x+dx*tail,start.y+dy*tail],[x,y]],3*s,hue);
+   glow(x,y,20*s,hue)
+  }
+  if(heal&&a>-.38&&a<.76)sigil(at(e.id,.05),b.unit*.49,curve(a,-.38,0)*(1-curve(a,.14,.76)));
+  if(f.cover&&a>-.56&&a<.46){
+   ink.globalAlpha=curve(a,-.56,-.18)*(1-curve(a,.12,.46));
+   ink.beginPath();ink.ellipse(b.x+.29*b.unit,b.y,.15*b.unit,.47*b.unit,-.16,0,pi*2);
+   ink.strokeStyle='#8ddfff';ink.lineWidth=4*s;ink.stroke()
+  }
+  if(a<-.16||a>.58)continue;
+  if(!magic&&!arrow&&!heal){
+   const u=curve(a,-.16,.17),dir=key==='贯阵突刺'?.1:.92;
+   ink.globalAlpha=Math.sin(pi*u);
+   const ray=offset=>[b.x+offset*b.unit,b.y-offset*dir*b.unit];
+   stroke([ray(-.45),ray(.45)],s*7,hue);stroke([ray(-.44),ray(.48)],s*2,'#ffffec')
+  }
+  if(a<0)continue;
+  ink.globalAlpha=.77*(1-curve(a,0,.34));glow(b.x,b.y,b.unit*.7,hue);
+  ink.globalAlpha=1-curve(a,.11,.56);
+  for(let j=0;j<17;j++){
+   const angle=j*2.4,dist=(.16+.59*(1-Math.exp(-6*a)))*(.85+Math.cos(j*5)*.29);
+   const x=b.x+b.unit*dist*Math.cos(angle),y=b.y+b.unit*(dist*Math.sin(angle)+(heal?-a:a*a));
+   const z=(j%3+2)*s;
+   ink.fillStyle=j%2?'#fff5bb':hue;ink.fillRect(x,y,z,z);
+   if(j%4===0)ink.fillRect(x-z,y+z*.32,z*3,z*.36)
+  }
+ }
+ ink.restore()
+}
 
 </script></body></html>
