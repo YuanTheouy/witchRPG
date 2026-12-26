@@ -124,6 +124,10 @@ main>.ridge{display:none}
  #innText{bottom:calc(50dvh - 39.37vw + 12px)}
  main>.ridge{visibility:hidden}
 }
+/* The town skyline and letterbox belong to the street only. */
+body.indoors{background:#000}
+body.indoors:not(.hide) main{box-shadow:none}
+body.indoors:not(.hide) main>.ridge,.indoors #loc:before{display:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 #spell,#duel{position:absolute;inset:0;pointer-events:none}
@@ -1094,7 +1098,7 @@ uniform vec2 right,angle;
 uniform float reach,rain,flurry,snowpack;
 float along(vec3 a){return dot(a.xz,vec2(-right.y,right.x));}
 const int ROOF=15,STONE=16,BARK=17,LEAF=18,TWIG=19,TIMBER=20,LIMEWASH=40,CANVAS_CLOTH=41,LEADED=42,SHUTTER=43,MOON_CLOTH=44,TANKARD=45;
-const int HERB=24,BLADE=25,BLOOM_HEAD=26,SPRIG=32,NEEDLE=33,GRASS=34;
+const int HERB=24,BLADE=25,BLOOM_HEAD=26,SPRIG=32,NEEDLE=33,GRASS=34,WHEAT=46;
 const vec3 light=vec3(-.68,.77,-.57);
 vec3 sunDir(){if(indoor)return normalize(vec3(-.38,.97,-.25));return normalize(mix(light,vec3(.54,.74,-.82),eve));}
 vec3 shadowCoord(vec3 p){
@@ -1125,6 +1129,12 @@ flat out highp int id;
 // travelling, turning or zooming never slides the roots across the soil.
 uniform highp sampler2D surface,sod;
 uniform bool customMap;
+uniform vec2 footfall[3];
+// One travelling wind front for the verges, tall grass and wheat.
+float windAt(vec2 p){
+ float wave=t*1.52-dot(p,vec2(.92,.35));
+ return sin(wave+.31*sin(p.y*.87))+.22*sin(1.84*wave+p.y*.43);
+}
 void tallGrass(){
  id=GRASS;n=vec3(0.,1.,0.);c=vec3(0.);uv=vec2(0.);
  vec2 cell=floor(cam.xz*4.)+vec2(gl_InstanceID%144,gl_InstanceID/144)-72.;
@@ -1135,11 +1145,13 @@ void tallGrass(){
  v=vec3(p.x,0.,p.y);
  gl_Position=vec4(2.,2.,2.,1.);
  if(dist>17.9)return;
- float lane;
+ float lane,bank=0.;
  if(region.x>.5){
   vec4 field=textureLod(surface,(p+vec2(64.,48.))/vec2(128.,96.),0.);
   if(field.g<.536||field.a>.3||p.x>41.&&field.g<.76)return;
   lane=1.75-field.r*2.;
+  // The town's green channel measures distance from the waterline.
+  bank=1.-smoothstep(.56,.737,field.g);
  }else{
   if(abs(p.x)>23.9||abs(p.y)>11.9||abs(p.x)<4.65+.57*sin(1.07*p.y)+.13*cos(1.8*p.y))return;
   lane=abs(p.y-.12*sin(p.x*1.4));
@@ -1150,31 +1162,59 @@ void tallGrass(){
   }
  }
  if(lane<.721+.194*r.y)return;
+ // Two scales of growth define stands and gaps. A broad patch determines
+ // the family of grass, not a new random colour for every blade.
  vec2 cluster=vec2(textureLod(sod,p/11.7,2.).g,textureLod(sod,p/27.+.47,2.).g);
- float wild=smoothstep(.403,.776,dot(cluster,vec2(.53,.47)));
- float verge=1.-smoothstep(.93,1.55,lane);
- float fill=max(wild,verge*(.212+.283*cluster.x));
+ float mass=smoothstep(.425,.71,dot(cluster,vec2(.34,.66)));
+ float tuft=smoothstep(.236,.724,cluster.x);
+ float verge=1.-smoothstep(.97,1.53,lane);
+ float fill=mix(.10*tuft+.90*mass,mass*.42+.09*tuft,verge);
+ fill+=bank*(1.-verge)*(.09+.21*tuft)*(1.-fill);
  float fade=(1.-smoothstep(13.,17.9,dist))*(1.-smoothstep(18.,29.,lens))*(1.-snowpack*.93);
- float growth=smoothstep(.06,.44,.23+fill+.11*r.x-.59*r.z)*fade*smoothstep(.66,1.06,lane);
- if(growth<.06)return;
+ float growth=smoothstep(.011,.44,.032+.85*fill-.57*r.z)*fade*smoothstep(.725,1.12,lane);
+ if(growth<.15)return;
+ float family=textureLod(sod,p.yx/15.2+.164,2.).g;
+ family=mix(family,.295+.354*cluster.x,.51*bank);
+ float ripe=smoothstep(.46,.884,family);
+ float row=0.;
+ if(r.x<.135+.30*ripe)row=1.;
+ if(r.y<.19+.31*bank&&fill>.42)row=2.;
+ if(r.z<.094*fill&&family<.46)row=3.;
+ float kind=floor(fract(r.x*8.23+r.z*.99)*4.);
  int j=gl_VertexID;
  float tip=j==2||j>=4?1.:0.,signX=j==0||j==3||j==5?-1.:1.;
- float a=(fract(r.z*3.61+r.x)-.5)*1.89;
+ // Limit foreshortening at steep camera angles; a grazing card would
+ // otherwise expose the atlas edge as a dark line across the ground.
+ float a=(fract(r.z*3.61+r.x)-.5)*.47;
  vec2 side=vec2(cos(a),sin(a));
- float height=(.091+.185*fill)*(.721+.615*r.y)*growth;
- float width=(.149+.055*r.x)*min(1.,.32+1.16*growth);
- vec2 drift=vec2(-.027+.264*r.x,.35*r.z-.194);
- float wind=sin(t*1.75+p.x*1.32+p.y*.43)+.3*sin(t*2.93+p.y*2.41);
- if(layer>2.5)drift+=vec2(.146+.241*rain,.044)*wind;
+ float height=(.173+.251*fill+.048*tuft)*(.915+.18*r.y)*growth;
+ if(row>=2.)height*=1.24+.26*bank;
+ float width=(.179+.073*fract(r.x*7.1))*min(1.,.16+1.14*growth);
+ vec2 drift=vec2(.135+.033*r.x,.034*r.z);
+ // A gust rolls through the whole bed. At the feet only the tips part.
+ if(layer>2.5)drift+=vec2(.081+.037*rain,.018)*windAt(p);
+ vec2 push=vec2(0.);
+ for(int k=0;k<3;k++){
+  vec2 delta=p-footfall[k];
+  push+=delta*(1.-smoothstep(.014,.266,dot(delta,delta)));
+ }
+ drift+=push*.79;
+ height*=1.-min(.43,3.9*dot(push,push));
  vec2 xz=p+signX*width*side+tip*height*drift;
  v=vec3(xz.x,tip*(height+.024)-.024,xz.y);
- c=vec3(p,fill);
- uv=vec2(floor(r.x*4.)+.5+signX*.49,1.-tip);
+ c=vec3(p,family);
+ uv=vec2(kind+.5+signX*.49,row+1.-tip);
  gl_Position=project(v);
 }
 void main(){
  if(pass==7){tallGrass();return;}
  id=int(uvKind.z+.1);n=norm;v=pos;c=tint;uv=uvKind.xy;
+ if(id==WHEAT){
+  float flex=1.-uv.y;
+  float wind=layer>2.5?windAt(pos.xz):0.;
+  v.x+=flex*flex*(.049+(.041+.018*rain)*wind);
+  v.z+=.016*flex*wind;
+ }
  if(id>=100){
   id-=100;
   float angle=swing*1.39;
@@ -1199,8 +1239,8 @@ void main(){
  }
  if(layer>2.5&&(id==BLADE||id==SPRIG)){
   float flex=1.-uv.y;
-  float breeze=sin(1.93*t+pos.x*1.14+.76*pos.z)+.38*sin(3.45*t+2.09*pos.z);
-  v.x+=flex*flex*(id==SPRIG?.012+.019*rain:.033+.054*rain)*breeze;
+  float breeze=windAt(pos.xz);
+  v.x+=flex*flex*(id==SPRIG?.012+.019*rain:.016+.007*rain)*breeze;
   v.z+=flex*(id==SPRIG?.005:.013)*breeze;
  }
  if(pass==6)v.xz+=previewOffset;
@@ -1227,7 +1267,7 @@ in vec3 v,n,c;
 in vec2 uv;
 flat in highp int id;
 out vec4 col;
-uniform sampler2D plants,reflected,mat,leaves;
+uniform sampler2D plants,reflected,mat,leaves,grainAtlas;
 uniform sampler2DShadow shad;
 uniform float dissolve;
 uniform highp sampler2D behind;
@@ -1285,16 +1325,17 @@ float verge(vec2 p,float d,float original){
 // Each scale is sampled in world space so the palette crosses tile edges.
 vec3 pasture(vec2 p,vec3 grass){
  float stand=texture(sod,p/27.+.47).g;
- float hue=.448*stand+.193*grass.g+.359*noise(p*.271);
- float sun=smoothstep(.219,.802,hue);
- vec3 cool=vec3(.19,.368,.264),warm=vec3(.707,.765,.349);
- vec3 paint=mix(cool,warm,sun);
+ float hue=.405*stand+.20*grass.g+.395*noise(p*.271);
+ float sun=smoothstep(.174,.825,hue);
+ // Larger, quieter shapes under the fine texture of the grasses.
+ vec3 cool=vec3(.153,.326,.255),mid=vec3(.386,.54,.293),warm=vec3(.646,.717,.33);
+ vec3 paint=mix(mix(cool,mid,smoothstep(.0,.57,sun)),warm,smoothstep(.48,1.,sun));
  float under=texture(sod,p.yx/6.51+.38).r;
- float d=(grass.r-.5)*.376+(under-.5)*.215;
+ float d=(grass.r-.5)*.198+(under-.5)*.082;
  paint+=d*vec3(.962,.79,.44);
- paint+=.027*vec3(1.,1.,.57)*smoothstep(.52,.7,grass.r);
+ paint+=vec3(.042,.053,.02)*smoothstep(.565,.735,grass.r);
  float pollen=smoothstep(.214,.615,grass.b)*smoothstep(.28,.52,stand);
- paint=mix(paint,vec3(1.186,1.064,.584),pollen);
+ paint=mix(paint,vec3(.967,.927,.513),pollen*.33);
  return paint;
 }
 // Chip the corners and break up the rhythm of the path as it runs into the grass.
@@ -1487,6 +1528,15 @@ void main(){
   vec3 cell=texture(surface,(v.xz+vec2(24.,12.))/vec2(48.,24.)).rgb;
   if(cell.b>.5||(cell.r>.25&&cell.r<.76))discard;
  }
+ if(id==WHEAT){
+  vec4 grain=texture(grainAtlas,uv,-.18);
+  if(grain.a<.34-.17*smoothstep(13.,35.,lens))discard;
+  base*=grain.rgb/grain.a;
+  float band=noise(v.xz*.836);
+  base*=.895+.206*band;
+  base+=vec3(.149,.145,.073)*smoothstep(.57,.91,v.y);
+  base*=mix(vec3(.63,.59,.52),vec3(1.116,1.094,1.09),smoothstep(.14,.94,v.y));
+ }
  float pigment=0.;
  if(id==BLADE||id==SPRIG||id==TWIG||id==NEEDLE){
   float row=id==BLADE?0.:id==SPRIG?1.:id==TWIG?2.:3.;
@@ -1511,14 +1561,28 @@ void main(){
  if(pass==2&&v.y< -1.69)discard;
  vec3 nor=normalize(n);
  if(id==GRASS){
-  vec4 blade=texture(leaves,vec2(uv.x,uv.y)*.25);
-  if(blade.a<.339)discard;
+  vec4 blade=texture(leaves,uv*.25,-.31);
+  float edge=abs(fract(uv.x)-.5);
+  if(blade.a<.353+.32*smoothstep(.29,.48,edge))discard;
   vec2 root=c.xy;
   vec3 coat=pasture(root,textureLod(sod,root/11.7,1.65).rgb);
-  float value=blade.r/blade.a;
-  float tip=1.-uv.y;
-  base=coat*(.812+.203*tip+.471*(value-.39));
-  base+=vec3(.151,.147,.063)*tip*tip*(.59+c.z);
+  vec3 pigment=blade.rgb/blade.a;
+  float tip=1.-fract(uv.y);
+  float sun=smoothstep(.45,.88,c.z);
+  vec3 stalk=mix(coat*vec3(.89,.97,1.01),coat*vec3(1.19,1.036,.779),sun);
+  float rim=smoothstep(.24,.84,tip*.67+pigment.r*.33);
+  base=stalk*(.789+.295*rim+.44*(pigment.r-.47));
+  base+=mix(vec3(.094,.132,.096),vec3(.241,.185,.096),sun)*rim*rim;
+  // Join the grass to the soil without outlining each bunch.
+  base=mix(coat*.96,base,smoothstep(.0,.124,v.y));
+  // Seed heads take the sunlight. Keep flowers in small local colonies.
+  vec3 grain=mix(vec3(.69,.766,.462),vec3(.968,.752,.346),sun);
+  base=mix(base,grain,smoothstep(.09,.77,pigment.g)*.7);
+  if(pigment.b>.04){
+   float garden=noise(root*.68);
+   vec3 petal=garden<.34?vec3(.51,.53,.864):garden>.69?vec3(1.02,.523,.268):vec3(1.142,1.079,.846);
+   base=mix(base,petal,smoothstep(.04,.59,pigment.b));
+  }
  }else if(id==SPRIG){
   float sun=.406*noise(v.xz*.97)+.26*nor.y;
   float ramp=clamp(1.068*pigment+.226*(1.-uv.y)+sun-.617,0.,1.);
@@ -1837,9 +1901,9 @@ void main(){
  if(id==14){
   diffuse=.73;backscatter=.18*max(0.,base.g-base.b);shade=.32+.68*shade;
  }
- if(id==BLADE||id==HERB||id==SPRIG||id==BLOOM_HEAD){
+ if(id==WHEAT||id==BLADE||id==HERB||id==SPRIG||id==BLOOM_HEAD){
   diffuse=.54+.23*diffuse;
-  shade=.19+.81*shade;
+  shade=id==WHEAT?.53+.47*shade:.19+.81*shade;
  }
  if(id==LEAF||id==TWIG||id==NEEDLE){
   diffuse=.234+.513*diffuse;
@@ -1881,7 +1945,7 @@ void main(){
  float edge=region.x>.5?smoothstep(4.95,9.5,along(v-cam))*(1.-region.y):smoothstep(1.95,5.9,v.z);lighting*=mix(vec3(1.),vec3(.59,.65,.77),edge);
  }
  if(flurry>0.){
-  float natural=((id>=HERB&&id<=GRASS)||id==LEAF||id==TWIG||id==14||id==0)?1.:.29;
+  float natural=((id>=HERB&&id<=GRASS)||id==WHEAT||id==LEAF||id==TWIG||id==14||id==0)?1.:.29;
   base=mix(base,mix(base,vec3(value(base)),.59*natural)*vec3(.85,.92,1.03),flurry);
   lighting*=mix(vec3(1.),vec3(.86,.946,1.06),flurry);
  }
@@ -2032,6 +2096,9 @@ float streaks(vec2 p,float speed){
 // meet at the threshold. No translated screen-space character layer.
 vec3 thresholdLight(vec3 color,float depth){
  if(roomLight<=0.)return color;
+ // Once inside, only the actual room geometry is visible. Do not sample
+ // the frozen street or retain a vignette under the floor.
+ if(indoor&&roomLight>=1.)return depth>149.?vec3(0.):color;
  // The figure buffer only protects the party's lighting. All characters
  // retain the depth and projection of the ground in the active scene.
  if(roomLight<1.){
@@ -2050,18 +2117,12 @@ vec3 thresholdLight(vec3 color,float depth){
  }
  town=town*shade*mix(vec3(1.),vec3(.75,.88,1.),dim)+vec3(.011,.009,.028)*dim;
  if(!indoor)return town;
- if(depth>149.){
-  // Ground the lower rim and steps in the street with a soft contact shadow.
-  float shade=0.;
-  for(int j=1;j<=4;j++){
-   float d=float(j);
-   shade+=step(depthAt(st+vec2(0.,d*d*.0028)),149.);
-  }
-  return town*(1.-.164*shade*dim);
- }
+ // Let the exterior finish fading before the party regains control.
+ town*=1.-smoothstep(.39,1.,roomLight);
+ if(depth>149.)return town;
  // Fade the facade over the whole room. The carpet leads the back wall
  // slightly. There is no moving mask following the player's silhouette.
- float floorMix=smoothstep(.39,.96,roomLight+.105*(.54-st.y));
+ float floorMix=smoothstep(.39,.94,roomLight+.105*(.54-st.y));
  return mix(town,color,floorMix);
 }
 void main(){
@@ -2534,19 +2595,22 @@ const plus=(a,b,k=1)=>a.map((n,i)=>n+b[i]*k);
 function tri(a,b,c,n,tint,id){
  for(const p of [a,b,c])geo.push(...p,...n,0,0,id,...tint)
 }
-function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
+function building(kind,x,z,height,y,tone,redTile=false,tavern=false,style=null){
  const inn=kind===0, tower=kind===1, mill=kind===3;
  const scale=height/(tower?8.38:inn?5.42:5.62);
  const point=(a,b,c)=>[x+a*scale,y+b*scale,z+c*scale];
  const paint=c=>mul(c,tone);
  const oak=[.35,.234,.192],trim=[.533,.339,.217],lime=[.92,.806,.626],stone=[.63,.60,.556];
- const tile=tower?[.284,.367,.466]:kind===2&&!redTile?[.493,.393,.30]:[.702,.313,.213];
+ const forge=style==='forge',granary=style==='granary',herbs=style==='herbalist';
+ const weaver=style==='weaver',woods=style==='forester',hall=style==='guild'||style==='lodge';
+ const tile=forge||style==='guild'?[.346,.408,.485]:herbs?[.329,.468,.465]:
+  woods||granary||style==='lodge'?[.672,.368,.239]:tower?[.284,.367,.466]:kind===2&&!redTile?[.493,.393,.30]:[.702,.313,.213];
  const block=(a,b,c,w,h,d,color=oak,id=TIMBER)=>box(...point(a,b,c),w*scale,h*scale,d*scale,paint(color),id);
  const bar=(a,b,w=.105,col=oak)=>beam(point(...a),point(...b),w*scale,paint(col),TIMBER);
  // Unit UVs keep the leading and shutters attached to rotated houses.
  // A pane sits behind the projecting frame, on all four elevations.
  const brass=[1.19,.827,.357],iron=[.164,.158,.202],slate=[.202,.392,.411];
- const sash=inn?[.174,.369,.4]:redTile?[.24,.405,.31]:[.357,.424,.528];
+ const sash=herbs?[.227,.505,.443]:forge?[.544,.239,.171]:inn?[.174,.369,.4]:redTile?[.24,.405,.31]:[.357,.424,.528];
  const ledge=[.69,.462,.257],ebony=[.202,.138,.121];
  function face(a,b,f,w,h,col,id,side=0,back=false){
   const at=(u,v)=>point(a+(side?0:w*u),b+h*v,f+(side?w*u:0));
@@ -2622,11 +2686,13 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
   block(a,level*.5,.053,2*w,level,.081,iron);
   if(tavern)block(a,.563,.103,.817,1.058,.014,[1.31,.657,.17],11);
   const hinge=geo.length;
+  const boards=granary||woods?ledge:forge?ebony:herbs?sash:weaver?[.616,.256,.165]:
+   inn?[.606,.26,.129]:slate;
   // The backing swings with the leaf, so light only shows when the door moves.
   block(a,level*.5,.124,2*w,level,.026,ebony);
   for(let i=0;i<9;i++){
    const dx=w*(i-4)/4.5,top=level+Math.sqrt(w*w-dx*dx)-.028;
-   block(a+dx,top*.5,.152,w*.215,top,.054,mul(inn?[.606,.26,.129]:slate,.83+.095*(i%3)))
+   block(a+dx,top*.5,.152,w*.215,top,.054,mul(boards,.83+.095*(i%3)))
   }
   for(const b of [.364,level*.787]){
    block(a-w*.53,b,.206,w*.834,.055,.041,iron,3);
@@ -2634,6 +2700,17 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
   }
   block(a+w*.589,.733,.199,.099,.233,.04,iron,3);
   block(a+w*.59,.761,.238,.076,.079,.071,brass,3);
+  if(woods||granary||forge){
+   // Braced plank doors on the working buildings.
+   for(const h of [.223,1.326])block(a,h,.226,.801,.111,.061,forge?iron:oak);
+   bar([a-.358,.263,.223],[a+.352,1.289,.223],.095,forge?iron:oak);
+   for(const s of [-1,1])block(a+s*.327,1.324,.265,.041,.041,.027,brass,3);
+   return
+  }
+  if(weaver||herbs){
+   glass(a,1.18,.209,.366,.353);
+   return
+  }
   const diamond=(r,f,tint,id)=>quad(point(a-r,level+.056,f),point(a,level+.056-r,f),point(a+r,level+.056,f),
     point(a,level+.056+r,f),[0,0,1],paint(tint),id);
   diamond(.207,.196,ebony,3);
@@ -2649,14 +2726,14 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
  function pennant(a,b,f,w,h,cloth){
   const p=(u,v)=>point(a+u*w,b+v*h,f);
   bar([a-w*.75,b,f],[a+w*.75,b,f],.061,trim);
-  quad(p(-.5,-.83),p(.5,-.83),p(.5,0),p(-.5,0),[0,0,1],paint(cloth),inn?MOON_CLOTH:3);
+  quad(p(-.5,-.83),p(.5,-.83),p(.5,0),p(-.5,0),[0,0,1],paint(cloth),inn&&!hall?MOON_CLOTH:3);
   tri(p(-.5,-.829),p(.5,-.829),p(0,-1),[0,0,1],paint(cloth),3);
   for(const s of [-1,1]){
    const x=a+w*.437*s;
    bar([x,b,f+.012],[x,b-.84*h,f+.012],.024,brass);
    bar([x,b-.84*h,f+.012],[a,b-.975*h,f+.012],.024,brass)
   }
-  if(inn)return;
+  if(inn&&!hall)return;
   const stars=[[0,.305],[.07,.083],[.265,0],[.07,-.077],[0,-.305],[-.07,-.077],[-.265,0],[-.07,.083]];
   for(let j=0;j<8;j++){
    const star=i=>point(a+stars[i%8][0]*w,b-h*.449+stars[i%8][1]*w,f+.027);
@@ -2791,13 +2868,14 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
   return
  }
  const width=inn?5.22:mill?5.1:4.85, half=width/2, depth=inn?3.45:3.12;
- const wall=inn?3.04:2.67, peak=inn?4.82:4.96, base=inn?.59:.51;
+ const wall=granary?2.96:inn?3.04:2.67,base=inn?.59:.51;
+ const peak=woods?5.32:forge?4.21:granary?5.19:weaver?4.62:inn?4.82:4.96;
  const door=inn?-.401:mill?.81:.412;
  block(0,base/2,-depth/2,width+.13,base,depth+.12,stone,STONE);
- block(0,(wall+base)/2-.045,-depth/2,width,wall-base+.09,depth,lime,LIMEWASH);
+ block(0,(wall+base)/2-.045,-depth/2,width,wall-base+.09,depth,forge?stone:lime,forge?STONE:LIMEWASH);
  entry(door,false);
  if(!inn){
-  if(!mill)windowBay(-1.214,1.33,.837,.945,true);
+  if(!herbs&&!forge&&(!mill||granary))windowBay(-1.214,1.33,.837,.945,!granary&&!weaver);
   windowBay(mill?1.923:1.705,1.327,.508,.805,false);
   for(const s of [-1,1]){
    const edge=s*(half-.045);
@@ -2832,7 +2910,41 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
  roof(0,-depth/2,width+.56,depth+.64,wall,peak);
 
  // A shallow projection in front of the main ridge, with a sheltered entrance.
- if(inn){
+ if(hall){
+  // A deep upper gallery, with the two ends cantilevered on carved braces.
+  const lodge=style==='lodge';
+  block(0,1.87,.265,width+.103,.212,.639,trim);
+  block(0,2.422,.17,width,1.034,.386,lime,LIMEWASH);
+  for(const s of [-1,1])windowBay(s<0?-1.76:1.348,1.123,.641,.621,true);
+  for(let i=-2;i<=2;i++){
+   const a=i*1.022;
+   glass(a,2.443,.382,.61,.693);
+   for(const s of [-1,1]){
+    const u=a+s*.482;
+    block(u,2.461,.415,.104,1.097,.112);
+    bar([u,1.964,.449],[u-s*.223,2.201,.449],.073,trim)
+   }
+   if(!lodge||i===0)continue;
+   bar([a,1.361,.069],[a,1.844,.505],.137)
+  }
+  for(const a of lodge?[0]:[-1.446,1.446]){
+   const w=lodge?2.77:1.942;
+   block(a,3.216,-.178,w-.39,.462,1.186,lime,LIMEWASH);
+   roof(a,-.562,2.36,w,3.41,lodge?5.048:4.652,true);
+   glass(a,3.603,.502,.573,.571);
+   block(a,3.421,.455,w-.22,.108,.138);
+   for(const s of [-1,1])bar([a+s*(w*.5-.223),2.99,.432],[a+s*(w*.5-.223),3.401,.432],.113);
+  }
+  block(0,3.025,.426,width+.185,.124,.168);
+  for(const a of [-2.45,-1.029,.289,1.98]){
+   block(a,.929,.437,.156,1.839,.179);
+   block(a,.195,.437,.239,.394,.244,stone,STONE);
+   bar([a,1.363,.437],[a-Math.sign(a)*.372,1.785,.437],.098,trim)
+  }
+  block(0,1.871,.615,width+.193,.121,.094);
+  for(const a of [-2.478,-.503,2.478])pennant(a,2.959,.669,.507,1.308,lodge?slate:[.592,.168,.184]);
+  block(door,.073,.259,1.37,.146,.528,stone,STONE)
+ }else if(inn){
   block(door,2.46,.19,1.94,1.29,.47,lime,LIMEWASH);
   block(door,3.031,.447,1.978,.134,.146);
   roof(door,-.49,2.37,2.34,3.05,4.59,true);
@@ -2897,17 +3009,39 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
   glass(1.476,3.736,-.016,.329,.282);
   block(1.476,3.47,.014,.78,.101,.285,trim)
  }else{
-  // A small projecting loft breaks up the long cottage roof.
-  const loft=mill?-.573:redTile?-.98:.427;
-  const high=mill?3.08:3.163;
-  const loftWidth=mill?1.395:1.668;
-  block(loft,high-.192,-.318,loftWidth-.38,.408,.696,lime,LIMEWASH);
-  roof(loft,-.652,1.61,loftWidth,high,high+(mill?.82:.948),true);
-  glass(loft,high+.123,.084,mill?.412:.496,.435);
-  block(loft,high-.205,.118,loftWidth-.36,.095,.249,trim);
-  for(const s of [-1,1]){
-   const x=loft+s*(loftWidth*.5-.215);
-   bar([x,high-.362,.066],[x,high+.014,.066],.084)
+  function dormer(a,high,w,rise){
+   block(a,high-.192,-.318,w-.38,.408,.696,lime,LIMEWASH);
+   roof(a,-.652,1.61,w,high,high+rise,true);
+   glass(a,high+.123,.084,w*.303,.435);
+   block(a,high-.205,.118,w-.36,.095,.249,trim);
+   for(const s of [-1,1]){
+    const u=a+s*(w*.5-.215);
+    bar([u,high-.362,.066],[u,high+.014,.066],.084)
+   }
+  }
+  if(granary){
+   // Wide gable, paired loft doors, pulley and a hook over the loading sill.
+   const a=-.411;
+   block(a,3.183,-.396,2.592,1.017,1.543,lime,LIMEWASH);
+   roof(a,-.579,2.37,2.994,3.608,5.222,true);
+   for(const s of [-1,1]){
+    block(a+s*1.206,3.116,.399,.137,1.053,.144);
+    bar([a+s*1.154,3.634,.526],[a+s*.167,4.635,.526],.084,trim);
+    block(a+s*.34,3.444,.512,.67,1.089,.093,trim);
+    for(let j=0;j<4;j++)block(a+s*(.078+j*.165),3.444,.578,.151,1.06,.045,mul(ledge,.782+.076*(j%3)));
+    bar([a+s*.062,2.979,.629],[a+s*.59,3.87,.629],.063);
+    for(const b of [3.022,3.867])block(a+s*.34,b,.632,.68,.065,.073);
+   }
+   block(a,2.859,.417,2.77,.142,.625);
+   block(a,4.352,.699,.169,.167,1.086,trim);
+   block(a,4.352,1.175,.206,.213,.074,iron,3);
+   block(a,3.854,1.092,.029,.939,.029,ebony);
+   block(a,3.444,1.092,.149,.162,.091,brass,3);
+   for(const s of [-1,1])bar([a+s*.956,2.433,.071],[a+s*.956,2.825,.582],.105)
+  }else if(weaver){
+   for(const s of [-1,1])dormer(s*1.203,3.05,1.52,.965)
+  }else if(!forge&&!woods&&!herbs){
+   dormer(mill?-.573:redTile?-.98:.427,mill?3.08:3.163,mill?1.395:1.668,mill?.82:.948)
   }
   // A shallow rain hood and its two short knee braces.
   const cover=redTile?[.293,.467,.418]:tile;
@@ -2918,7 +3052,110 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
   for(const s of [-1,1])bar([door+s*.677,1.614,.12],[door+s*.677,1.95,.537],.082);
   block(door,.06,.23,1.33,.12,.52,stone,STONE);
   for(let k of [-1,1])block(door+k*.65,1.25,.123,.126,2.51,.161);
-  if(mill){
+  if(herbs||weaver||forge){
+   // Brass-framed trade boards. Only the actual tavern carries the tankard.
+   const u=half-.23;
+   bar([u,2.363,.078],[u,2.363,1.042],.065,iron);
+   bar([u,2.051,.092],[u,2.376,.608],.043,iron);
+   for(const s of [-1,1])block(u+s*.159,2.242,.891,.029,.244,.029,brass,3);
+   block(u,1.838,.891,.574,.62,.068,ebony);
+   face(u,1.838,.929,.508,.564,herbs?slate:forge?[.545,.175,.135]:[.227,.296,.469],3);
+   for(const s of [-1,1]){
+    block(u,1.838+s*.262,.949,.521,.026,.026,brass,3);
+    block(u+s*.247,1.838,.949,.025,.525,.025,brass,3)
+   }
+   if(herbs){
+    block(u,1.877,.96,.062,.248,.026,brass,3);
+    block(u,1.997,.96,.119,.038,.026,brass,3);
+    for(const s of [-1,1])bar([u,1.917,.961],[u+s*.13,1.709,.961],.047,brass);
+    block(u,1.732,.959,.225,.08,.024,brass,3)
+   }else if(weaver){
+    for(const s of [-1,1])block(u,1.838+s*.135,.966,.298,.045,.024,brass,3);
+    block(u,1.838,.96,.182,.246,.026,lime,3);
+    bar([u-.101,1.748,.979],[u+.098,1.926,.979],.041,trim)
+   }else{
+    bar([u-.097,1.691,.964],[u+.072,1.948,.964],.064,brass);
+    bar([u-.078,2.012,.964],[u+.187,1.851,.964],.111,brass)
+   }
+  }
+  if(herbs){
+   // An oriel with its own peaked copper roof, a three-light window and
+   // small pots tucked between the brackets. Keep the doorway clear.
+   const a=-1.311;
+   block(a,1.354,.227,1.522,1.876,.552,lime,LIMEWASH);
+   block(a,.536,.278,1.779,.198,.747,stone,STONE);
+   for(let i=-1;i<=1;i++)glass(a+i*.465,1.461,.537,.332,.971);
+   for(const s of [-1,1]){
+    block(a+s*.727,1.413,.542,.126,1.637,.134);
+    bar([a+s*.703,1.701,.603],[a+s*.405,2.09,.603],.079,trim)
+   }
+   block(a,.877,.623,1.807,.132,.49,trim);
+   block(a,2.154,.528,1.89,.18,.39,trim);
+   roof(a,-.416,2.651,2.169,2.291,4.225,true);
+   block(a,2.276,.797,2.041,.115,.127);
+   glass(a,2.87,.793,.543,.603);
+   for(const s of [-1,1])bar([a+s*.783,2.353,.809],[a+s*.319,3.421,.809],.079);
+   for(let j=-1;j<=1;j++){
+    const u=a+j*.483;
+    block(u,1.01,.719,.243,.186,.229,[.687,.312,.174],3);
+    block(u,1.084,.719,.265,.057,.259,ledge);
+    blossom(...point(u,1.122,.741),(.229+.08*(j===0))*scale,
+     paint(j===0?[1.429,.971,.408]:[.91,.671,1.37]),plantRandom(j,41))
+   }
+  }else if(weaver){
+   // A striped canvas on outriggers, cut into individual pointed scallops.
+   const a=-1.304;
+   for(let j=0;j<7;j++){
+    const u=a+(j-3)*.294,cloth=j%2?lime:[.219,.537,.544];
+    const at=(s,b,z)=>point(u+s*.147,b,z);
+    quad(at(-1,1.954,1.047),at(1,1.954,1.047),at(1,2.436,.136),at(-1,2.436,.136),
+     unit([0,.911,.482]),paint(cloth),CANVAS_CLOTH);
+    face(u,1.891,1.047,.294,.139,cloth,CANVAS_CLOTH);
+    tri(at(-1,1.825,1.047),at(0,1.711,1.047),at(1,1.825,1.047),[0,0,1],paint(cloth),3)
+   }
+   block(a,1.918,.998,2.211,.076,.077,trim);
+   block(a,.761,.391,1.944,.124,.647,trim);
+   for(const s of [-1,1]){
+    const u=a+s*.926;
+    bar([u,1.334,.106],[u,1.913,.974],.079);
+    bar([u,.344,.122],[u,.719,.608],.076)
+   }
+   const rolls=[slate,brass,[.74,.234,.239],lime];
+   for(let j=0;j<4;j++){
+    const u=a+(j-1.5)*.387;
+    block(u,.922,.466,.332,.195,.431,rolls[j],CANVAS_CLOTH);
+    block(u,.711,.723,.328,.561-.067*j,.049,rolls[j],CANVAS_CLOTH)
+   }
+  }else if(forge){
+   // Recessed hearth and iron hood on the solid stone end of the smithy.
+   const a=-1.235;
+   block(a,1.211,.124,1.72,1.491,.158,iron,3);
+   block(a,.607,.297,1.951,.331,.659,stone,STONE);
+   for(const s of [-1,1])block(a+s*.855,1.235,.241,.214,1.499,.464,stone,STONE);
+   for(let i=0;i<10;i++){
+    const h=.134+.193*Math.sin(i*4.631)**2;
+    block(a+.128*(i-4.5),.774+h/2,.274,.124,h,.166,[1.45,.364,.068],11)
+   }
+   for(let j=0;j<5;j++)block(a,1.812+j*.134,.373,1.966-j*.207,.168,.903-j*.133,slate,3);
+   block(a,1.746,.384,2.09,.129,.929,iron,3);
+   block(a,.883,.574,.413,.181,.236,iron,3);
+   block(a,1.01,.574,.583,.126,.238,iron,3);
+   for(const s of [-1,1])block(a+s*.895,1.749,.855,.062,.069,.048,brass,3)
+  }else if(woods){
+   roof(door,-.554,2.751,2.461,2.335,4.788,true);
+   block(door,2.329,.629,2.187,.178,.225);
+   for(const s of [-1,1]){
+    block(door+s*.935,1.174,.575,.138,2.318,.163);
+    bar([door+s*.935,1.614,.573],[door+s*.439,2.281,.578],.127,trim);
+    bar([door+s*.87,2.37,.67],[door+s*.072,3.827,.67],.114,trim)
+   }
+   glass(door,2.935,.628,.441,.617);
+   for(let k=0;k<3;k++)for(let j=0;j<5-k;j++){
+    const u=-2.281+.135*k+j*.263;
+    block(u,.18+.221*k,.335,.241,.214,.597,oak);
+    block(u,.18+.221*k,.637,.186,.172,.033,ledge)
+   }
+  }else if(mill&&!granary){
    // Two timber rims and the intervening paddles stay in perspective.
    const centre=-1.569;
    const at=(k,r,d)=>[centre+r*Math.cos(k*Math.PI/8),1.102+r*Math.sin(k*Math.PI/8),d];
@@ -2951,7 +3188,16 @@ function building(kind,x,z,height,y,tone,redTile=false,tavern=false){
  }
  // Cast-iron flashing follows the roof slope. Narrow the stack into
  // its corbelled cap, leaving two open terracotta pots above the ridge.
- const stack=inn?-1.878:1.613,stackZ=-depth*.423;
+ if(forge){
+  for(const [b,w,h] of [[3.11,.871,2.66],[4.422,.967,.183],[4.871,.691,.794],[5.323,.844,.197]]){
+   block(-1.236,b,-.817,w,h,w,stone,STONE)
+  }
+  block(-1.236,5.437,-.817,.629,.049,.616,iron,3);
+  return
+ }
+ if(granary)return;
+ const stack=hall?.379:inn?-1.878:weaver?0:style==='croft'?-1.644:1.613;
+ const stackZ=-depth*.423;
  const chimney=mul(stone,1.02);
  block(stack,peak-.586,stackZ,.506,1.764,.536,chimney,STONE);
  const step=(peak-wall)/(depth*.5+.32);
@@ -3157,15 +3403,15 @@ function plantRandom(x,z) {
  return ()=>{seed=seed*16807%2147483647;return seed/2147483647}
 }
 const HERB=24,BLADE=25,BLOOM_HEAD=26;
-// Interleave the fans at varying angles to keep the bank full in both views.
+// Spread the roots around the bank while keeping the blades downwind.
 function sward(x,z,h,tint,rand,rows=7,y=0){
  const spin=rand()*6.28;
  for(let j=0;j<rows;j++){
   const a=spin+j*2.39996,c=Math.cos(a),s=Math.sin(a),f=Math.sqrt(j/rows);
   const foot=[x+c*f*h*2.21,y-.026,z+s*f*h*1.47];
   const lift=h*(1.32+rand()*.61)*(1-.46*f);
-  const tip=plus(foot,[.17+c*.37,1,s*.44],lift);
-  const side=mul([-s,.048,c],h*(.94+.51*rand()));
+  const tip=plus(foot,[.15+c*.058,1,s*.081],lift);
+  const side=mul([1,.032,c*.32],h*(.76+.24*rand()));
   spray(foot,tip,side,unit([.24*c,.96,.24*s]),mul(tint,.912+.173*rand()),BLADE,rand)
  }
 }
@@ -3369,6 +3615,124 @@ function spray(from,to,side,normal,tint,kind,rand,curved=false){
  }
  quad(plus(from,bottom,-1),plus(from,bottom),plus(to,side),plus(to,side,-1),
   normal,tint,kind,[a,0,i*2+1-a,1])
+}
+
+// Four families of rooted grasses. Draw in texel space so tips, bent stems
+// and flowers have a readable silhouette both close up and at walking scale.
+// R = leaf value, G = seed heads, B = petals. Transparent texels stay black
+// so the mip chain can be sampled with premultiplied coverage.
+function grassBrushes(){
+ const tile=48,size=tile*4,data=new Uint8Array(size*size*4);
+ for(let patch=0;patch<16;patch++){
+  const random=plantRandom(121+patch,849);
+  const left=patch%4*tile,top=(patch>>2)*tile;
+  const row=patch>>2,lean=(random()-.5)*.042;
+  function dot(x,y,light,seed=0,petal=0){
+   const u=Math.round(x),v=Math.round(y);
+   if(u<2||u>45||v<2||v>46)return;
+   const i=4*(left+u+(top+v)*size);
+   data[i]=light;data[i+1]=seed;data[i+2]=petal;data[i+3]=255
+  }
+  // Bend the blade at the last third. Keep one shadow edge where two
+  // leaves overlap and vary the length within a single tuft.
+  function blade(x,h,bend,w,tone){
+   for(let k=0;k<h;k++){
+    const t=k/h,dx=bend*t*(.24+.76*t)+lean*k;
+    const edge=Math.max(1,Math.round(w*(1-t*t)));
+    for(let i=0;i<edge;i++){
+     const value=tone+(t>.69?67:t>.27?36:0)-(i===0&&edge>1?34:0);
+     dot(x+dx+i,46-k,value)
+    }
+   }
+  }
+  for(let j=0;j<3;j++){
+   const x=10+13*j+3*(random()-.5);
+   const length=(row===0?42:row===1?36:27)*(1-.16*Math.abs(j-1));
+   for(let i=0;i<3;i++){
+    const tilt=i-1;
+    const h=Math.round(length*(.63+.408*random())*(1-.132*Math.abs(tilt)));
+    blade(x+tilt*2.42,h,tilt*(1.11+random()*1.27),2+random()*1.32,72+random()*57)
+   }
+  }
+  if(row>0){
+   const count=row===3?3:2;
+   for(let k=0;k<count;k++){
+    const x=7+31*(k+.61*random())/count,h=42-Math.round(random()*10);
+    const bend=.8+random()*2.6;
+    let u=x;
+    for(let j=0;j<h;j++){
+     const t=j/h;
+     u=x+bend*t*t*t;
+     dot(u,46-j,112+82*t);dot(u+1,46-j,98+99*t);
+     if(row!==3&&j>h-8&&j%2){
+      const dir=j%4===1?1:-1;
+      dot(u+dir,46-j,210,179);dot(u+dir*2,45-j,192,220)
+     }
+    }
+    const v=46-h;
+    if(row===3){
+     for(const [a,b] of [[-1,-1],[1,-1],[-2,0],[2,0],[0,1],[0,-2],[-1,1],[1,1]]){
+      dot(u+a,v+b,205,0,b<0?255:195)
+     }
+     dot(u,v,231,255);dot(u+1,v,209,202)
+    }else{
+     dot(u,v,215,250);dot(u+1,v,218,243);dot(u+1,v-1,206,222)
+    }
+   }
+  }
+  for(let j=0;j<4;j++)blade(5+random()*36,8+Math.round(random()*12),random()*3-1,2,53+random()*48)
+ }
+ return {size,data}
+}
+
+// Eight little stands of wheat, lit from the upper left. Keep transparent
+// gutters for the mip chain. Draw the awns behind the paired spikelets.
+const WHEAT=46;
+function wheatBrushes(){
+ const width=512,height=96,data=new Uint8Array(4*width*height);
+ for(let tile=0;tile<8;tile++){
+  const rand=plantRandom(412,tile);
+  function dab(x,y,r,g,b){
+   const u=Math.round(x),v=Math.round(y);
+   if(u<2||u>61||v<2||v>94)return;
+   const i=4*(u+tile*64+v*width);
+   data[i]=r;data[i+1]=g;data[i+2]=b;data[i+3]=255
+  }
+  for(let j=0;j<5;j++){
+   const x=6+11.2*j+rand()*3.9,h=46+Math.floor(rand()*22),bend=rand()*3;
+   for(let i=0;i<h;i++){
+    const k=i/h,u=x+bend*k*k;
+    dab(u+1,94-i,124+60*k,68+59*k,24);
+    dab(u,94-i,183+57*k,123+72*k,46+45*k);
+   }
+   for(let leaf=0;leaf<4;leaf++){
+    const s=leaf%2?1:-1,start=4+leaf*9+rand()*4;
+    for(let i=0;i<20;i++){
+     const t=i/20,u=x+s*(4*t+9*t*t);
+     for(let w=0;w<4-3.8*t*t;w++){
+      dab(u+w,94-start-21*t+7*t*t*t,119+leaf*21+t*48,73+leaf*16+t*48,27+leaf*6)
+     }
+    }
+   }
+   const y=94-h,arc=1+rand()*3;
+   const rachis=k=>x+bend+arc*k*k/400;
+   for(let i=0;i<23;i++){
+    dab(rachis(i),y-i,246,201,103);
+    if(i>9)for(const s of [-1,1])dab(rachis(i)+s*(i-9)*.24,y-i,240,184,75)
+   }
+   for(let k=0;k<9;k++){
+    const s=k%2?1:-1,u=rachis(k*2);
+    for(let i=0;i<6;i++){
+     const light=i>3?1:0;
+     const r=u+s*(.11+i*.345),v=y-k*2-i;
+     dab(r+s,v,182+45*light,102+51*light,35);
+     dab(r,v,242+13*light,169+44*light,64+52*light);
+     if(i>0&&i<5)dab(r-s,v,255,218+24*light,139+38*light)
+    }
+   }
+  }
+ }
+ return {width,height,data}
 }
 
 // A repeating bed of small hand-shaped strokes. Red carries short cut grass,
@@ -4771,19 +5135,31 @@ function valleyPlan(){
   [.79,[32,2],[37.85,6.23],[39.55,12.45],[39.1,17.58]]
  ];
  const squares=[[21.45,1.14,3.65],[32.1,2,2.36],[31,-23.6,2.53],[20.5,20.51,2.25],[-11.5,24,2.05],[-19.8,0,1.89],[3.82,19.38,1.92],[-11.65,12.5,1.93]];
- const homes=[...streetHouses,
-  [3,6.72,-10.91,4.38],[2,-7.93,-15.8,4.41],[2,-14.44,-14.61,4.36],
-  [2,-24.56,-1.34,4.48],[0,-24.21,11.54,4.76],[2,-10.69,9.44,4.29],
-  [2,-12.65,18.51,4.43],[3,-15.54,21.84,4.16],[2,4.27,8.73,4.35],
-  [2,14.26,7.15,4.53],[2,8.95,17.5,4.41],[0,15.46,16.4,5.11],
-  [2,22.94,-6.81,4.33],[0,28.95,-1.63,5.11],[2,32.97,-1.59,4.24],
-  [2,28.41,7.95,4.52],[2,23.7,8.76,4.11],[2,25.17,17.8,4.85],[3,29.72,16.76,4.37],
-  [1,16.31,-23.28,5.96],[2,9.93,-24.8,4.07],[2,24.45,-22.42,4.27],
-  [2,-28,15.33,3.76],[2,37.83,11.58,4.27],[3,36.68,-20.44,4.61],[2,38.19,-.94,4.04],[2,5,-27.49,4.55],[2,-20.65,-23.75,4.28]];
- // Two northern strips and the kitchen gardens beside the chapel.
+ // Preserve the navigation footprint and door marker independently of
+ // the roof and frontage. Neighbours share a craft tradition, not a mesh.
+ const home=(style,k,x,z,h,door)=>[k,x,z,h,door,style];
+ const homes=[
+  streetHouses[0],streetHouses[1],home('herbalist',...streetHouses[2]),
+  home('mill',3,6.72,-10.91,4.38),
+  home('weaver',2,-7.93,-15.8,4.41),home('croft',2,-14.44,-14.61,4.36),
+  home('forester',2,-24.56,-1.34,4.48),home('lodge',0,-24.21,11.54,4.76),
+  home('herbalist',2,-10.69,9.44,4.29),home('forester',2,-12.65,18.51,4.43),
+  home('forge',3,-15.54,21.84,4.16),home('croft',2,4.27,8.73,4.35),
+  home('weaver',2,14.26,7.15,4.53),home('herbalist',2,8.95,17.5,4.41),
+  home('guild',0,15.46,16.4,5.11),home('weaver',2,22.94,-6.81,4.33),
+  home('guild',0,28.95,-1.63,5.11),home('herbalist',2,32.97,-1.59,4.24),
+  home('forge',2,28.41,7.95,4.52),home('croft',2,23.7,8.76,4.11),
+  home('forester',2,25.17,17.8,4.85),home('granary',3,29.72,16.76,4.37),
+  [1,16.31,-23.28,5.96],home('croft',2,9.93,-24.8,4.07),
+  home('forge',2,24.45,-22.42,4.27),home('croft',2,-28,15.33,3.76),
+  home('weaver',2,37.83,11.58,4.27),home('granary',3,36.68,-20.44,4.61),
+  home('forester',2,38.19,-.94,4.04),home('granary',2,5,-27.49,4.55),
+  home('forester',2,-20.65,-23.75,4.28)
+ ];
+ // Two northern wheat fields and two more beside the chapel.
  // An open lane separates planted beds on the northern and southern roads.
- const fields=[[-17.62,-8.57,-31.92,-25.29,'wheat'],[-5.75,1.49,-31.92,-25.29,'leaf'],
-  [24.65,31.86,21.53,28.26,'wheat'],[32.64,37.26,21.53,28.26,'leaf']];
+ const fields=[[-17.62,-8.57,-31.92,-25.29,'wheat'],[-5.75,1.49,-31.92,-25.29,'wheat'],
+  [24.65,31.86,21.53,28.26,'wheat'],[32.64,37.26,21.53,28.26,'wheat']];
  const pins=[
   // label, destination, label anchor, optional anchor height
   ['迷雾山脉',14,-22,3,-37,5],['迷雾森林',-34,-7,-36,-10,4],
@@ -5273,12 +5649,12 @@ function landmarks(plan,frustum,batch){
  plan.block(-11.5,24.94,.726,.844);
 }
 
-// Grain, leafy vegetables and pumpkins are separate raised rows. A small
+// Sow wheat along the furrows on both sides of the valley. A small
 // crystal and standing stones mark the beds tended by the witches.
 function gardens(plan,frustum,batch){
  const oak=[.473,.286,.151],hemp=[.812,.651,.421],soil=[.452,.264,.159],gold=[1.03,.692,.218];
  const rng=plantRandom(541,13);
- for(const [l,r,b,t,crop] of plan.fields){
+ for(const [index,[l,r,b,t]] of plan.fields.entries()){
   const x=(l+r)/2,z=(b+t)/2,w=r-l,d=t-b;
   batch(x,z,8,()=>{
    box(x,.015,z,w,.079,d,soil,3);
@@ -5287,51 +5663,51 @@ function gardens(plan,frustum,batch){
     for(let j=0;j<5;j++)box(u,.325,b+.25+(d-.5)*j/4,.098,.67,.11,oak,TIMBER);
     for(const h of [.267,.482])beam([u,h,b+.2],[u,h,t-.2],.062,oak,TIMBER)
    }
-   const n=Math.floor((w-.5)/.57),pitch=(w-.5)/n,grain=crop==='wheat';
+   const n=Math.floor((w-.5)/.54),pitch=(w-.5)/n;
+   const rows=Math.ceil((d-.68)/.284);
    for(let i=0;i<n;i++){
     const a=l+.25+pitch*(i+.5);
-    box(a,.067,z,pitch*.68,.172,d-.46,mul(soil,1.146),3);
-    if(grain){
-     // Low golden masses keep the rows legible from the chart camera.
-     const wheat=mul(gold,.862+.181*rng());
-     box(a,.254,z,pitch*.652,.281,d-.786,mul(wheat,.826),3);
-     for(let j=0;j<33;j++){
-      const v=b+.44+(d-.88)*j/33;
-      for(const s of [-1,1]){
-       const u=a+s*.126+(rng()-.5)*.142,h=.474+.271*rng(),c=mul(wheat,.92+.273*rng());
-       tri([u-.138,.24,v],[u+.115,.23,v],[u+.042,h,v+.174],[0,.65,.74],c,3);
-       tri([u,.22,v-.118],[u,.219,v+.113],[u+.127,h+.027,v],[.67,.73,0],c,3);
-       tri([u-.067,h-.114,v],[u+.052,h-.115,v],[u+.053,h+.11,v+.053],[0,.64,.76],[1.074,.88,.402],3)
-      }
-     }
-    }else for(let j=0;j<10;j++){
-     const v=b+.674+j*(d-1.3)/9;
-     for(let k=0;k<5;k++){
-      const f=k*1.256,dy=.305+.14*rng();
-      const pt=q=>[a+.277*Math.cos(f+q),dy,v+.253*Math.sin(f+q)];
-      if(k===0&&i%3!==1)frustum(a,v,.251,.157,.176,.025,6,[.567,.729,.224],3);
-      tri([a,.094,v],pt(-.536),pt(.61),[.46*Math.cos(f),.78,.46*Math.sin(f)],mul([.386,.652,.215],.84+.355*rng()),3)
-     }
-     if(i%3===1&&j%2===0){
-      frustum(a,v,.131,.189,.123,.219,7,[1.037,.428,.057],3);
-      frustum(a,v,.32,.161,.22,.031,7,[1.136,.54,.101],3)
-     }
+    box(a,.067,z,pitch*.78,.172,d-.46,mul(soil,1.146),3);
+    // Stubble at the foot of the crop keeps the furrows legible from above.
+    box(a,.169,z,pitch*.82,.116,d-.71,[.676,.442,.159],3);
+    for(let j=0;j<rows;j++){
+     const u=a+(rng()-.5)*.185,v=b+.34+(d-.68)*(j+.5+.89*(rng()-.5))/rows;
+     const h=1+.079*Math.sin(.63*u+1.37*v)+.058*Math.cos(2.88*u-v)+.218*(rng()-.5);
+     const side=.301+.088*rng(),lean=.167*(rng()-.5);
+     const tint=mul([1,.979,.933],.978+.106*rng());
+     const column=Math.floor(8*rng());
+     quad([u-side,.11,v-lean],[u+side,.11,v+lean],[u+side,h,v+lean],[u-side,h,v-lean],
+      [0,.89,.455],tint,WHEAT,[column/8,0,(column+1)/8,1])
     }
    }
    const u=l+.17,v=t-.155;
    frustum(u,v,0,.888,.257,.118,7,[.715,.683,.523],STONE);
    for(const sign of [-1,1])frustum(u,v,1.193,.351*sign,.16,0,6,[.498,1.613,1.34],11);
-   if(grain){
+   if(index%2===0){
     const a=x+.626;
     box(a,.974,z,.115,1.951,.122,oak,TIMBER);
     box(a,1.559,z,1.466,.091,.106,oak,TIMBER);
-    frustum(a,z,.944,.745,.431,.227,6,[.404,.486,.598],3);
+    const coat=[.27,.476,.52],scarf=[.895,.261,.124];
+    frustum(a,z,.944,.745,.431,.227,8,coat,3);
+    frustum(a,z,1.211,.071,.365,.35,8,oak,TIMBER);
+    frustum(a,z,1.582,.133,.305,.274,8,scarf,3);
     box(a,1.851,z,.456,.433,.399,hemp,3);
     for(const s of [-1,1]){
-     box(a+.109*s,1.875,z+.203,.052,.059,.032,oak,3);
-     box(a+.101*s,1.875,z-.203,.052,.059,.032,oak,3)
+     box(a+.402*s,1.538,z,.398,.225,.224,coat,3);
+     box(a+.602*s,1.538,z,.074,.251,.249,hemp,3);
+     for(let j=-1;j<=1;j++){
+      beam([a+.63*s,1.557,z],[a+.829*s,1.538+.086*j,z+.05*j],.029,gold,3)
+     }
+     box(a+.099*s,1.855,z+.203,.044,.061,.034,oak,3);
+     box(a+.083*s,1.787,z+.203,.049,.035,.024,scarf,3);
+     beam([a,1.763,z+.211],[a+s*.055,1.781,z+.211],.017,oak,3)
     }
-    frustum(a,z,2.011,.31,.59,.132,8,gold,3)
+    beam([a-.11,1.623,z+.29],[a+.29,1.277,z+.366],.113,scarf,3);
+    frustum(a,z,1.948,.08,.529,.457,12,gold,3);
+    frustum(a,z,2.012,.23,.306,.228,10,gold,3);
+    frustum(a,z,2.242,.066,.228,0,10,gold,3);
+    frustum(a,z,2.021,.078,.329,.291,10,scarf,3);
+    beam([a+.172,2.05,z+.19],[a+.41,2.338,z+.16],.035,hemp,3)
    }
   })
  }
@@ -5420,16 +5796,16 @@ function buildTown(plan,bridge){
  const ground=packed(groundCells);
  quad([-14,-1.7,53],[128,-1.7,53],[128,-1.7,-77],[-14,-1.7,-77],[0,1,0],white,4);
  const water=mesh();
- function hut(k,x,z,h,door,i){
+ function hut(k,x,z,h,door,style,i){
   const point=door||[x+(k===1?0:k===0?-.34:k===3?.67:.308),z+.89];
   const width=(k===1?3.18/8.38:k===0?5.22/5.42:4.85/5.62)*h;
   entrances.push([x,z,width/2,h,...point]);
   batch(built,x,z,6,()=>sceneryPiece(()=>{
-   building(k,x,z,h,0,1,k===2&&i%3===0,i===0)
+   building(k,x,z,h,0,1,style==='granary'||style==='weaver',i===0,style)
   }));
   for(const s of [-1,1])castShadows.push([x+s*width*.274,.024,z+.018,width*.4,.656,.44])
  }
- homes.forEach(([k,x,z,h,door],i)=>hut(k,x,z,h,door,i));
+ homes.forEach(([k,x,z,h,door,style],i)=>hut(k,x,z,h,door,style,i));
  for(const [l,r,z] of streetFences)fence(l,r,z);
  for(const [x,z,h] of [...streetLights,[20.85,-10.4,1.57],[18.61,-19,1.48],[32,3.7,1.74],[48,3.27,1.55],
   [-8.22,11.37,1.42],[-.64,13.64,1.41],[-22.96,20.29,1.58],[5.1,19.69,1.88],[21.16,5.24,1.44],
@@ -5659,7 +6035,7 @@ function buildTown(plan,bridge){
  function grass(x,z,h,warm=false){
   if(!soil(x,z,121))return;
   const color=warm?[.578,.722,.291]:[.349,.612,.353];
-  batch(details,x,z,1,()=>sward(x,z,h,color,plantRandom(x,z),near(x,z)?5:3))
+  batch(details,x,z,1,()=>sward(x,z,h,color,plantRandom(x,z),near(x,z)?3:2))
  }
  function drift(x,z,length,angle,size,bloom=false){
   const rng=plantRandom(x,z),dx=Math.cos(angle),dz=Math.sin(angle);
@@ -5731,7 +6107,7 @@ function buildTown(plan,bridge){
   }
  }
  // Small patches of bellflowers live between the tall, pale flowering shrubs.
- // Respect the same exclusions as the cut grass, including vegetable beds.
+ // Respect the same exclusions as the cut grass, including the wheat fields.
  const bells=plantRandom(741,12);
  for(let i=0;i<317;i++){
   const x=bells()*75-36,z=bells()*57-31;
@@ -5750,9 +6126,9 @@ function buildTown(plan,bridge){
   const x=-44+scatter()*85,z=-34+scatter()*65;
   if(!soil(x,z,111))continue;
   const stand=.51+.247*Math.sin(x*1.526+z*.85)+.24*Math.sin(z*2.046-x*.712);
-  if(stand<.44)continue;
+  if(stand<.68)continue;
   const h=(.107+scatter()*.157)*stand;
-  for(let k=0;k<(near(x,z)?4:2);k++){
+  for(let k=0;k<(near(x,z)?2:1);k++){
    grass(x+(scatter()-.5)*1.23,z+(scatter()-.5)*.72,h,stand>.739)
   }
  }
@@ -6103,11 +6479,10 @@ const taproom=(()=>{
   const forward=walk*mix(.64,1,track)-.79*follow*curve(-walk,1.32,4.12);
   return [side-dx,rug+forward-dz]
  }
- // Keep the actual street, including its weather, in the dim periphery.
- // Reuse the full-size occlusion texture, unused in the room. Rebuild
- // on entry, on resize, or before leaving with a different camera.
+ // The street is a short-lived visual bridge across the sill. Never
+ // render it for an idle interior, including on a resize or camera change.
  function streetPlate(draw){
-  if(!realm?.indoor||plate===through)return;
+  if(!cross||!realm?.indoor||plate===through)return;
   const saved={realm,layer,lookX,lookZ};
   try{
    backdrop=true;
@@ -6864,7 +7239,7 @@ function animate(){
  sparks=mesh(sparks);
 }
 let airProgram,airBuffer,townPaint;
-let scene,post,world,targets,depth,reflection,through,streetBuffer,texPlants,texLeaves,texSod,texMat,dummyDepth;
+let scene,post,world,targets,depth,reflection,through,streetBuffer,texPlants,texLeaves,texGrass,texWheat,texSod,texMat,dummyDepth;
 function dimensions(){
  const ratio=innerWidth/innerHeight;
  let w=innerWidth,h=innerHeight;
@@ -6908,7 +7283,7 @@ function params(p,b,pass){
  const fz=taproom.backdrop?taproom.door[1]:player.z;
  for(let [k,v] of Object.entries({t:time,eve,layer,lens:lens*scale,rain:indoor?0:rain,flurry:indoor?0:flurry,snowpack:indoor?0:snowpack,reach,foc:reach-((fz-cz)*rightX-(fx-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
  if(p===scene){
-  bind(p,'townPaint',10,townPaint);
+  bind(p,'townPaint',10,townPaint);bind(p,'grainAtlas',11,texWheat);
   layoutParams(p);
   G.uniform2fv(loc(p,'sill'),taproom.door);
   if(realm&&!indoor)bind(p,'surface',6,world.surface);
@@ -6948,9 +7323,14 @@ function props(mainPass=false){
   // One procedural draw in the colour pass. Grass shares the ground's
   // shadows and never copies its 144 × 144 planting window to the CPU.
   if((realm||sceneData)&&lens*scale<29&&snowpack<.998){
+   bind(scene,'leaves',8,texGrass);
+   G.uniform2f(loc(scene,'footfall[0]'),player.x,player.z);
+   G.uniform2f(loc(scene,'footfall[1]'),townies[0].x,townies[0].z);
+   G.uniform2f(loc(scene,'footfall[2]'),townies[1].x,townies[1].z);
    G.uniform1i(loc(scene,'pass'),7);
    G.bindVertexArray(null);
    G.drawArraysInstanced(G.TRIANGLES,0,6,144*144);
+   bind(scene,'leaves',8,texLeaves);
    G.uniform1i(loc(scene,'pass'),0)
   }
   overFigures(false);
@@ -7168,6 +7548,16 @@ tree.decode().then(()=>{
  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_WRAP_T,G.REPEAT);
  G.generateMipmap(G.TEXTURE_2D);
  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
+ function cropAtlas({data,width,height}){
+  const atlas=tex(null,width,height);
+  G.texSubImage2D(G.TEXTURE_2D,0,0,0,width,height,G.RGBA,G.UNSIGNED_BYTE,data);
+  G.generateMipmap(G.TEXTURE_2D);
+  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
+  return atlas
+ }
+ const {size,data}=grassBrushes();
+ texGrass=cropAtlas({data,width:size,height:size});
+ texWheat=cropAtlas(wheatBrushes());
  texLeaves=scenery(foliageBrushes());
  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MAG_FILTER,G.LINEAR);
  texPlants=scenery(tree);texMat=tex(makeMaterial());initFigures();
