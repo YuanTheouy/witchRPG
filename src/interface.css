@@ -118,4 +118,8 @@ main>.ridge{display:none}
  #innText{bottom:calc(50dvh - 39.37vw + 12px)}
  main>.ridge{visibility:hidden}
 }
+/* The town skyline and letterbox belong to the street only. */
+body.indoors{background:#000}
+body.indoors:not(.hide) main{box-shadow:none}
+body.indoors:not(.hide) main>.ridge,.indoors #loc:before{display:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

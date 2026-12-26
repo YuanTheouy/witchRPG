@@ -40,11 +40,10 @@ const taproom=(()=>{
   const forward=walk*mix(.64,1,track)-.79*follow*curve(-walk,1.32,4.12);
   return [side-dx,rug+forward-dz]
  }
- // Keep the actual street, including its weather, in the dim periphery.
- // Reuse the full-size occlusion texture, unused in the room. Rebuild
- // on entry, on resize, or before leaving with a different camera.
+ // The street is a short-lived visual bridge across the sill. Never
+ // render it for an idle interior, including on a resize or camera change.
  function streetPlate(draw){
-  if(!realm?.indoor||plate===through)return;
+  if(!cross||!realm?.indoor||plate===through)return;
   const saved={realm,layer,lookX,lookZ};
   try{
    backdrop=true;

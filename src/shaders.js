@@ -11,7 +11,7 @@ uniform vec2 right,angle;
 uniform float reach,rain,flurry,snowpack;
 float along(vec3 a){return dot(a.xz,vec2(-right.y,right.x));}
 const int ROOF=15,STONE=16,BARK=17,LEAF=18,TWIG=19,TIMBER=20,LIMEWASH=40,CANVAS_CLOTH=41,LEADED=42,SHUTTER=43,MOON_CLOTH=44,TANKARD=45;
-const int HERB=24,BLADE=25,BLOOM_HEAD=26,SPRIG=32,NEEDLE=33,GRASS=34;
+const int HERB=24,BLADE=25,BLOOM_HEAD=26,SPRIG=32,NEEDLE=33,GRASS=34,WHEAT=46;
 const vec3 light=vec3(-.68,.77,-.57);
 vec3 sunDir(){if(indoor)return normalize(vec3(-.38,.97,-.25));return normalize(mix(light,vec3(.54,.74,-.82),eve));}
 vec3 shadowCoord(vec3 p){
@@ -42,6 +42,12 @@ flat out highp int id;
 // travelling, turning or zooming never slides the roots across the soil.
 uniform highp sampler2D surface,sod;
 uniform bool customMap;
+uniform vec2 footfall[3];
+// One travelling wind front for the verges, tall grass and wheat.
+float windAt(vec2 p){
+ float wave=t*1.52-dot(p,vec2(.92,.35));
+ return sin(wave+.31*sin(p.y*.87))+.22*sin(1.84*wave+p.y*.43);
+}
 void tallGrass(){
  id=GRASS;n=vec3(0.,1.,0.);c=vec3(0.);uv=vec2(0.);
  vec2 cell=floor(cam.xz*4.)+vec2(gl_InstanceID%144,gl_InstanceID/144)-72.;
@@ -52,11 +58,13 @@ void tallGrass(){
  v=vec3(p.x,0.,p.y);
  gl_Position=vec4(2.,2.,2.,1.);
  if(dist>17.9)return;
- float lane;
+ float lane,bank=0.;
  if(region.x>.5){
   vec4 field=textureLod(surface,(p+vec2(64.,48.))/vec2(128.,96.),0.);
   if(field.g<.536||field.a>.3||p.x>41.&&field.g<.76)return;
   lane=1.75-field.r*2.;
+  // The town's green channel measures distance from the waterline.
+  bank=1.-smoothstep(.56,.737,field.g);
  }else{
   if(abs(p.x)>23.9||abs(p.y)>11.9||abs(p.x)<4.65+.57*sin(1.07*p.y)+.13*cos(1.8*p.y))return;
   lane=abs(p.y-.12*sin(p.x*1.4));
@@ -67,31 +75,59 @@ void tallGrass(){
   }
  }
  if(lane<.721+.194*r.y)return;
+ // Two scales of growth define stands and gaps. A broad patch determines
+ // the family of grass, not a new random colour for every blade.
  vec2 cluster=vec2(textureLod(sod,p/11.7,2.).g,textureLod(sod,p/27.+.47,2.).g);
- float wild=smoothstep(.403,.776,dot(cluster,vec2(.53,.47)));
- float verge=1.-smoothstep(.93,1.55,lane);
- float fill=max(wild,verge*(.212+.283*cluster.x));
+ float mass=smoothstep(.425,.71,dot(cluster,vec2(.34,.66)));
+ float tuft=smoothstep(.236,.724,cluster.x);
+ float verge=1.-smoothstep(.97,1.53,lane);
+ float fill=mix(.10*tuft+.90*mass,mass*.42+.09*tuft,verge);
+ fill+=bank*(1.-verge)*(.09+.21*tuft)*(1.-fill);
  float fade=(1.-smoothstep(13.,17.9,dist))*(1.-smoothstep(18.,29.,lens))*(1.-snowpack*.93);
- float growth=smoothstep(.06,.44,.23+fill+.11*r.x-.59*r.z)*fade*smoothstep(.66,1.06,lane);
- if(growth<.06)return;
+ float growth=smoothstep(.011,.44,.032+.85*fill-.57*r.z)*fade*smoothstep(.725,1.12,lane);
+ if(growth<.15)return;
+ float family=textureLod(sod,p.yx/15.2+.164,2.).g;
+ family=mix(family,.295+.354*cluster.x,.51*bank);
+ float ripe=smoothstep(.46,.884,family);
+ float row=0.;
+ if(r.x<.135+.30*ripe)row=1.;
+ if(r.y<.19+.31*bank&&fill>.42)row=2.;
+ if(r.z<.094*fill&&family<.46)row=3.;
+ float kind=floor(fract(r.x*8.23+r.z*.99)*4.);
  int j=gl_VertexID;
  float tip=j==2||j>=4?1.:0.,signX=j==0||j==3||j==5?-1.:1.;
- float a=(fract(r.z*3.61+r.x)-.5)*1.89;
+ // Limit foreshortening at steep camera angles; a grazing card would
+ // otherwise expose the atlas edge as a dark line across the ground.
+ float a=(fract(r.z*3.61+r.x)-.5)*.47;
  vec2 side=vec2(cos(a),sin(a));
- float height=(.091+.185*fill)*(.721+.615*r.y)*growth;
- float width=(.149+.055*r.x)*min(1.,.32+1.16*growth);
- vec2 drift=vec2(-.027+.264*r.x,.35*r.z-.194);
- float wind=sin(t*1.75+p.x*1.32+p.y*.43)+.3*sin(t*2.93+p.y*2.41);
- if(layer>2.5)drift+=vec2(.146+.241*rain,.044)*wind;
+ float height=(.173+.251*fill+.048*tuft)*(.915+.18*r.y)*growth;
+ if(row>=2.)height*=1.24+.26*bank;
+ float width=(.179+.073*fract(r.x*7.1))*min(1.,.16+1.14*growth);
+ vec2 drift=vec2(.135+.033*r.x,.034*r.z);
+ // A gust rolls through the whole bed. At the feet only the tips part.
+ if(layer>2.5)drift+=vec2(.081+.037*rain,.018)*windAt(p);
+ vec2 push=vec2(0.);
+ for(int k=0;k<3;k++){
+  vec2 delta=p-footfall[k];
+  push+=delta*(1.-smoothstep(.014,.266,dot(delta,delta)));
+ }
+ drift+=push*.79;
+ height*=1.-min(.43,3.9*dot(push,push));
  vec2 xz=p+signX*width*side+tip*height*drift;
  v=vec3(xz.x,tip*(height+.024)-.024,xz.y);
- c=vec3(p,fill);
- uv=vec2(floor(r.x*4.)+.5+signX*.49,1.-tip);
+ c=vec3(p,family);
+ uv=vec2(kind+.5+signX*.49,row+1.-tip);
  gl_Position=project(v);
 }
 void main(){
  if(pass==7){tallGrass();return;}
  id=int(uvKind.z+.1);n=norm;v=pos;c=tint;uv=uvKind.xy;
+ if(id==WHEAT){
+  float flex=1.-uv.y;
+  float wind=layer>2.5?windAt(pos.xz):0.;
+  v.x+=flex*flex*(.049+(.041+.018*rain)*wind);
+  v.z+=.016*flex*wind;
+ }
  if(id>=100){
   id-=100;
   float angle=swing*1.39;
@@ -116,8 +152,8 @@ void main(){
  }
  if(layer>2.5&&(id==BLADE||id==SPRIG)){
   float flex=1.-uv.y;
-  float breeze=sin(1.93*t+pos.x*1.14+.76*pos.z)+.38*sin(3.45*t+2.09*pos.z);
-  v.x+=flex*flex*(id==SPRIG?.012+.019*rain:.033+.054*rain)*breeze;
+  float breeze=windAt(pos.xz);
+  v.x+=flex*flex*(id==SPRIG?.012+.019*rain:.016+.007*rain)*breeze;
   v.z+=flex*(id==SPRIG?.005:.013)*breeze;
  }
  if(pass==6)v.xz+=previewOffset;
@@ -144,7 +180,7 @@ in vec3 v,n,c;
 in vec2 uv;
 flat in highp int id;
 out vec4 col;
-uniform sampler2D plants,reflected,mat,leaves;
+uniform sampler2D plants,reflected,mat,leaves,grainAtlas;
 uniform sampler2DShadow shad;
 uniform float dissolve;
 uniform highp sampler2D behind;
@@ -202,16 +238,17 @@ float verge(vec2 p,float d,float original){
 // Each scale is sampled in world space so the palette crosses tile edges.
 vec3 pasture(vec2 p,vec3 grass){
  float stand=texture(sod,p/27.+.47).g;
- float hue=.448*stand+.193*grass.g+.359*noise(p*.271);
- float sun=smoothstep(.219,.802,hue);
- vec3 cool=vec3(.19,.368,.264),warm=vec3(.707,.765,.349);
- vec3 paint=mix(cool,warm,sun);
+ float hue=.405*stand+.20*grass.g+.395*noise(p*.271);
+ float sun=smoothstep(.174,.825,hue);
+ // Larger, quieter shapes under the fine texture of the grasses.
+ vec3 cool=vec3(.153,.326,.255),mid=vec3(.386,.54,.293),warm=vec3(.646,.717,.33);
+ vec3 paint=mix(mix(cool,mid,smoothstep(.0,.57,sun)),warm,smoothstep(.48,1.,sun));
  float under=texture(sod,p.yx/6.51+.38).r;
- float d=(grass.r-.5)*.376+(under-.5)*.215;
+ float d=(grass.r-.5)*.198+(under-.5)*.082;
  paint+=d*vec3(.962,.79,.44);
- paint+=.027*vec3(1.,1.,.57)*smoothstep(.52,.7,grass.r);
+ paint+=vec3(.042,.053,.02)*smoothstep(.565,.735,grass.r);
  float pollen=smoothstep(.214,.615,grass.b)*smoothstep(.28,.52,stand);
- paint=mix(paint,vec3(1.186,1.064,.584),pollen);
+ paint=mix(paint,vec3(.967,.927,.513),pollen*.33);
  return paint;
 }
 // Chip the corners and break up the rhythm of the path as it runs into the grass.
@@ -404,6 +441,15 @@ void main(){
   vec3 cell=texture(surface,(v.xz+vec2(24.,12.))/vec2(48.,24.)).rgb;
   if(cell.b>.5||(cell.r>.25&&cell.r<.76))discard;
  }
+ if(id==WHEAT){
+  vec4 grain=texture(grainAtlas,uv,-.18);
+  if(grain.a<.34-.17*smoothstep(13.,35.,lens))discard;
+  base*=grain.rgb/grain.a;
+  float band=noise(v.xz*.836);
+  base*=.895+.206*band;
+  base+=vec3(.149,.145,.073)*smoothstep(.57,.91,v.y);
+  base*=mix(vec3(.63,.59,.52),vec3(1.116,1.094,1.09),smoothstep(.14,.94,v.y));
+ }
  float pigment=0.;
  if(id==BLADE||id==SPRIG||id==TWIG||id==NEEDLE){
   float row=id==BLADE?0.:id==SPRIG?1.:id==TWIG?2.:3.;
@@ -428,14 +474,28 @@ void main(){
  if(pass==2&&v.y< -1.69)discard;
  vec3 nor=normalize(n);
  if(id==GRASS){
-  vec4 blade=texture(leaves,vec2(uv.x,uv.y)*.25);
-  if(blade.a<.339)discard;
+  vec4 blade=texture(leaves,uv*.25,-.31);
+  float edge=abs(fract(uv.x)-.5);
+  if(blade.a<.353+.32*smoothstep(.29,.48,edge))discard;
   vec2 root=c.xy;
   vec3 coat=pasture(root,textureLod(sod,root/11.7,1.65).rgb);
-  float value=blade.r/blade.a;
-  float tip=1.-uv.y;
-  base=coat*(.812+.203*tip+.471*(value-.39));
-  base+=vec3(.151,.147,.063)*tip*tip*(.59+c.z);
+  vec3 pigment=blade.rgb/blade.a;
+  float tip=1.-fract(uv.y);
+  float sun=smoothstep(.45,.88,c.z);
+  vec3 stalk=mix(coat*vec3(.89,.97,1.01),coat*vec3(1.19,1.036,.779),sun);
+  float rim=smoothstep(.24,.84,tip*.67+pigment.r*.33);
+  base=stalk*(.789+.295*rim+.44*(pigment.r-.47));
+  base+=mix(vec3(.094,.132,.096),vec3(.241,.185,.096),sun)*rim*rim;
+  // Join the grass to the soil without outlining each bunch.
+  base=mix(coat*.96,base,smoothstep(.0,.124,v.y));
+  // Seed heads take the sunlight. Keep flowers in small local colonies.
+  vec3 grain=mix(vec3(.69,.766,.462),vec3(.968,.752,.346),sun);
+  base=mix(base,grain,smoothstep(.09,.77,pigment.g)*.7);
+  if(pigment.b>.04){
+   float garden=noise(root*.68);
+   vec3 petal=garden<.34?vec3(.51,.53,.864):garden>.69?vec3(1.02,.523,.268):vec3(1.142,1.079,.846);
+   base=mix(base,petal,smoothstep(.04,.59,pigment.b));
+  }
  }else if(id==SPRIG){
   float sun=.406*noise(v.xz*.97)+.26*nor.y;
   float ramp=clamp(1.068*pigment+.226*(1.-uv.y)+sun-.617,0.,1.);
@@ -754,9 +814,9 @@ void main(){
  if(id==14){
   diffuse=.73;backscatter=.18*max(0.,base.g-base.b);shade=.32+.68*shade;
  }
- if(id==BLADE||id==HERB||id==SPRIG||id==BLOOM_HEAD){
+ if(id==WHEAT||id==BLADE||id==HERB||id==SPRIG||id==BLOOM_HEAD){
   diffuse=.54+.23*diffuse;
-  shade=.19+.81*shade;
+  shade=id==WHEAT?.53+.47*shade:.19+.81*shade;
  }
  if(id==LEAF||id==TWIG||id==NEEDLE){
   diffuse=.234+.513*diffuse;
@@ -798,7 +858,7 @@ void main(){
  float edge=region.x>.5?smoothstep(4.95,9.5,along(v-cam))*(1.-region.y):smoothstep(1.95,5.9,v.z);lighting*=mix(vec3(1.),vec3(.59,.65,.77),edge);
  }
  if(flurry>0.){
-  float natural=((id>=HERB&&id<=GRASS)||id==LEAF||id==TWIG||id==14||id==0)?1.:.29;
+  float natural=((id>=HERB&&id<=GRASS)||id==WHEAT||id==LEAF||id==TWIG||id==14||id==0)?1.:.29;
   base=mix(base,mix(base,vec3(value(base)),.59*natural)*vec3(.85,.92,1.03),flurry);
   lighting*=mix(vec3(1.),vec3(.86,.946,1.06),flurry);
  }
@@ -949,6 +1009,9 @@ float streaks(vec2 p,float speed){
 // meet at the threshold. No translated screen-space character layer.
 vec3 thresholdLight(vec3 color,float depth){
  if(roomLight<=0.)return color;
+ // Once inside, only the actual room geometry is visible. Do not sample
+ // the frozen street or retain a vignette under the floor.
+ if(indoor&&roomLight>=1.)return depth>149.?vec3(0.):color;
  // The figure buffer only protects the party's lighting. All characters
  // retain the depth and projection of the ground in the active scene.
  if(roomLight<1.){
@@ -967,18 +1030,12 @@ vec3 thresholdLight(vec3 color,float depth){
  }
  town=town*shade*mix(vec3(1.),vec3(.75,.88,1.),dim)+vec3(.011,.009,.028)*dim;
  if(!indoor)return town;
- if(depth>149.){
-  // Ground the lower rim and steps in the street with a soft contact shadow.
-  float shade=0.;
-  for(int j=1;j<=4;j++){
-   float d=float(j);
-   shade+=step(depthAt(st+vec2(0.,d*d*.0028)),149.);
-  }
-  return town*(1.-.164*shade*dim);
- }
+ // Let the exterior finish fading before the party regains control.
+ town*=1.-smoothstep(.39,1.,roomLight);
+ if(depth>149.)return town;
  // Fade the facade over the whole room. The carpet leads the back wall
  // slightly. There is no moving mask following the player's silhouette.
- float floorMix=smoothstep(.39,.96,roomLight+.105*(.54-st.y));
+ float floorMix=smoothstep(.39,.94,roomLight+.105*(.54-st.y));
  return mix(town,color,floorMix);
 }
 void main(){

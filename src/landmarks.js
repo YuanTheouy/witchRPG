@@ -288,12 +288,12 @@ function landmarks(plan,frustum,batch){
  plan.block(-11.5,24.94,.726,.844);
 }
 
-// Grain, leafy vegetables and pumpkins are separate raised rows. A small
+// Sow wheat along the furrows on both sides of the valley. A small
 // crystal and standing stones mark the beds tended by the witches.
 function gardens(plan,frustum,batch){
  const oak=[.473,.286,.151],hemp=[.812,.651,.421],soil=[.452,.264,.159],gold=[1.03,.692,.218];
  const rng=plantRandom(541,13);
- for(const [l,r,b,t,crop] of plan.fields){
+ for(const [index,[l,r,b,t]] of plan.fields.entries()){
   const x=(l+r)/2,z=(b+t)/2,w=r-l,d=t-b;
   batch(x,z,8,()=>{
    box(x,.015,z,w,.079,d,soil,3);
@@ -302,51 +302,51 @@ function gardens(plan,frustum,batch){
     for(let j=0;j<5;j++)box(u,.325,b+.25+(d-.5)*j/4,.098,.67,.11,oak,TIMBER);
     for(const h of [.267,.482])beam([u,h,b+.2],[u,h,t-.2],.062,oak,TIMBER)
    }
-   const n=Math.floor((w-.5)/.57),pitch=(w-.5)/n,grain=crop==='wheat';
+   const n=Math.floor((w-.5)/.54),pitch=(w-.5)/n;
+   const rows=Math.ceil((d-.68)/.284);
    for(let i=0;i<n;i++){
     const a=l+.25+pitch*(i+.5);
-    box(a,.067,z,pitch*.68,.172,d-.46,mul(soil,1.146),3);
-    if(grain){
-     // Low golden masses keep the rows legible from the chart camera.
-     const wheat=mul(gold,.862+.181*rng());
-     box(a,.254,z,pitch*.652,.281,d-.786,mul(wheat,.826),3);
-     for(let j=0;j<33;j++){
-      const v=b+.44+(d-.88)*j/33;
-      for(const s of [-1,1]){
-       const u=a+s*.126+(rng()-.5)*.142,h=.474+.271*rng(),c=mul(wheat,.92+.273*rng());
-       tri([u-.138,.24,v],[u+.115,.23,v],[u+.042,h,v+.174],[0,.65,.74],c,3);
-       tri([u,.22,v-.118],[u,.219,v+.113],[u+.127,h+.027,v],[.67,.73,0],c,3);
-       tri([u-.067,h-.114,v],[u+.052,h-.115,v],[u+.053,h+.11,v+.053],[0,.64,.76],[1.074,.88,.402],3)
-      }
-     }
-    }else for(let j=0;j<10;j++){
-     const v=b+.674+j*(d-1.3)/9;
-     for(let k=0;k<5;k++){
-      const f=k*1.256,dy=.305+.14*rng();
-      const pt=q=>[a+.277*Math.cos(f+q),dy,v+.253*Math.sin(f+q)];
-      if(k===0&&i%3!==1)frustum(a,v,.251,.157,.176,.025,6,[.567,.729,.224],3);
-      tri([a,.094,v],pt(-.536),pt(.61),[.46*Math.cos(f),.78,.46*Math.sin(f)],mul([.386,.652,.215],.84+.355*rng()),3)
-     }
-     if(i%3===1&&j%2===0){
-      frustum(a,v,.131,.189,.123,.219,7,[1.037,.428,.057],3);
-      frustum(a,v,.32,.161,.22,.031,7,[1.136,.54,.101],3)
-     }
+    box(a,.067,z,pitch*.78,.172,d-.46,mul(soil,1.146),3);
+    // Stubble at the foot of the crop keeps the furrows legible from above.
+    box(a,.169,z,pitch*.82,.116,d-.71,[.676,.442,.159],3);
+    for(let j=0;j<rows;j++){
+     const u=a+(rng()-.5)*.185,v=b+.34+(d-.68)*(j+.5+.89*(rng()-.5))/rows;
+     const h=1+.079*Math.sin(.63*u+1.37*v)+.058*Math.cos(2.88*u-v)+.218*(rng()-.5);
+     const side=.301+.088*rng(),lean=.167*(rng()-.5);
+     const tint=mul([1,.979,.933],.978+.106*rng());
+     const column=Math.floor(8*rng());
+     quad([u-side,.11,v-lean],[u+side,.11,v+lean],[u+side,h,v+lean],[u-side,h,v-lean],
+      [0,.89,.455],tint,WHEAT,[column/8,0,(column+1)/8,1])
     }
    }
    const u=l+.17,v=t-.155;
    frustum(u,v,0,.888,.257,.118,7,[.715,.683,.523],STONE);
    for(const sign of [-1,1])frustum(u,v,1.193,.351*sign,.16,0,6,[.498,1.613,1.34],11);
-   if(grain){
+   if(index%2===0){
     const a=x+.626;
     box(a,.974,z,.115,1.951,.122,oak,TIMBER);
     box(a,1.559,z,1.466,.091,.106,oak,TIMBER);
-    frustum(a,z,.944,.745,.431,.227,6,[.404,.486,.598],3);
+    const coat=[.27,.476,.52],scarf=[.895,.261,.124];
+    frustum(a,z,.944,.745,.431,.227,8,coat,3);
+    frustum(a,z,1.211,.071,.365,.35,8,oak,TIMBER);
+    frustum(a,z,1.582,.133,.305,.274,8,scarf,3);
     box(a,1.851,z,.456,.433,.399,hemp,3);
     for(const s of [-1,1]){
-     box(a+.109*s,1.875,z+.203,.052,.059,.032,oak,3);
-     box(a+.101*s,1.875,z-.203,.052,.059,.032,oak,3)
+     box(a+.402*s,1.538,z,.398,.225,.224,coat,3);
+     box(a+.602*s,1.538,z,.074,.251,.249,hemp,3);
+     for(let j=-1;j<=1;j++){
+      beam([a+.63*s,1.557,z],[a+.829*s,1.538+.086*j,z+.05*j],.029,gold,3)
+     }
+     box(a+.099*s,1.855,z+.203,.044,.061,.034,oak,3);
+     box(a+.083*s,1.787,z+.203,.049,.035,.024,scarf,3);
+     beam([a,1.763,z+.211],[a+s*.055,1.781,z+.211],.017,oak,3)
     }
-    frustum(a,z,2.011,.31,.59,.132,8,gold,3)
+    beam([a-.11,1.623,z+.29],[a+.29,1.277,z+.366],.113,scarf,3);
+    frustum(a,z,1.948,.08,.529,.457,12,gold,3);
+    frustum(a,z,2.012,.23,.306,.228,10,gold,3);
+    frustum(a,z,2.242,.066,.228,0,10,gold,3);
+    frustum(a,z,2.021,.078,.329,.291,10,scarf,3);
+    beam([a+.172,2.05,z+.19],[a+.41,2.338,z+.16],.035,hemp,3)
    }
   })
  }

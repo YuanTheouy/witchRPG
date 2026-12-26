@@ -253,7 +253,7 @@ function animate(){
  sparks=mesh(sparks);
 }
 let airProgram,airBuffer,townPaint;
-let scene,post,world,targets,depth,reflection,through,streetBuffer,texPlants,texLeaves,texSod,texMat,dummyDepth;
+let scene,post,world,targets,depth,reflection,through,streetBuffer,texPlants,texLeaves,texGrass,texWheat,texSod,texMat,dummyDepth;
 function dimensions(){
  const ratio=innerWidth/innerHeight;
  let w=innerWidth,h=innerHeight;
@@ -297,7 +297,7 @@ function params(p,b,pass){
  const fz=taproom.backdrop?taproom.door[1]:player.z;
  for(let [k,v] of Object.entries({t:time,eve,layer,lens:lens*scale,rain:indoor?0:rain,flurry:indoor?0:flurry,snowpack:indoor?0:snowpack,reach,foc:reach-((fz-cz)*rightX-(fx-cx)*rightZ)*rise}))G.uniform1f(loc(p,k),v);
  if(p===scene){
-  bind(p,'townPaint',10,townPaint);
+  bind(p,'townPaint',10,townPaint);bind(p,'grainAtlas',11,texWheat);
   layoutParams(p);
   G.uniform2fv(loc(p,'sill'),taproom.door);
   if(realm&&!indoor)bind(p,'surface',6,world.surface);
@@ -337,9 +337,14 @@ function props(mainPass=false){
   // One procedural draw in the colour pass. Grass shares the ground's
   // shadows and never copies its 144 × 144 planting window to the CPU.
   if((realm||sceneData)&&lens*scale<29&&snowpack<.998){
+   bind(scene,'leaves',8,texGrass);
+   G.uniform2f(loc(scene,'footfall[0]'),player.x,player.z);
+   G.uniform2f(loc(scene,'footfall[1]'),townies[0].x,townies[0].z);
+   G.uniform2f(loc(scene,'footfall[2]'),townies[1].x,townies[1].z);
    G.uniform1i(loc(scene,'pass'),7);
    G.bindVertexArray(null);
    G.drawArraysInstanced(G.TRIANGLES,0,6,144*144);
+   bind(scene,'leaves',8,texLeaves);
    G.uniform1i(loc(scene,'pass'),0)
   }
   overFigures(false);
@@ -557,6 +562,16 @@ tree.decode().then(()=>{
  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_WRAP_T,G.REPEAT);
  G.generateMipmap(G.TEXTURE_2D);
  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
+ function cropAtlas({data,width,height}){
+  const atlas=tex(null,width,height);
+  G.texSubImage2D(G.TEXTURE_2D,0,0,0,width,height,G.RGBA,G.UNSIGNED_BYTE,data);
+  G.generateMipmap(G.TEXTURE_2D);
+  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
+  return atlas
+ }
+ const {size,data}=grassBrushes();
+ texGrass=cropAtlas({data,width:size,height:size});
+ texWheat=cropAtlas(wheatBrushes());
  texLeaves=scenery(foliageBrushes());
  G.texParameteri(G.TEXTURE_2D,G.TEXTURE_MAG_FILTER,G.LINEAR);
  texPlants=scenery(tree);texMat=tex(makeMaterial());initFigures();

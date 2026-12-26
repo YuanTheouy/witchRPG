@@ -57,16 +57,16 @@ function buildTown(plan,bridge){
  const ground=packed(groundCells);
  quad([-14,-1.7,53],[128,-1.7,53],[128,-1.7,-77],[-14,-1.7,-77],[0,1,0],white,4);
  const water=mesh();
- function hut(k,x,z,h,door,i){
+ function hut(k,x,z,h,door,style,i){
   const point=door||[x+(k===1?0:k===0?-.34:k===3?.67:.308),z+.89];
   const width=(k===1?3.18/8.38:k===0?5.22/5.42:4.85/5.62)*h;
   entrances.push([x,z,width/2,h,...point]);
   batch(built,x,z,6,()=>sceneryPiece(()=>{
-   building(k,x,z,h,0,1,k===2&&i%3===0,i===0)
+   building(k,x,z,h,0,1,style==='granary'||style==='weaver',i===0,style)
   }));
   for(const s of [-1,1])castShadows.push([x+s*width*.274,.024,z+.018,width*.4,.656,.44])
  }
- homes.forEach(([k,x,z,h,door],i)=>hut(k,x,z,h,door,i));
+ homes.forEach(([k,x,z,h,door,style],i)=>hut(k,x,z,h,door,style,i));
  for(const [l,r,z] of streetFences)fence(l,r,z);
  for(const [x,z,h] of [...streetLights,[20.85,-10.4,1.57],[18.61,-19,1.48],[32,3.7,1.74],[48,3.27,1.55],
   [-8.22,11.37,1.42],[-.64,13.64,1.41],[-22.96,20.29,1.58],[5.1,19.69,1.88],[21.16,5.24,1.44],
@@ -296,7 +296,7 @@ function buildTown(plan,bridge){
  function grass(x,z,h,warm=false){
   if(!soil(x,z,121))return;
   const color=warm?[.578,.722,.291]:[.349,.612,.353];
-  batch(details,x,z,1,()=>sward(x,z,h,color,plantRandom(x,z),near(x,z)?5:3))
+  batch(details,x,z,1,()=>sward(x,z,h,color,plantRandom(x,z),near(x,z)?3:2))
  }
  function drift(x,z,length,angle,size,bloom=false){
   const rng=plantRandom(x,z),dx=Math.cos(angle),dz=Math.sin(angle);
@@ -368,7 +368,7 @@ function buildTown(plan,bridge){
   }
  }
  // Small patches of bellflowers live between the tall, pale flowering shrubs.
- // Respect the same exclusions as the cut grass, including vegetable beds.
+ // Respect the same exclusions as the cut grass, including the wheat fields.
  const bells=plantRandom(741,12);
  for(let i=0;i<317;i++){
   const x=bells()*75-36,z=bells()*57-31;
@@ -387,9 +387,9 @@ function buildTown(plan,bridge){
   const x=-44+scatter()*85,z=-34+scatter()*65;
   if(!soil(x,z,111))continue;
   const stand=.51+.247*Math.sin(x*1.526+z*.85)+.24*Math.sin(z*2.046-x*.712);
-  if(stand<.44)continue;
+  if(stand<.68)continue;
   const h=(.107+scatter()*.157)*stand;
-  for(let k=0;k<(near(x,z)?4:2);k++){
+  for(let k=0;k<(near(x,z)?2:1);k++){
    grass(x+(scatter()-.5)*1.23,z+(scatter()-.5)*.72,h,stand>.739)
   }
  }

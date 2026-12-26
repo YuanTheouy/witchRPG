@@ -9,15 +9,40 @@ vm.runInNewContext('let seed='+common+code+'\n('+test.toString()+')()',{
  rightX:1,rightZ:0,mesh:undefined
 });
 function test(){
+ const wheat=[];
  globalThis.mesh=()=>{
   assert.equal(geo.length%36,0);
   assert(geo.every(Number.isFinite));
-  for(let i=8;i<geo.length;i+=12)assert(geo[i]!==6,'obsolete facade atlas material');
+  for(let i=8;i<geo.length;i+=12){
+   assert(geo[i]!==6,'obsolete facade atlas material');
+   if(geo[i]===WHEAT&&geo[i-1]===0)wheat.push([geo[i-8],geo[i-6]])
+  }
   const count=geo.length/12;geo=[];
   return {count}
  };
  const plan=valleyPlan(),world=makeMap(plan),nav=valleyRoutes(plan);
  assert(world.bridge.count===7464&&world.buildings.count>0&&world.ground.count>0);
+ // Footprints may share a style, but the frontages must differ in
+ // geometry. Do not duplicate the inn's sign or moving door in town.
+ const profiles=new Map();
+ for(const [i,[kind,x,z,h,door,style]] of plan.homes.entries()){
+  const inn=i===0;
+  building(kind,x,z,h,0,1,false,inn,style);
+  const materials=new Set(),outline=new Set();
+  for(let j=0;j<geo.length;j+=12){
+   const id=geo[j+8];
+   materials.add(id);
+   if(id===ROOF||id===STONE||id===CANVAS_CLOTH||id===TIMBER){
+    outline.add([geo[j]-x,geo[j+1],geo[j+2]-z].map(v=>Math.round(100*v/h)).join(','))
+   }
+  }
+  assert.equal(materials.has(TANKARD),inn);
+  assert.equal([...materials].some(id=>id>=100),inn);
+  if(style)profiles.set(style,[...outline].sort().join('|'));
+  geo=[]
+ }
+ assert.equal(profiles.size,9);
+ assert.equal(new Set(profiles.values()).size,profiles.size);
  const named=name=>plan.pins.find(p=>p[0]===name).slice(1,3);
  const [sx,sz]=named('南行小路'),[cx,cz]=named('领主城堡'),[mx,mz]=named('矿洞');
  const [market,north]=named('市集'),[church,south]=named('小教堂');
@@ -26,7 +51,9 @@ function test(){
  assert(mx< -6&&mz>20&&mz<nav.gate);
  assert(plan.slope(mx,mz+6)>2);
  assert.equal(plan.fields.length,4);
- for(const [l,r,b,t] of plan.fields){
+ for(const [l,r,b,t,crop] of plan.fields){
+  assert.equal(crop,'wheat');
+  assert(wheat.some(([x,z])=>x>l&&x<r&&z>b&&z<t),'missing wheat geometry');
   for(const u of [l,r])for(const v of [b,t]){
    assert(plan.channels(u,v)>0&&plan.slope(u,v)<.01);
    assert(!plan.free(u,v))

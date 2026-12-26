@@ -148,6 +148,9 @@ function test(){
   equal([blend,lens,tgtLens,rightX,rightZ],[+street,distance,distance,...facing]);
   assert(street?tilt<.5:tilt>.56);
   assert(realm.indoor);hall??=realm;assert.equal(realm,hall);
+  // Even with a new target after a resize, never redraw an idle street.
+  globalThis.through={};
+  taproom.streetPlate(()=>assert.fail('redrew street inside the tavern'));
   equal([player.x,player.z],[0,3.58]);
   cross('leave');
   assert.equal(realm,town);assert.equal(streetView,street);

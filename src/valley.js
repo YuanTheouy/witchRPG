@@ -46,19 +46,31 @@ function valleyPlan(){
   [.79,[32,2],[37.85,6.23],[39.55,12.45],[39.1,17.58]]
  ];
  const squares=[[21.45,1.14,3.65],[32.1,2,2.36],[31,-23.6,2.53],[20.5,20.51,2.25],[-11.5,24,2.05],[-19.8,0,1.89],[3.82,19.38,1.92],[-11.65,12.5,1.93]];
- const homes=[...streetHouses,
-  [3,6.72,-10.91,4.38],[2,-7.93,-15.8,4.41],[2,-14.44,-14.61,4.36],
-  [2,-24.56,-1.34,4.48],[0,-24.21,11.54,4.76],[2,-10.69,9.44,4.29],
-  [2,-12.65,18.51,4.43],[3,-15.54,21.84,4.16],[2,4.27,8.73,4.35],
-  [2,14.26,7.15,4.53],[2,8.95,17.5,4.41],[0,15.46,16.4,5.11],
-  [2,22.94,-6.81,4.33],[0,28.95,-1.63,5.11],[2,32.97,-1.59,4.24],
-  [2,28.41,7.95,4.52],[2,23.7,8.76,4.11],[2,25.17,17.8,4.85],[3,29.72,16.76,4.37],
-  [1,16.31,-23.28,5.96],[2,9.93,-24.8,4.07],[2,24.45,-22.42,4.27],
-  [2,-28,15.33,3.76],[2,37.83,11.58,4.27],[3,36.68,-20.44,4.61],[2,38.19,-.94,4.04],[2,5,-27.49,4.55],[2,-20.65,-23.75,4.28]];
- // Two northern strips and the kitchen gardens beside the chapel.
+ // Preserve the navigation footprint and door marker independently of
+ // the roof and frontage. Neighbours share a craft tradition, not a mesh.
+ const home=(style,k,x,z,h,door)=>[k,x,z,h,door,style];
+ const homes=[
+  streetHouses[0],streetHouses[1],home('herbalist',...streetHouses[2]),
+  home('mill',3,6.72,-10.91,4.38),
+  home('weaver',2,-7.93,-15.8,4.41),home('croft',2,-14.44,-14.61,4.36),
+  home('forester',2,-24.56,-1.34,4.48),home('lodge',0,-24.21,11.54,4.76),
+  home('herbalist',2,-10.69,9.44,4.29),home('forester',2,-12.65,18.51,4.43),
+  home('forge',3,-15.54,21.84,4.16),home('croft',2,4.27,8.73,4.35),
+  home('weaver',2,14.26,7.15,4.53),home('herbalist',2,8.95,17.5,4.41),
+  home('guild',0,15.46,16.4,5.11),home('weaver',2,22.94,-6.81,4.33),
+  home('guild',0,28.95,-1.63,5.11),home('herbalist',2,32.97,-1.59,4.24),
+  home('forge',2,28.41,7.95,4.52),home('croft',2,23.7,8.76,4.11),
+  home('forester',2,25.17,17.8,4.85),home('granary',3,29.72,16.76,4.37),
+  [1,16.31,-23.28,5.96],home('croft',2,9.93,-24.8,4.07),
+  home('forge',2,24.45,-22.42,4.27),home('croft',2,-28,15.33,3.76),
+  home('weaver',2,37.83,11.58,4.27),home('granary',3,36.68,-20.44,4.61),
+  home('forester',2,38.19,-.94,4.04),home('granary',2,5,-27.49,4.55),
+  home('forester',2,-20.65,-23.75,4.28)
+ ];
+ // Two northern wheat fields and two more beside the chapel.
  // An open lane separates planted beds on the northern and southern roads.
- const fields=[[-17.62,-8.57,-31.92,-25.29,'wheat'],[-5.75,1.49,-31.92,-25.29,'leaf'],
-  [24.65,31.86,21.53,28.26,'wheat'],[32.64,37.26,21.53,28.26,'leaf']];
+ const fields=[[-17.62,-8.57,-31.92,-25.29,'wheat'],[-5.75,1.49,-31.92,-25.29,'wheat'],
+  [24.65,31.86,21.53,28.26,'wheat'],[32.64,37.26,21.53,28.26,'wheat']];
  const pins=[
   // label, destination, label anchor, optional anchor height
   ['迷雾山脉',14,-22,3,-37,5],['迷雾森林',-34,-7,-36,-10,4],

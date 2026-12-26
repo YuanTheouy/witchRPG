@@ -34,6 +34,42 @@ function check(){
  }
  assert.equal(faces.size,4);
  console.log('Four repeatable pixel materials and continuous sun mask OK');
+ // Each wheat tile needs both pale spikelets and stems, with clear edges.
+ const grain=wheatBrushes();
+ assert.deepEqual(grain.data,wheatBrushes().data);
+ assert.equal(grain.width,512);assert.equal(grain.height,96);
+ for(let i=0;i<8;i++){
+  let ears=0,roots=0;
+  for(let x=0;x<64;x++)for(let y=0;y<96;y++){
+   const at=(i*64+x+y*grain.width)*4;
+   if(!grain.data[at+3])continue;
+   assert(x>0&&x<63&&y>0&&y<95);
+   if(y<36&&grain.data[at+1]>190)ears++;
+   if(y>72)roots++
+  }
+  assert(ears>90&&roots>90)
+ }
+ // The shader selects four columns in four rows. Avoid painted edges
+ // bleeding into adjacent grass sprites when generating lower mip levels.
+ const brushes=grassBrushes(),tile=brushes.size/4;
+ assert.deepEqual(brushes.data,grassBrushes().data);
+ const clumps=new Set();
+ for(let j=0;j<16;j++){
+  const strokes=[];
+  let seeds=0,petals=0;
+  for(let y=0;y<tile;y++)for(let x=0;x<tile;x++){
+   const i=4*((Math.floor(j/4)*tile+y)*brushes.size+(j%4)*tile+x);
+   const [r,g,b,a]=brushes.data.subarray(i,i+4);
+   if(!a){assert.equal(r+g+b,0);continue}
+   assert(x>0&&y>0&&x<tile-1&&y<tile-1);
+   strokes.push(y*tile+x,r);seeds+=g;petals+=b
+  }
+  assert(strokes.length>tile*4);
+  assert.equal(seeds>0,j>=4);assert.equal(petals>0,j>=12);
+  clumps.add(strokes.join(','))
+ }
+ assert.equal(clumps.size,16);
+ console.log('16 seeded grass silhouettes, clear gutters and flower channels OK');
  const {size,data}=meadowTile();
  assert.deepEqual(data,meadowTile().data,'reloading keeps the same turf');
  assert.equal(data.length,size*size*4);
