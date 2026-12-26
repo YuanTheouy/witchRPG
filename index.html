@@ -1165,13 +1165,13 @@ void tallGrass(){
  // Two scales of growth define stands and gaps. A broad patch determines
  // the family of grass, not a new random colour for every blade.
  vec2 cluster=vec2(textureLod(sod,p/11.7,2.).g,textureLod(sod,p/27.+.47,2.).g);
- float mass=smoothstep(.425,.71,dot(cluster,vec2(.34,.66)));
+ float mass=smoothstep(.455,.754,dot(cluster,vec2(.34,.66)));
  float tuft=smoothstep(.236,.724,cluster.x);
  float verge=1.-smoothstep(.97,1.53,lane);
  float fill=mix(.10*tuft+.90*mass,mass*.42+.09*tuft,verge);
  fill+=bank*(1.-verge)*(.09+.21*tuft)*(1.-fill);
  float fade=(1.-smoothstep(13.,17.9,dist))*(1.-smoothstep(18.,29.,lens))*(1.-snowpack*.93);
- float growth=smoothstep(.011,.44,.032+.85*fill-.57*r.z)*fade*smoothstep(.725,1.12,lane);
+ float growth=smoothstep(.032,.425,.021+.83*fill-.722*r.z)*fade*smoothstep(.725,1.12,lane);
  if(growth<.15)return;
  float family=textureLod(sod,p.yx/15.2+.164,2.).g;
  family=mix(family,.295+.354*cluster.x,.51*bank);
@@ -1189,7 +1189,7 @@ void tallGrass(){
  vec2 side=vec2(cos(a),sin(a));
  float height=(.173+.251*fill+.048*tuft)*(.915+.18*r.y)*growth;
  if(row>=2.)height*=1.24+.26*bank;
- float width=(.179+.073*fract(r.x*7.1))*min(1.,.16+1.14*growth);
+ float width=(.168+.065*fract(r.x*7.1))*min(1.,.16+1.14*growth);
  vec2 drift=vec2(.135+.033*r.x,.034*r.z);
  // A gust rolls through the whole bed. At the feet only the tips part.
  if(layer>2.5)drift+=vec2(.081+.037*rain,.018)*windAt(p);
@@ -1563,7 +1563,7 @@ void main(){
  if(id==GRASS){
   vec4 blade=texture(leaves,uv*.25,-.31);
   float edge=abs(fract(uv.x)-.5);
-  if(blade.a<.353+.32*smoothstep(.29,.48,edge))discard;
+  if(blade.a<.39+.29*smoothstep(.29,.48,edge))discard;
   vec2 root=c.xy;
   vec3 coat=pasture(root,textureLod(sod,root/11.7,1.65).rgb);
   vec3 pigment=blade.rgb/blade.a;
