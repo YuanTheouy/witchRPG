@@ -17,7 +17,7 @@ for(const id of ['witch','hunter','traveler']){
 let fight=null,approach=null;
 const B=BridgeBattle;
 let squadPlan=B.plan(),lastResult=null,editOnReady=null;
-const clean=str=>String(str).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const clean=str=>String(str).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const who=id=>clean(names[id]);
 const shortName=id=>names[id].replace('守桥骑士','骑士').replace('魔女','');
 const finished=()=>fight&&['win','loss','limit'].includes(fight.phase);
@@ -161,6 +161,48 @@ function effectText(f,full=false){
  if(f.protect&&f.pool==='pp')return (f.protect===f.id?'自身':'保护'+(full?names[f.protect]:shortName(f.protect)));
  return text||f.reason
 }
+// Line icons remain recognizable at the same scale as the skill name.
+const insignia={
+ smash:'M5 4l6 7-2 3 6-1-2 7M3 2l9 4 9-4v10l-3 5m-8 4-7-6V2',
+ hit:'M3 21l5-5m-4-4 8 8m-6-6L17 3l5-1-1 5-11 11',
+ bolt:'m15 3 2 5 5 2-5 2-2 5-2-5-5-2 5-2ZM3 21l6-6m1 6 2-2M2 15l3-3',
+ lance:'m14 2-8 11h6l-2 9 9-12h-7z',
+ storm:'M5 14a4 4 0 0 1 0-8q7-9 12 0a4 4 0 0 1 1 8M13 8l-4 6h5l-5 7',
+ rain:'M5 13a4 4 0 0 1 0-8q7-8 12 0a4 4 0 0 1 1 8M8 13l-2 5m7-5-3 8m8-6-2 5',
+ sweep:'M20 4Q-9 11 11 19l-4-4q-7-3 13-11ZM4 4l12 12m-3 3 6-6m-3 3 5 5',
+ shot:'M5 3q14-1 16 16L5 3ZM3 21 17 7m-4 0h4v4M3 17h4v4',
+ heal:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z',
+ cover:'M12 2q4 4 9 4v6q-1 6-9 10-8-4-9-10V6q5 0 9-4Zm0 5v9m-4-5h8',
+ block:'M12 2q4 4 9 4v6q-1 6-9 10-8-4-9-10V6q5 0 9-4ZM8 11l3 3 5-5',
+ counter:'M7 4 2 9l5 5M2 9h13a6 6 0 0 1 0 12M10 21h10',
+ chase:'M3 15 15 3H9m6 0v6M8 21 21 8h-6m6 0v6',
+ aid:'M12 21Q-3 11 4 5q4-3 8 1 5-5 8 0 5 6-8 15Zm0-12v6m-3-3h6',
+ interrupt:'M3 21 19 5h-7m7 0v7M3 4l6 6m5 5 7 6M5 15h4v4',
+ spear:'M3 21 15 9m-5 0 6-6 6-1-1 6-6 6Z',
+ ambush:'M2 20 17 5m-7 2-1-4 13-1-1 13-4-1M3 11l4 1m5 5 1 4',
+ flame:'M12 2Q1 14 7 20q5 4 10 0 7-4 1-14l-2 6q-4-3-4-10ZM9 20l3-6 3 6',
+ fire:'M4 21 19 6h-6m6 0v6M5 16q-3-4 3-11l1 4 5-6'
+};
+function skillIcon(key){
+ return insignia[key]?'<svg class="sigil" aria-hidden="true" viewBox="0 0 24 24"><path d="'+insignia[key]+'"/></svg>':''
+}
+const portraits=['knight','witch','traveler','hunter','a','b','c'];
+function portrait(id){
+ const col=100*portraits.indexOf(id)/(portraits.length-1);
+ return '<span class="face '+id+'" aria-hidden="true" style="--col:'+col+'%"></span>'
+}
+function turnOrder(){
+ return '<ol class="order" aria-label="行动顺序">'+fight.roster.order.map(id=>{
+  const speed=fight.roster.units[id].speed;
+  return '<li title="'+who(id)+' · 速度 '+speed+'">'+portrait(id)+'<span>'+who(id)+'</span><b>'+speed+'</b></li>'
+ }).join('')+'</ol>'
+}
+function memberPlate(id,i,selected){
+ const s=fight.roster.units[id];
+ return '<button data-seat="'+i+'" class="member '+id+'" aria-pressed="'+(i===selected)+'">'+portrait(id)+
+  '<b><i>'+(i+1)+'</i>'+who(id)+'</b><span class="hp">生命 '+s.max+'</span>'+
+  '<span class="costs"><em class="ap">AP '+s.maxAP+'</em> <em class="pp">PP '+s.maxPP+'</em> 速 '+s.speed+'</span></button>'
+}
 function duelUI(){
  const {phase,frame,rate,paused,selected}=fight;
  const prep=phase==='ready',done=finished(),play=phase==='play';
@@ -169,7 +211,9 @@ function duelUI(){
  const p=squadPlan;
  $('squad').hidden=$('modes').hidden=!prep;
  $('duel').classList.toggle('preparing',prep);
+ $('duel').classList.toggle('finished',done);
  $('skill').hidden=prep;
+ $('initiative').hidden=!prep;
  $('back').hidden=done;$('act').textContent=prep?'开战':done?'返回西桥':paused?'继续':'暂停';
  $('loadout').hidden=!prep;$('again').hidden=!done;$('ledger').hidden=!done;
  $('rate').hidden=!play;$('rate').textContent=rate+'×';
@@ -179,19 +223,16 @@ function duelUI(){
   $('spear').setAttribute('aria-pressed',String(!p.mode));
   $('raid').setAttribute('aria-pressed',String(!!p.mode));
   $('round').textContent=B.dangers[p.mode].hint;
-  $('tactic').textContent=selected<0?'点两人换位  ·  连点同一人编写战术':
+  $('tactic').textContent=selected<0?'点两人换位　·　点同一人两次编辑战术':
     names[p.order[selected]]+'　再点本人编辑，点队友换位';
-  $('squad').innerHTML=p.order.map((id,i)=>{
-   const s=fight.roster.units[id],label=i+1;
-   return '<button data-seat="'+i+'" class="member '+id+'" aria-pressed="'+(i===selected)+'"><b><i>'+label+'</i>'+who(id)+'</b><span>'+
-    '<em class="ap">AP '+s.maxAP+'</em> <em class="pp">PP '+s.maxPP+'</em> 速 '+s.speed+'</span></button>'
-  }).join('');
+  $('initiative').innerHTML=turnOrder();
+  $('squad').innerHTML=p.order.map((id,i)=>memberPlate(id,i,selected)).join('');
   return
  }
  const f=frame.f,r=fight.reel;
  const paid=f.pool?f.pool.toUpperCase()+' '+f.before[f.id][f.pool]+' → '+f.after[f.id][f.pool]:'';
  $('round').textContent='第 '+f.round+' 轮　/　'+(done?'西桥对练':names[frame.actor]+(paid?'　'+paid:''));
- $('skill').textContent=done?({win:'战斗胜利',loss:'战斗落败',limit:'平局'}[phase]):frame.label;
+ $('skill').innerHTML=done?({win:'战斗胜利',loss:'战斗落败',limit:'平局'}[phase]):skillIcon(f.skill)+clean(frame.label);
  if(done){
   $('tactic').textContent='剩余生命　我方 '+r.score[0]+'%　敌方 '+r.score[1]+'%　·　我方 '+r.survivors.length+'/'+r.formation.length+' 生还';
  }else{

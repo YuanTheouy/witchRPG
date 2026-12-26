@@ -1,7 +1,41 @@
 // Only light trails, numbers and bars live in the overlay. Project each
 // endpoint again after camera motion. Keep CSS pixels for touch targets.
+// Photograph the actual team once, including any atelier costumes. Render the
+// whole strip in one framebuffer so the CPU only has to read back once.
+window.addEventListener('scene-ready',()=>{
+ if(!realm||editing)return;
+ const size=96,wide=size*portraits.length,plate=document.createElement('canvas');
+ plate.width=wide;plate.height=size;
+ const ctx=plate.getContext('2d'),image=ctx.createImageData(wide,size);
+ const pixels=new Uint8Array(wide*size*4),target=fb(wide,size),prog=figureProgram;
+ G.enable(G.DEPTH_TEST);G.depthMask(true);G.disable(G.BLEND);G.clearColor(0,0,0,0);
+ params(prog,target,0);bind(prog,'shadeMap',3,dummyDepth);
+ G.clear(G.COLOR_BUFFER_BIT|G.DEPTH_BUFFER_BIT);
+ G.uniform2f(loc(prog,'res'),size,size);
+ G.uniform3f(loc(prog,'cam'),0,1.262,0);
+ G.uniform2f(loc(prog,'angle'),.084,.99646);G.uniform2f(loc(prog,'right'),1,0);
+ G.uniform1f(loc(prog,'lens'),1.409);G.uniform1f(loc(prog,'reach'),17);
+ G.uniform1f(loc(prog,'member'),1);
+ for(const [i,id] of portraits.entries()){
+  const actor=team[id],mesh=figures[actor.style],pose=figurePose(actor);
+  pose.anchor=[0,0,0,1];pose.turn=[i<4?.28:-.32,0,-.037,[0,-.034,.067,-.04][i]||0];
+  pose.mood=[0,0,0,0];
+  for(const k of ['anchor','turn','motion','mood','gait','hands'])G.uniform4fv(loc(prog,k),pose[k]);
+  G.viewport(i*size,0,size,size);
+  G.bindVertexArray(mesh.vao);G.drawElements(G.TRIANGLES,mesh.count,G.UNSIGNED_SHORT,0)
+ }
+ G.readPixels(0,0,wide,size,G.RGBA,G.UNSIGNED_BYTE,pixels);
+ G.bindFramebuffer(G.FRAMEBUFFER,null);
+ G.deleteTexture(target.color);G.deleteTexture(target.d);G.deleteFramebuffer(target.buf);
+ G.viewport(0,0,can.width,can.height);
+ const stride=wide*4;
+ for(let j=0;j<size;j++)image.data.set(pixels.subarray(stride*j,stride*(j+1)),(size-1-j)*stride);
+ ctx.putImageData(image,0,0);
+ document.documentElement.style.setProperty('--faces','url('+plate.toDataURL()+')')
+},{once:true});
+
 const spell=$('spell'),ink=spell.getContext('2d');
-if(enabledDuel())$('info').textContent='点击守卫交战　·　按住头顶轻揉　·　空格拉近';
+if(enabledDuel())$('info').textContent='点击地面行走　·　点击守卫对练　·　轻揉头顶互动';
 function anchorAt(p,h,r){
  const q=headScreen(p,r),unit=q.radius/.304;
  return {x:q.x,y:q.y+unit*(.708-h-(p.jump||0)/heights[p.style])*rise,unit}

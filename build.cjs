@@ -21,6 +21,7 @@ const parts = {
   SQUAD: 'squad.js',
   ENCOUNTER: 'encounter.js',
   DUELFX: 'duel-fx.js',
+  INTERFACE: 'interface.css',
   DUELCSS: 'duel.css',
   VALLEY: 'valley.js',
   TOWN: 'town.js',

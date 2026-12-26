@@ -20,7 +20,11 @@ function moveMenu(chosen){
   return '<optgroup label="'+(pool==='ap'?'主动 · 轮到自己时':'被动 · 响应事件')+'">'+options(labels,chosen,keys)+'</optgroup>'
  }).join('')
 }
+const commandMarks={
+ up:'m5 14 7-7 7 7',down:'m5 10 7 7 7-7',copy:'M9 9h11v12H9zM5 16H3V3h11v2',remove:'M5 7h14m-12 0 1 14h8l1-14m-7-3h4m-2 6v8'
+};
 function actButton(action,name,title,disabled=false){
+ if(commandMarks[action])name='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+commandMarks[action]+'"/></svg>';
  return '<button data-op="'+action+'" title="'+title+'" aria-label="'+title+'"'+(disabled?' disabled':'')+'>'+name+'</button>'
 }
 function tacticRow(id,r,i){
@@ -36,8 +40,8 @@ function tacticRow(id,r,i){
  const notes=costly?'点数上限不足':impossible?'条件超过点数上限':'';
  const n=B.value(id,r.key);
  return '<div class="program '+pool+(r.on?'':' off')+'" data-line="'+i+'">'+
-  '<button class="switch" data-op="toggle" aria-pressed="'+r.on+'" title="启用或停用第 '+(i+1)+' 条">'+(i+1)+'</button>'+
-  '<div class="move">'+control('key','技能',moveMenu(r.key))+'</div>'+
+  '<button class="switch" data-op="toggle" aria-label="切换第 '+(i+1)+' 条指令" aria-pressed="'+r.on+'" title="启用或停用第 '+(i+1)+' 条">'+(i+1)+'</button>'+
+  '<div class="move">'+skillIcon(r.key)+control('key','技能',moveMenu(r.key))+'</div>'+
   filter('c1')+filter('c2')+
   '<div class="rowActions">'+actButton('up','↑','上移',i===0)+actButton('down','↓','下移',i===list.length-1)+
   actButton('copy','⧉','复制本条',list.length>=B.limit)+actButton('remove','×','移除本条')+'</div>'+
@@ -50,30 +54,30 @@ function lineupStats(id){
 }
 function skillSheet(){
  const id=bookActor,list=squadPlan.rules[id];
- return '<div class="allies">'+squadPlan.order.map((k,i)=>'<button class="'+k+'" data-actor="'+k+'" aria-pressed="'+(id===k)+'"><i>'+
-  (i+1)+'</i>'+who(k)+'</button>').join('')+'</div>'+
-  '<div class="spec">'+lineupStats(id)+'<label>饰品 <select id="charm" aria-label="饰品">'+options(B.charms,squadPlan.charms[id])+'</select></label></div>'+
-  (bookNote?'<p class="notice" role="status">'+clean(bookNote)+'</p>':'')+
-  '<p class="guide">从上往下执行第一条可用指令。先筛必须满足的条件，再按偏好选人。两项都选优先时，第二项用于打破并列。点序号可停用。</p>'+
+ return '<div class="planning"><div class="allies" role="group" aria-label="选择队员">'+squadPlan.order.map((k,i)=>
+  '<button class="'+k+'" data-actor="'+k+'" aria-pressed="'+(id===k)+'">'+portrait(k)+
+  '<span><i>第 '+(i+1)+' 位</i><b>'+who(k)+'</b></span></button>').join('')+'</div>'+
+  '<div class="instructions"><div class="spec">'+lineupStats(id)+'<label>饰品 <select id="charm" aria-label="饰品">'+options(B.charms,squadPlan.charms[id])+'</select></label></div>'+
+  '<p class="guide">从上到下执行首条可用指令。先筛选必须满足的条件，再按偏好选人。两项都选优先时，第二项用于打破并列。点序号可停用。</p>'+
   '<div class="columns"><span>顺序</span><span>技能与消耗</span><span>条件一</span><span>条件二</span><span>调整指令</span></div>'+
   list.map((r,i)=>tacticRow(id,r,i)).join('')+
   (!list.length?'<p>没有指令，本人会待机。</p>':'')+
   '<div class="spec"><button class="add" data-op="add" '+(list.length>=B.limit?'disabled':'')+'>＋ 添加指令　'+list.length+'/'+B.limit+'</button>'+
-  '<span class="guide">AP 用于主动技，PP 用于被动技。整场不自动补充。</span></div>'+
-  '<div class="bookFoot"><div>'+actButton('reset','还原此人','还原此人技能和饰品')+actButton('undo','撤销','撤销上一次编辑',!undoPlan)+'</div>'+
+  '<span class="guide">AP 用于主动技，PP 用于被动技。整场不自动补充。</span></div></div></div>'+
+  '<div class="bookFoot">'+(bookNote?'<p class="notice" role="status">'+clean(bookNote)+'</p>':'')+
+  '<div>'+actButton('reset','还原此人','还原此人技能和饰品')+actButton('undo','撤销','撤销上一次编辑',!undoPlan)+'</div>'+
   '<div>'+actButton('read','读取','读取这台设备上的编成')+actButton('save','保存编成','把当前队伍、饰品和指令保存到本机')+'</div></div>'
 }
 function intelSheet(){
- const p=squadPlan,enemy=B.dangers[p.mode];
- const sequence=fight.roster.order.map(k=>clean(shortName(k))+' '+fight.roster.units[k].speed).join(' → ');
- return '<p><b>行动顺序</b>　'+sequence+'</p>'+
- '<p>速度高的先出手，每轮每人至多一次主动技。双方都无法再行动时，比较两队剩余生命占各自总上限的比例。击倒全队直接获胜。</p>'+
- enemy.order.map((id,i)=>'<div class="boon"><b>'+['前','中','后'][i]+'　'+who(id)+'</b>　'+lineupStats(id)+
+ const enemy=B.dangers[squadPlan.mode];
+ return '<div class="sequence"><b>行动顺序</b>'+turnOrder()+'</div>'+
+ '<p>速度高的先出手，每轮每人至多一次主动技。双方都无法再行动时，比较两队剩余生命比例。击倒全队直接获胜。</p>'+
+ '<div class="enemies">'+enemy.order.map((id,i)=>'<section class="boon"><h3>'+portrait(id)+'<span>'+['前','中','后'][i]+'排</span>'+who(id)+'</h3>'+lineupStats(id)+
   enemy.rules[id].map((r,j)=>{
    const s=B.skills[r.key];
    const criteria=[r.c1,r.c2].filter(k=>k!=='any').map(B.describe);
-   return '<p>'+(j+1)+'　'+price(s)+'　'+moveName(id,r.key)+'　'+B.windows[s.phase]+(criteria.length?' · '+criteria.join(' · '):'')+'<small>'+s.info+'</small></p>'
-  }).join('')+'</div>').join('')+
+   return '<p><b>'+skillIcon(r.key)+(j+1)+'　'+moveName(id,r.key)+'</b>　'+price(s)+'<small>'+B.windows[s.phase]+(criteria.length?' · '+criteria.join(' · '):'')+'</small>'+s.info+'</p>'
+  }).join('')+'</section>').join('')+'</div>'+
  '<p class="guide">目标在行动时重新选择。同速时我方先，同一侧按队列从前到后。每次吟唱或单体攻击前最多一人打断或防护，命中后每人最多响应一次。被动技不会再触发被动技。</p>'
 }
 function traceText(rows){
@@ -103,11 +107,14 @@ function logSheet(){
     '<p>此前 PP 消耗　'+(spent.join('　')||'无')+'</p>'+edit(id)+'</div>'
  }
  return '<p><b>'+B.dangers[squadPlan.mode].title+'　'+recap(r)+'</b></p>'+(diff?'<p>'+diff+'</p>':'')+
-  '<p>'+r.formation.map(id=>who(id)+' '+r.units[id].hp+'/'+r.units[id].max).join('　')+'</p>'+hint+
+  '<div class="vitals">'+r.formation.map(id=>{
+   const s=r.units[id];
+   return '<div>'+portrait(id)+'<b>'+who(id)+'</b><span>'+s.hp+' / '+s.max+'</span><meter aria-label="剩余生命" value="'+s.hp+'" max="'+s.max+'"></meter></div>'
+  }).join('')+'</div>'+hint+
   '<p class="guide">展开行动查看判定过程。点击修改战术会返回编成。</p>'+
   steps.map((f,i)=>{
    const paid=f.pool?'<em class="'+f.pool+'">'+f.pool.toUpperCase()+' '+f.before[f.id][f.pool]+' → '+f.after[f.id][f.pool]+'</em>':'';
-   return '<details class="entry'+(i===at?' differs':'')+'"'+(i===at?' open':'')+'><summary>第 '+f.round+' 轮　'+
+   return '<details class="entry'+(i===at?' differs':'')+'"'+(i===at?' open':'')+'><summary>'+skillIcon(f.skill)+'第 '+f.round+' 轮　'+
     clean(summary(f))+'　'+paid+(f.notes.length?'<small>'+clean(f.notes.join(' · '))+'</small>':'')+
     '</summary><div class="trace">'+(traceText(f.trace)||'未设置主动指令')+edit(f.id)+
     f.skips.map(s=>'<div>未触发 · '+who(s.id)+'</div>'+traceText(s.trace)+edit(s.id)).join('')+'</div></details>'
@@ -121,7 +128,7 @@ function openBook(which){
  sheet=which;bookNote=readNote;readNote='';
  bookActor=squadPlan.order[fight.selected>=0?fight.selected:0];
  if(fight.selected>=0){fight.selected=-1;duelUI()}
- $('bookTitle').textContent={skills:'战术编程',intel:'敌方行动',log:'战斗记录'}[which];
+ $('bookTitle').textContent={skills:'战术配置',intel:'敌方行动',log:'战斗记录'}[which];
  book.dataset.sheet=which;renderBook();book.showModal();book.scrollTop=0
 }
 $('bookClose').onclick=()=>book.close();

@@ -1,33 +1,67 @@
 #townNav,#labels{position:absolute;inset:0;pointer-events:none}
-#townNav[hidden],#labels[hidden],.hide #townNav,.hide #labels,.fighting #townNav,.atlas #challenge,.atlas #loc,.atlas #info,.atlas #bar,.atlas #reverse{display:none}
+.hide #townNav,.hide #labels,.fighting #townNav,.atlas :is(#challenge,#loc,#info,#bar){display:none}
 #townNav button,#labels button{pointer-events:auto}
-#townNav button{position:absolute;top:18px;padding:10px 15px;background:#0d1f24dc;box-shadow:0 3px 12px #06121833;border:1px solid #efd99c66;font:15px "Songti SC",serif;border-radius:5px}
-#chart{left:20px}#season{right:20px}#townNav #reverse{left:152px;padding:10px}
-#townNav button:hover{background:#284043}
-#season i{width:8px;height:8px;border-radius:50%;background:#a3ecc6;box-shadow:0 0 7px #9eecd6}
-#season[aria-pressed=true] i{background:#ffba86;box-shadow:0 0 7px #feb87a}
-#townNav svg{color:#f7d490}#townNav [hidden]{display:none}
-#dispatch{position:absolute;bottom:10.5%;left:50%;transform:translateX(-50%);padding:8px 16px;background:#14212aeb;border:1px solid #e2cd9d5e;white-space:nowrap;border-radius:5px;font-size:14px}
-#labels{font-family:"Songti SC","STSong",serif;text-shadow:0 2px 4px #06151c;box-shadow:inset 0 0 60px #06101952}
-#labels .pin{position:absolute;transform:translate(-50%,-100%);border:1px solid #d6ca8c88;box-shadow:0 1px 6px #14211760;font:bold clamp(12px,1.07vw,18px) "Songti SC","STSong",serif;letter-spacing:.14em;padding:.42em .86em;background:#142d2dda;color:#fff2c8;border-radius:3px}
-.pin::after{position:absolute;content:"";bottom:-5px;width:7px;height:7px;transform:rotate(45deg);background:#eed195;border:1px solid #705837}
-#labels .pin:hover,#labels .pin:focus-visible{background:#f5dda9;color:#173330}
-#labels .sealed{background:#64332fea;color:#ffe2c3}
-#labels svg{position:absolute;width:100%;height:100%}
-#position{position:absolute;width:13px;height:13px;background:#fffdeb;border:2px solid #67372d;border-radius:50%;box-shadow:0 0 0 3px #ffca77,0 0 0 7px #f3cd674e;transform:translate(-50%,-50%)}
-#caption{position:absolute;bottom:3%;left:2.4%;font-size:clamp(18px,2vw,35px);font-weight:bold;letter-spacing:.21em;display:flex;align-items:center;gap:.64em}
-#caption small{font:13px system-ui;letter-spacing:.1em;padding-left:1.2em;border-left:1px solid #ffecb3aa}
-#north{position:absolute;right:3.6%;bottom:7%;text-align:center;color:#fff1c0;font-size:16px}
-#north:after{content:"";display:block;margin-top:5px;width:30px;height:52px;clip-path:polygon(50% 0,100% 90%,50% 71%,0 90%);background:linear-gradient(90deg,#fff3ca 50%,#81603c 50%)}
-#ocean{position:absolute;right:3.3%;top:23%;writing-mode:vertical-rl;font-size:clamp(20px,2.2vw,34px);letter-spacing:.55em;color:#eaffff}
-@media(max-width:975px){#info{display:none}#labels .pin{font-size:12px;padding:4px 7px}#townNav button{font-size:13px;top:9px;padding:7px 10px}#townNav #reverse{padding:7px;left:124px}#chart{left:11px}#season{right:11px}#caption small{font-size:11px}}
-@media(max-width:790px){#loc{top:auto;bottom:60px;left:14px;font-size:14px}#loc svg{width:22px}}
-@media(max-width:620px){#caption small,#north,#ocean{display:none}#labels .pin{font-size:10px;padding:3px 4px;letter-spacing:0}#labels .pin:after{width:4px;height:4px;bottom:-3px}#position{width:7px;height:7px;border-width:1px}#caption{font-size:14px}#townNav button{top:6px;font-size:12px;padding:5px 7px}#townNav #reverse{left:107px;padding:5px}#townNav button svg{width:15px;height:15px}#dispatch{font-size:12px;width:max-content;max-width:83%;white-space:normal;text-align:center}}
-@media(max-width:369px){#labels .pin[data-site=南行小路]{margin-left:-7px}#townNav button{font-size:11px;padding:5px 6px}#townNav #reverse{left:96px}}
-@media(max-width:720px),(max-height:355px){
- .atlas #season{top:auto;bottom:5px}
- #caption small,#north{display:none}
- #labels .pin[data-site=领主城堡]{margin-top:7px}
- #labels .pin[data-site=农田]{margin-left:-8px;margin-top:9px}
- #labels .pin[data-site=迷雾山脉]{margin-top:4px}
+#chart,#season{position:absolute;right:var(--right);font-weight:500;letter-spacing:.09em}
+#chart{top:var(--top);padding-inline:18px;font:600 17px var(--serif);min-height:44px}
+#chart:after{content:"M";font:12px/17px Georgia,serif;border:1px solid var(--edge);color:var(--gold);padding:0 3px;margin-left:7px}
+#season{top:calc(var(--top) + 48px);font-size:13px;padding:5px 8px;border:0;box-shadow:none;background:linear-gradient(90deg,transparent,#0a1c2cc2 16% 95%,transparent);min-height:35px;padding-left:19px;text-shadow:var(--shadow)}
+#season i{width:7px;height:7px;background:#9ae4ce;transform:rotate(45deg);box-shadow:0 0 0 2px #142130,0 0 0 3px #8ed6b892;margin-right:4px}
+#season[aria-pressed=true] i{background:#ffab82;box-shadow:0 0 0 2px #142130,0 0 0 3px #ffb78398}
+#chart:hover,#season:hover{background-color:#244452}
+#dispatch{position:absolute;bottom:calc(var(--bottom) + 55px)}
+#labels{font-family:var(--serif);text-shadow:var(--shadow);box-shadow:inset 0 0 82px #03122666}
+#labels>svg{position:absolute;width:100%;height:100%;filter:drop-shadow(0 1px 2px #3e2815)}
+.pin{
+ position:absolute;transform:translate(-50%,-100%);border:1px solid #e1c890bd;
+ box-shadow:0 2px 6px #07152075,inset 0 0 0 2px #12252a;
+ font:600 clamp(14px,1.1vw,19px) var(--serif);letter-spacing:.08em;
+ min-height:34px;padding:5px 11px 5px 8px;gap:6px;background:linear-gradient(110deg,#203b43f5,#0f1b2beb)
+}
+.pin svg{width:1.23em;height:1.23em;color:var(--gold)}
+.pin:after{position:absolute;content:"";bottom:-5px;width:7px;height:7px;transform:rotate(45deg);background:#f8df9e;border:1px solid #503c23}
+#labels .pin:is(:hover,:focus-visible){background:#f5dda9;color:#173330;z-index:2}
+#labels .pin:is(:hover,:focus-visible) svg{color:inherit}
+#labels .sealed{background:#6e3031f2;color:#ffe2c3}
+#position{position:absolute;width:15px;height:15px;background:#fffdeb;border:3px solid #3b7775;border-radius:50%;box-shadow:0 0 0 2px #ffdc91,0 0 0 6px #072c454f;transform:translate(-50%,-50%)}
+#caption,#north,#ocean{position:absolute;color:var(--ivory);letter-spacing:.22em}
+#caption{bottom:var(--bottom);left:var(--left);font-size:clamp(22px,2.2vw,36px);font-weight:bold;isolation:isolate}
+#caption:before{content:"";position:absolute;inset:-14px -70px -25px -48px;background:linear-gradient(90deg,#0e1b2cd9,#0b1a29a8 68%,transparent);z-index:-1}
+#caption small{display:block;font:14px/1.7 system-ui;letter-spacing:.06em;padding-top:4px;border-top:1px solid var(--gold);color:#ffe9b9}
+#north{right:3%;bottom:4%;text-align:center;color:#ffe2a6;font-size:16px}
+#north svg{display:block;width:clamp(48px,6vw,106px);filter:drop-shadow(0 1px 3px #0b2736)}
+#ocean{right:4.5%;top:34%;writing-mode:vertical-rl;font-size:clamp(21px,2.2vw,34px);letter-spacing:.55em;color:#f5ffff}
+@media(max-width:1020px),(max-height:575px){
+ .pin{font-size:13px;min-height:29px;padding:4px 6px;gap:4px}
+ #chart{font-size:15px;padding:6px 11px;min-height:38px}
+ #chart:after{display:none}
+ #season{font-size:12px;top:calc(var(--top) + 37px)}
+ #caption small{font-size:12px}
+}
+@media(max-width:740px),(max-height:410px){
+ #caption small,#north,#ocean{display:none}
+ #caption{font-size:17px}
+ .pin{font-size:12px;letter-spacing:0;min-height:26px;padding:3px 5px}
+ .pin[data-site=领主城堡],.pin[data-site=迷雾山脉]{margin-top:6px}
+ .pin[data-site=农田]{margin-top:10px}
+ .atlas #season{top:auto;bottom:var(--bottom)}
+ body:not(.atlas) #season{top:auto;right:auto;bottom:var(--bottom);left:var(--left)}
+}
+@media(max-width:565px){
+ .pin{padding:3px 4px;min-height:24px}
+ .pin svg{display:none}
+ .pin:after{width:4px;height:4px;bottom:-3px}
+ #position{width:9px;height:9px;border-width:1px}
+ #dispatch{font-size:13px;padding:8px 16px}
+ .pin[data-site=南行小路],.pin[data-site=迷雾森林]{margin-left:-10px}
+}
+@media(max-width:369px){
+ .pin[data-site=农田]{margin-top:15px;margin-left:-6px}
+}
+@media(max-aspect-ratio:1/1){
+ #chart{top:max(var(--top),calc(25dvh - 19.68vw - 32px));right:5vw}
+ body:not(.atlas) #season,.atlas #season{left:auto;top:max(calc(var(--top) + 39px),calc(25dvh - 19.68vw + 8px));right:5vw;bottom:auto}
+ #caption{left:5vw;bottom:max(15px,calc(25dvh - 19.68vw - 24px));font-size:23px}
+ #caption small{display:block}
+ #north{display:block;right:6%;bottom:max(15px,calc(25dvh - 19.68vw - 30px))}
+ #dispatch{bottom:calc(50dvh - 39.37vw - 65px)}
 }

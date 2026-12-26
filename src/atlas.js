@@ -14,8 +14,26 @@ function townController(plan){
  let active=qs.get('map')==='1',pull=+active,trail=[[0,0]];
  const riseAt=phase=>curve(-Math.cos(phase*2*Math.PI),.15,.57);
  const season=$('season'),chart=$('chart'),labels=$('labels');
+ // Symbols follow place names so adding or reordering a pin can't change its meaning.
+ const symbols={
+  迷雾山脉:'M1 19 9 4l5 9 3-5 6 11ZM6 10l3 2 2-3',
+  迷雾森林:'m9 2-6 9h3l-5 7h15l-4-7h3zM9 18v4m7-16 6 9h-3l4 4h-5',
+  西桥:'M1 18q11-15 22 0M2 13q10-13 20 0M4 7v12m16-12v12M9 6v5m6-5v5',
+  北门:'M2 21V5h5v16m10 0V5h5v16M7 8h10M7 21v-5a5 5 0 0 1 10 0v5M1 5l3-3 4 3m8 0 4-3 3 3',
+  市集:'M3 10l2-6h14l2 6q-2 5-6 1-3 4-6 0-4 4-6-1ZM5 13v7h14v-7M9 4l-1 6m7-6 1 6',
+  近海渔港:'M12 3v13M11 4l-8 9h8m2-6 7 6h-7M2 16h20l-4 5H6z',
+  入海口:'M2 6q3-4 6 0t6 0 7 0M2 12q3-4 6 0t6 0 7 0M2 18q3-4 6 0t6 0 7 0',
+  水车桥:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 1v22M1 12h22M4 4l16 16M4 20 20 4',
+  圣山:'m2 21 8-13 4 7 2-3 6 9ZM16 2v7m-3-4h6',
+  领主城堡:'M2 21V6h5v7h10V6h5v15Zm7-8V6l3-4 3 4v7m-5 8v-4h4v4',
+  矿洞:'M2 21v-9l5-8h10l5 8v9ZM7 21v-8l3-4h4l3 4v8',
+  小教堂:'M12 1v7M9 4h6M2 15l10-7 10 7M5 13v8h14v-8m-9 8v-5h4v5',
+  农田:'M12 22V6m0 8Q4 14 4 7q8 0 8 7Zm0 5q8 0 8-8-8 1-8 8Zm0-10Q8 5 12 1q4 4 0 8Z',
+  南行小路:'M3 21q15-8 6-11T12 3m5 0q-11 4-3 6t6 12ZM13 14l-2 2'
+ };
  const buttons=plan.pins.map(([name,x,z])=>{
-  const b=document.createElement('button');b.textContent=name;
+  const b=document.createElement('button');b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+(symbols[name]||'M12 3v18M3 12h18')+'"/></svg><span></span>';
+  b.lastElementChild.textContent=name;
   b.className='pin';b.dataset.site=name;b.onclick=()=>travel(x,z);labels.appendChild(b);
   return b
  });
@@ -38,7 +56,7 @@ function townController(plan){
   season.lastElementChild.textContent=high?'涨雾期 · 南路封闭':'退雾期 · 南路可通';
   season.setAttribute('aria-pressed',String(high));
   buttons.at(-1).classList.toggle('sealed',high);
-  buttons.at(-1).textContent=high?'南路封闭':'南行小路'
+  buttons.at(-1).lastElementChild.textContent=high?'南路封闭':'南行小路'
  }
  function changeTide(){
   const wet=riseAt(year)>.5;
