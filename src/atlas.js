@@ -11,7 +11,7 @@ function townController(plan){
   '农田':'魔女能催熟庄稼。封山前，镇民要把粮仓装满。',
   '近海渔港':'浮标外是海雾。渔船只在近岸下网。'
  };
- let active=qs.get('map')==='1'&&qs.get('manor')!=='1',pull=+active,trail=[[0,0]];
+ let active=qs.get('map')==='1'&&qs.get('manor')!=='1'&&qs.get('chapel')!=='1',pull=+active,trail=[[0,0]];
  const riseAt=phase=>curve(-Math.cos(phase*2*Math.PI),.15,.57);
  const season=$('season'),chart=$('chart'),labels=$('labels');
  // Symbols follow place names so adding or reordering a pin can't change its meaning.
@@ -179,7 +179,7 @@ function townController(plan){
  $('reverse').onclick=()=>{manual=!manual;hideHint()};
  refresh();
  return {plan,nav,tick,update,name,follow,go,travel,tide,reset,toggle,
-  atMine(x,z){turn=1;manual=false;fast=false;arrival=null;trail=[[x,z]];pull=0},
+  atSouthEntrance(x,z){turn=1;manual=false;fast=false;arrival=null;trail=[[x,z]];pull=0},
   get active(){return active},get zoom(){return curve(pull,0,1)},get cover(){return cover},
   get high(){return high},get speed(){return fast?6.45:3.8},
   get heading(){return Math.PI*curve(turn,0,1)},

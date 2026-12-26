@@ -200,9 +200,26 @@ function landmarks(plan,frustum,batch){
    box(x+s*1.179,.39,21.95,.431,.78,.484,granite,STONE);
    box(x+s*1.179,.982,21.95,.242,.404,.229,glass,11)
   }
-  arch(x,22.17,-1,1.417,1.402,umber,chalk,.195);
-  for(let i=-3;i<4;i++)box(x+i*.181,.731,22.114,.158,1.444,.112,oak,TIMBER);
-  for(const h of [.331,1.11])box(x,h,22.04,1.27,.087,.074,iron,3);
+  arch(x,22.17,-1,1.417,1.402,dark,chalk,.195);
+  // North-facing hinges open towards the market. The ironwork and
+  // the two pulls stay attached to the leaves while the doorway opens.
+  for(const s of [-1,1]){
+   const start=geo.length;
+   for(let i=0;i<4;i++){
+    const u=(i+.5)*.171,h=1.40+Math.sqrt(.471-u*u);
+    box(x+s*u,h*.5,22.113,.165,h,.102,mul(oak,1-.07*(i%2)),TIMBER)
+   }
+   for(const y of [.331,1.11]){
+    box(x+s*.352,y,22.04,.683,.087,.074,iron,3);
+    for(let i=0;i<3;i++)box(x+s*(.13+i*.22),y,21.987,.039,.039,.035,gold,3)
+   }
+   box(x+s*.144,.837,21.986,.095,.137,.057,gold,3);
+   for(let i=start;i<geo.length;i+=12){
+    geo[i+8]+=s>0?200:300;geo[i+6]=x+s*.69;geo[i+7]=22.09
+   }
+  }
+  box(x,.0325,21.57,2.04,.065,1.02,granite,STONE);
+  box(x,.0985,21.75,2.04,.067,.66,chalk,STONE);
   // Recessed rose with eight leaded petals. Its two mouldings project
   // beyond the gable, keeping the rim visible from the farm track.
   for(const side of [-1,1]){
@@ -249,7 +266,6 @@ function landmarks(plan,frustum,batch){
    quad(rim(i,.722),rim(i+.955,.722),rim(i+.955,i===6?1.07:.978),rim(i,i===6?1.07:.978),
     [0,0,-1],mul(chalk,i%2?1.015:.857),3)
   }
-  for(const s of [-1,1])box(x+s*.144,.837,21.986,.095,.137,.057,gold,3);
   box(x,5.886,25.62,.183,.177,7.313,copper,3);
   for(const s of [-1,1])for(let j=0;j<5;j++){
    const u=x+s*(1.452+.156*j);

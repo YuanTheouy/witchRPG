@@ -2,13 +2,22 @@
 // clock and input. A pending crossing owns one specific walk command.
 const taproom=(()=>{
  const [,x,z,h,[u,v]]=streetHouses[0];
- const inn={door:[x-.401*h/5.42,z+.18],outside:[x-.401*h/5.42,v],center:[u,v],step:z+.44*h/5.42};
- const keep={door:[31,-25.94],outside:[31,-24.31],center:[31,-24.31],step:-25.34};
- const inside=[0,4.23];
+ // sign points out of the doorway, towards the street. The chapel
+ // faces north, so the party can keep its world-space order throughout.
+ const inn={sign:1,door:[x-.401*h/5.42,z+.18],outside:[x-.401*h/5.42,v],center:[u,v],step:z+.44*h/5.42};
+ const keep={sign:1,door:[31,-25.94],outside:[31,-24.31],center:[31,-24.31],step:-25.34};
+ const chapel={sign:-1,door:[20.5,22.06],outside:[20.5,20.72],center:[20.5,20.72],step:21.60};
+ const inside=()=>[0,4.23*site.sign];
  // Select the door before starting a walk. Keep it for the entire visit,
  // including the return projection where both interiors use local (0, 0).
  let site=inn;
- const nearby=()=>Math.hypot(player.x-keep.center[0],player.z-keep.center[1])<11.9?keep:inn;
+ const landmarks=[chapel,keep];
+ const nearby=()=>{
+  for(const s of landmarks){
+   if(Math.hypot(player.x-s.center[0],player.z-s.center[1])<11.9)return s
+  }
+  return inn
+ };
  const entry=$('innDoor'),exit=$('innExit');
  let pending=null,cross=null,home=null,expires=0;
  const party=()=>[player,townies[0],townies[1]];
@@ -18,6 +27,7 @@ const taproom=(()=>{
  // Screen distances are in viewport heights, independent of aspect ratio.
  let backdrop=false,plate=null;
  const rug=4.45;
+ const landing=()=>[0,roomStop[1]*site.sign];
  function captureAnchor(){
   if(home.anchor&&home.lens===lens&&home.blend===blend)return;
   const center=streetCenter(...site.outside);
@@ -41,10 +51,10 @@ const taproom=(()=>{
   // Portrait screens cannot show the full width of the cutaway.
   const track=Math.max(follow,1-curve(can.width/can.height,.68,1.32));
   const side=lookX*mix(site===keep?.64:.53,1,track);
-  const walk=Math.min(0,lookZ-roomStop[1]);
+  const walk=Math.min(0,site.sign*lookZ-roomStop[1]);
   // Keep the barkeeper in shot at portrait zoom.
   const forward=walk*mix(site===keep?.58:.64,1,track)-.79*follow*curve(-walk,1.32,4.12);
-  return [side-dx,rug+forward-dz]
+  return [side-dx,(rug+forward)*site.sign-dz]
  }
  // The street is a short-lived visual bridge across the sill. Never
  // render it for an idle interior, including on a resize or camera change.
@@ -74,7 +84,8 @@ const taproom=(()=>{
   return clamp(.5+t/.46,0,1)
  }
  function stepHeightAt(px,pz){
-  // Match the two stone treads at the front of the inn (scenery.js).
+  // Heights of the two treads at each doorway, including the north-facing porch.
+  if(Math.abs(px-20.5)<1.02&&pz>=21.06&&pz<=22.08)return pz>21.42?.132:.065;
   if(Math.abs(px-31)<1.46&&pz>=-25.96&&pz<=-24.68)return pz< -25.047?.146:.067;
   const width=Math.abs(px-inn.door[0])/unit,depth=(pz-z)/unit;
   if(depth<.06||depth>.95||width>.87)return 0;
@@ -84,17 +95,21 @@ const taproom=(()=>{
  // Narrow the formation a little between the two entrance posts.
  function spacing(px,pz){
   const [a,b]=(realm.indoor||cross?site:nearby()).outside;
-  const distance=realm.indoor?Math.hypot(px,Math.max(0,roomStop[1]-pz)):Math.hypot(px-a,pz-b);
+  const distance=realm.indoor?Math.hypot(px,Math.max(0,roomStop[1]-site.sign*pz)):Math.hypot(px-a,pz-b);
   return mix(.79,partySpacing,curve(distance,.32,1.04))
  }
  function threshold(room,i){
   const side=i===0?0:i===1?1:-1;
-  if(!room)return [site.door[0]+side*(site===keep?.765:.66),site.step+(i?.214*(site===keep?1:unit):0)];
-  if(!i)return [0,rug];
+  if(!room){
+   // Keep all three pairs of boots on the upper stone tread.
+   const stagger=site===chapel?.158:site===inn?.214*unit:.214;
+   return [site.door[0]+side*(site===keep?.765:.66),site.step+(i?site.sign*stagger:0)]
+  }
+  if(!i)return [0,rug*site.sign];
   // Reproject each companion's own step. Stay between the doorposts
   // even if the player changed the interior magnification or angle.
   const [ax,az]=floorOffset(0),[bx,bz]=floorOffset(i);
-  return [side*clamp(side*(bx-ax),site===keep?.328:.57,.86),rug+clamp(bz-az,-.21,.27)]
+  return [side*clamp(side*(bx-ax),site===inn?.57:.25,.86),rug*site.sign+clamp(bz-az,-.27,.27)]
  }
  function start(){
   aim=approach=pending=null;
@@ -104,7 +119,7 @@ const taproom=(()=>{
    home={controller:realm,layer};
    site.hall.heading=realm.heading||0;
    site.hall.clearTrail();plate=null
-  }else if(site===keep||Math.abs(home.plateLens-lens)>.001||home.plateBlend!==blend)plate=null;
+  }else if(site!==inn||Math.abs(home.plateLens-lens)>.001||home.plateBlend!==blend)plate=null;
   cross={out,walkers:party(),elapsed:0,cut:out?.24:.40,arrived:false,focus:[lookX,lookZ]};
   document.body.classList.add('passing');
   $('innText').hidden=true;
@@ -116,9 +131,10 @@ const taproom=(()=>{
    realm=home.controller;
    layer=home.layer;home=null
   }else{
-   // Castle approach framing is wider and higher than a normal street.
+   // Landmark approach framing is wider and higher than a normal street.
    // Keep those exterior coefficients available even after a resize indoors.
-   if(site===keep){
+   if(site!==inn){
+    site.hall.farm=realm.farm||0;
     site.hall.fallsView=realm.fallsView||0;
     site.hall.framing=realm.framing||0
    }
@@ -127,22 +143,23 @@ const taproom=(()=>{
   }
   // Frame the landing, not the previous player position. Releasing the
   // controls at the end must not start a second camera correction.
-  [lookX,lookZ]=out?site.outside:roomStop;
+  [lookX,lookZ]=out?site.outside:landing();
   setCamera(curve(blend,0,1));
   walkers.forEach((p,i)=>{
    [p.x,p.z]=threshold(!out,i);
-   p.dir=out?0:2;p.direction=p.dir*Math.PI/2
+   p.dir=(out?1:-1)*site.sign>0?0:2;p.direction=p.dir*Math.PI/2
   });
   cross.arrived=true;
   $('camera').lastElementChild.textContent=streetView?'街景':'俯瞰';
   document.body.classList.toggle('indoors',!out);
-  $('locTitle').textContent=realm.manor?'领主府':'北方小镇';
+  $('locTitle').textContent=realm.chapel?'小教堂':realm.manor?'领主府':'北方小镇';
   $('locName').textContent=realm.name(player.x,player.z)
  }
  function request(action){
   if(!realm||fight||cross||realm.active||layer<2)return;
   if(action==='enter')site=nearby();
-  const dest=action==='enter'?site.outside:action==='leave'?inside:realm.manor?realm.visits[action]?.walk:barSeat;
+  const dest=action==='enter'?site.outside:action==='leave'?inside():
+   action==='bar'?barSeat:realm.visits?.[action]?.walk;
   if(!dest)return;
   goTo(...dest);hideHint();can.focus({preventScroll:true});
   if(aim)pending={action,dest,path:aim}
@@ -152,20 +169,22 @@ const taproom=(()=>{
   if(!pending){
    if(realm&&!realm.indoor&&(movingKeys.has('ArrowUp')||movingKeys.has('KeyW'))&&visible()){
     const s=nearby();
-    if(Math.abs(player.x-s.door[0])<.37&&player.z<=s.outside[1]){site=s;start()}
+    if(Math.abs(player.x-s.door[0])<.37&&s.sign*(player.z-s.outside[1])<=0){site=s;start()}
    }
-   if(realm?.indoor&&Math.abs(player.x)<1.05&&player.z>4.37&&(movingKeys.has('ArrowDown')||movingKeys.has('KeyS')))start();
+   // Start before the longest running step would overshoot the sill.
+   if(realm?.indoor&&Math.abs(player.x)<(site===chapel?.52:1.05)&&
+     site.sign*player.z>(site===chapel?4.08:4.37)&&(movingKeys.has('ArrowDown')||movingKeys.has('KeyS')))start();
    return
   }
   const {dest,path,action}=pending;
   if(aim===path&&!pat&&!fight)return;
   pending=null;
   if(aim||pat||fight||realm.active||layer<2||Math.hypot(player.x-dest[0],player.z-dest[1])>.12)return;
-  if(action==='bar'||realm.manor&&realm.visits[action]){
+  if(action==='bar'||realm.visits?.[action]){
    const text=$('innText'),visit=realm.visits?.[action];
-   player.dir=2;player.direction=Math.PI;
+   player.dir=site.sign>0?2:0;player.direction=player.dir*Math.PI/2;
    text.firstElementChild.textContent=visit?.title||'掌柜';
-   text.lastChild.textContent=visit?.line||'麦饼刚出炉，壁炉旁还有空位。';
+   text.lastChild.textContent=visit?.act?.()||visit?.line||'麦饼刚出炉，壁炉旁还有空位。';
    text.hidden=false;expires=time+(visit?4.2:3.7)
   }else start()
  }
@@ -185,8 +204,11 @@ const taproom=(()=>{
   if(!c.arrived){
    const delay=c.out?0:.10;
    const ease=clamp((c.elapsed-delay)/(c.cut-delay-.056),0,1);
-   const end=c.out?inside:site.outside;
+   const end=c.out?inside():site.outside;
    lookX=mix(c.focus[0],end[0],ease);lookZ=mix(c.focus[1],end[1],ease);
+   // The south view also tilts above the fields. Sample it at the
+   // landing before projecting the boots into the room.
+   if(site===chapel&&!c.out)setCamera(curve(blend,0,1));
    if(c.elapsed>=c.cut){c.elapsed=c.cut;changeFloor()}
   }
   const sinceCut=c.elapsed-c.cut;
@@ -195,11 +217,12 @@ const taproom=(()=>{
     // The leader faces the door as it swings out. Companions gather
     // just behind, without crossing the jamb or walking through a wall.
     const [x,z]=threshold(c.out,i);
+    const forward=(c.out?1:-1)*site.sign;
     if(!i&&!c.out&&c.elapsed<.10){
-     p.moving=false;p.dir=2;return
+     p.moving=false;p.dir=forward>0?0:2;return
     }
-    walkTo(p,x,i?z:c.out?Math.max(z,p.z):Math.min(z,p.z),3.8,dt);
-    if(!p.moving)p.dir=c.out?0:2
+    walkTo(p,x,i||site===chapel?z:forward>0?Math.max(z,p.z):Math.min(z,p.z),3.8,dt);
+    if(!p.moving)p.dir=forward>0?0:2
    }else{
     const side=i===0?0:i===1?1:-1;
     const delay=c.out&&i?.10:0;
@@ -215,9 +238,9 @@ const taproom=(()=>{
   }
  }
  function visible(){
-  if(!realm||realm.indoor||realm.active||realm.zoom>=.06||fight||cross||layer<2||rightX<=.25)return false;
+  if(!realm||realm.indoor||realm.active||realm.zoom>=.06||fight||cross||layer<2)return false;
   const s=nearby(),[a,b]=s.center;
-  return player.z>(s===keep?s.door[1]:z+.16)&&Math.hypot(player.x-a,player.z-b)<11.9
+  return s.sign*rightX>.25&&s.sign*(player.z-s.door[1])>-.02&&Math.hypot(player.x-a,player.z-b)<11.9
  }
  function project(px,py,pz,[cx,cz]){
   const dx=px-cx,dz=pz-cz;
@@ -230,7 +253,7 @@ const taproom=(()=>{
  }
  function doorAt(e){
   if(!visible())return false;
-  const s=nearby(),[x,z]=s.door,y=s===keep?1.28:.7;
+  const s=nearby(),[x,z]=s.door,y=s===keep?1.28:s===chapel?.98:.7;
   const r=can.getBoundingClientRect(),[a,b]=pin(x,y,z);
   const size=Math.abs(pin(x,y+(s===keep?1.188:.79),z)[1]-b)*r.height;
   return Math.abs(e.clientX-r.left-a*r.width)<Math.max(13,size*.91)&&
@@ -245,12 +268,12 @@ const taproom=(()=>{
    if(!text.hidden)text.classList.toggle('closeUp',lens<8)
   }else if(visible()&&pending?.action!=='enter'){
    const s=nearby(),[x,z]=s.door;
-   const [a,b]=pin(x,s===keep?2.96:1.85,z);
-   const label=s===keep?'领主府':'酒馆';
+   const [a,b]=pin(x,s===keep?2.96:s===chapel?2.31:1.85,z);
+   const label=s===chapel?'小教堂':s===keep?'领主府':'酒馆';
    if(entry.lastChild.textContent!==label){
     entry.lastChild.textContent=label;
     entry.title='走到门前，进入'+label;
-    entry.querySelector('path').setAttribute('d',s===keep?'M3 21V4h4v4h3V3h4v5h3V4h4v17H3ZM10 21v-6l2-2 2 2v6':mug)
+    entry.querySelector('path').setAttribute('d',s===chapel?'M12 1v7M9 4h6M2 15l10-7 10 7M5 13v8h14v-8m-9 8v-5h4v5':s===keep?'M3 21V4h4v4h3V3h4v5h3V4h4v17H3ZM10 21v-6l2-2 2 2v6':mug)
    }
    if(a*can.clientWidth>45&&(1-a)*can.clientWidth>45&&b>.13&&b<.78){
     entry.hidden=false;entry.style.left=a*100+'%';entry.style.top=b*100+'%'
@@ -262,11 +285,11 @@ const taproom=(()=>{
  exit.onclick=()=>request('leave');
  function insideClick(e){
   const r=can.getBoundingClientRect();
-  const [a,b]=pin(0,.04,4.77),[bx,by]=pin(-.62,.81,-1.95);
+  const [a,b]=pin(0,.04,4.77*site.sign),[bx,by]=pin(-.62,.81,-1.95);
   const sx=(e.clientX-r.left)/r.width,sy=(e.clientY-r.top)/r.height;
   const unit=r.height/(lens*scale);
   if(Math.abs(sx-a)*r.width<1.27*unit&&(sy-b)*r.height>-.55*unit)return 'leave';
-  if(realm.manor){
+  if(realm.visits){
    for(const [key,{hit:[x,y,z,w,h]}] of Object.entries(realm.visits)){
     const [a,b]=pin(x,y,z);
     if(Math.abs(sx-a)*r.width<Math.max(16,w*unit)&&Math.abs(sy-b)*r.height<Math.max(16,h*unit))return key
@@ -293,8 +316,8 @@ const taproom=(()=>{
   }
   if(code==='Escape'||code==='KeyR'){request('leave');return true}
   if(code==='Enter'||code==='KeyE'){
-   if(Math.hypot(player.x,player.z-inside[1])<2.3){request('leave');return true}
-   if(realm.manor){
+   if(Math.hypot(player.x,player.z-inside()[1])<2.3){request('leave');return true}
+   if(realm.visits){
     for(const [key,{walk:[x,z]}] of Object.entries(realm.visits)){
      if(Math.hypot(player.x-x,player.z-z)<2.26){request(key);break}
     }
@@ -304,25 +327,30 @@ const taproom=(()=>{
   }
   return ['KeyM','KeyG','KeyC','KeyT','KeyN','Digit1','Digit2','Digit3'].includes(code)
  }
- function previewManor(){
-  site=keep;
-  [lookX,lookZ]=keep.outside;
+ function preview(name){
+  site=name==='chapel'?chapel:keep;
+  if(site===chapel)realm.atSouthEntrance(...site.outside);
+  [lookX,lookZ]=site.outside;
   start();changeFloor();
   party().forEach((p,i)=>{
-   p.x=[0,.79,-.79][i];p.z=roomStop[1]+p.x*.18;
-   p.dir=0;p.direction=0;p.yaw=0;p.moving=false
+   p.x=[0,.79,-.79][i];p.z=roomStop[1]*site.sign+p.x*.18;
+   p.dir=site.sign>0?0:2;p.direction=p.yaw=p.dir*Math.PI/2;p.moving=false
   });
   cross=null;document.body.classList.remove('passing');hideHint()
  }
  function prepare(upload){
   inn.hall??=makeTavern();
   keep.hall??=makeManor();
-  if(upload)for(const f of keep.hall.patrons)if(f.costume)f.manorMesh??=upload(f.style,f.costume)
+  chapel.hall??=makeChapel();
+  if(upload)for(const hall of [keep.hall,chapel.hall]){
+   for(const f of hall.patrons)if(f.costume)f.roomMesh??=upload(f.style,f.costume)
+  }
  }
- return {prepare,previewManor,roomCenter,light,streetPlate,stepHeightAt,spacing,request,doorAt,insideClick,key,update,advanceCross,ui,
+ return {prepare,preview,roomCenter,light,streetPlate,stepHeightAt,spacing,request,doorAt,insideClick,key,update,advanceCross,ui,
   cancel(){pending=null;$('innText').hidden=true},
   captureAnchor,pin,innSill:inn.door,
   get door(){return site.door},
+  get normal(){return site.sign},
   get backdrop(){return backdrop},
   get locked(){return !!cross},
   get open(){
@@ -333,6 +361,17 @@ const taproom=(()=>{
  }
 })();
 
+
+// Turned stonework, candle holders and tableware shared by the two halls.
+function turned(x,y,z,r,R,h,c,id=55,n=10){
+ const tau=2*Math.PI;
+ const p=(j,w,v)=>[x+Math.cos(j*tau/n)*w,y+v,z+Math.sin(j*tau/n)*w];
+ for(let i=0;i<n;i++){
+  const a=(i+.5)*tau/n;
+  quad(p(i,r,0),p(i+1,r,0),p(i+1,R,h),p(i,R,h),unit([Math.cos(a),(r-R)/h,Math.sin(a)]),c,id);
+  if(R>.001)tri(p(i,R,h),p(i+1,R,h),[x,y+h,z],[0,1,0],c,id)
+ }
+}
 
 function makeTavern(){
  const lamps=[],shade=[],obstacles=[];

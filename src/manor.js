@@ -18,14 +18,6 @@ function makeManor(){
  const trim=(x,y,z,w,h,d,c=gold)=>box(x,y,z,w,h,d,c,METAL);
  const line=(p,q,d,c=gold,id=METAL)=>beam(p,q,d,c,id);
  const face=[0,0,1];
- function turn(x,y,z,r,R,h,c,id=METAL,n=10){
-  const p=(j,w,v)=>[x+Math.cos(j*tau/n)*w,y+v,z+Math.sin(j*tau/n)*w];
-  for(let i=0;i<n;i++){
-   const a=(i+.5)*tau/n;
-   quad(p(i,r,0),p(i+1,r,0),p(i+1,R,h),p(i,R,h),unit([Math.cos(a),(r-R)/h,Math.sin(a)]),c,id);
-   if(R>.001)tri(p(i,R,h),p(i+1,R,h),[x,y+h,z],[0,1,0],c,id)
-  }
- }
  function diamond(x,y,z,w,h,c,id=METAL){
   quad([x-w,y,z],[x,y-h,z],[x+w,y,z],[x,y+h,z],face,c,id)
  }
@@ -34,15 +26,15 @@ function makeManor(){
   for(let j=0;j<n;j++)quad(pt(j,r-w),pt(j+1,r-w),pt(j+1,r),pt(j,r),face,mul(c,j%2?.946:1),id)
  }
  function candle(x,y,z,h=.247){
-  turn(x,y,z,.082,.099,.044,brass);
-  turn(x,y+.042,z,.048,.042,h,cream,3,7);
-  turn(x,y+h+.042,z,.049,.002,.147,pearl,FLAME,6);
+  turned(x,y,z,.082,.099,.044,brass);
+  turned(x,y+.042,z,.048,.042,h,cream,3,7);
+  turned(x,y+h+.042,z,.049,.002,.147,pearl,FLAME,6);
   lamps.push([x,y+h+.093,z])
  }
  function candles(x,y,z,h){
-  turn(x,y,z,.253,.096,.163,brass);
-  turn(x,y+.164,z,.052,.051,h-.21,gold);
-  for(const k of [.23,.73])turn(x,y+k*h,z,.112,.08,.103,gold);
+  turned(x,y,z,.253,.096,.163,brass);
+  turned(x,y+.164,z,.052,.051,h-.21,gold);
+  for(const k of [.23,.73])turned(x,y+k*h,z,.112,.08,.103,gold);
   for(const s of sides){
    line([x,y+h-.338,z],[x+s*.294,y+h-.144,z],.051);
    line([x+s*.294,y+h-.144,z],[x+s*.294,y+h,z],.041);
@@ -113,11 +105,11 @@ function makeManor(){
  function column(x,z,h){
   const r=h>2?.243:.186;
   ashlar(x,.245,z,r*2.71,.49,r*2.71,basalt);
-  turn(x,.438,z,r*1.531,r*1.117,.153,cream,STONE);
-  turn(x,.592,z,r,r*.87,h-.991,stone,STONE,12);
-  for(const y of [.615,h-.483])turn(x,y,z,r*1.237,r*1.216,.074,gold);
+  turned(x,.438,z,r*1.531,r*1.117,.153,cream,STONE);
+  turned(x,.592,z,r,r*.87,h-.991,stone,STONE,12);
+  for(const y of [.615,h-.483])turned(x,y,z,r*1.237,r*1.216,.074,gold);
   for(const s of sides)line([x+s*r*.615,.682,z+r*.792],[x+s*r*.536,h-.442,z+r*.722],.052,cream,3);
-  turn(x,h-.398,z,r,r*1.648,.207,cream,STONE);
+  turned(x,h-.398,z,r,r*1.648,.207,cream,STONE);
   ashlar(x,h-.099,z,r*3.391,.196,r*3.391,basalt);
   trim(x,h+.012,z,r*3.31,.047,r*3.31,brass)
  }
@@ -161,7 +153,7 @@ function makeManor(){
   trim(s*4.528,.44,5.106,6.304,.067,.337,brass);
   for(let j=0;j<10;j++)diamond(s*(1.788+.593*j),.18,5.281,.113,.148,gold);
   column(s*1.423,5.102,1.221);
-  turn(s*1.423,1.252,5.102,.105,.011,.224,gold);
+  turned(s*1.423,1.252,5.102,.105,.011,.224,gold);
   block(s*1.423,5.08,.371,.378)
  }
  for(const y of [5.829,6.084])ashlar(0,y,-4.998,5.676,.147,.338,cream);
@@ -187,7 +179,7 @@ function makeManor(){
  for(const s of sides){
   wood(s*.649,1.516,-4.01,.127,2.123,.225);
   trim(s*.649,1.516,-3.883,.056,1.99,.058);
-  turn(s*.649,2.562,-4.011,.153,.014,.338,gold);
+  turned(s*.649,2.562,-4.011,.153,.014,.338,gold);
   wood(s*.612,.921,-3.573,.136,.84,.16,dark);
   trim(s*.612,1.321,-3.771,.192,.107,.663);
   line([0,2.7,-3.952],[s*.599,2.367,-3.952],.064);
@@ -272,18 +264,18 @@ function makeManor(){
   box(x,.894,-.422,.515,.034,.66,cream,3);
   for(let j=0;j<5;j++)wood(x,.912,-.608+j*.076,.273+.123*rand(),.011,.019,dark);
  }
- turn(-4.51,.921,-.214,.058,.047,.017,wine,3);
- turn(-4.067,.885,-.602,.116,.096,.173,ink,3);
+ turned(-4.51,.921,-.214,.058,.047,.017,wine,3);
+ turned(-4.067,.885,-.602,.116,.096,.173,ink,3);
  trim(-4.067,1.047,-.602,.218,.022,.196,brass);
  line([-4.067,1.039,-.602],[-3.872,1.563,-.693],.024,cream,3);
  for(let i=0;i<6;i++)line([-4+.025*i,1.223+.064*i,-.644],[-3.866+.015*i,1.296+.062*i,-.684],.046,cream,3);
  candle(-5.607,.883,-1.084,.342);
  wood(-4.974,.158,-1.86,1.664,.309,.909,dark);
  block(-4.974,-1.859,1.664,.909);
- turn(-3.812,.879,-1.031,.168,.066,.231,gold);
+ turned(-3.812,.879,-1.031,.168,.066,.231,gold);
  for(const r of [.335,.301])ring(-3.812,1.413,-1.031,r,.024,gold);
- turn(-3.812,1.244,-1.031,.176,.236,.176,blue,3,14);
- turn(-3.812,1.419,-1.031,.236,.105,.164,blue,3,14);
+ turned(-3.812,1.244,-1.031,.176,.236,.176,blue,3,14);
+ turned(-3.812,1.419,-1.031,.236,.105,.164,blue,3,14);
  line([-4.124,1.121,-.91],[-3.523,1.707,-.91],.034);
  for(let j=0;j<18;j++){
   const p=k=>[-3.812+.31*Math.cos(tau*k/18),1.41+.085*Math.sin(tau*k/18),-1.031+.31*Math.sin(tau*k/18)];
@@ -303,12 +295,12 @@ function makeManor(){
  }
  for(let i=0;i<4;i++){
   const x=4.317+i*.245;
-  turn(x,.901,-.034,.211,.038,.208+.123*Math.sin(i*1.69),basalt,STONE,6);
-  turn(x,1.027+.076*Math.sin(i*1.69),-.034,.087,.012,.103,cream,3,6)
+  turned(x,.901,-.034,.211,.038,.208+.123*Math.sin(i*1.69),basalt,STONE,6);
+  turned(x,1.027+.076*Math.sin(i*1.69),-.034,.087,.012,.103,cream,3,6)
  }
  for(let j=0;j<11;j++){
   const x=3.749+rand()*.475,z=-1.281+rand()*1.112;
-  turn(x,.912,z,.087,.001,.144+rand()*.118,pine,3,6)
+  turned(x,.912,z,.087,.001,.144+rand()*.118,pine,3,6)
  }
  for(let i=0;i<12;i++){
   const p=k=>[5.109+.097*k+.117*Math.sin(k*.47),.912,-.052-.096*k];
@@ -336,16 +328,16 @@ function makeManor(){
   block(x,z,2.223,.651);
   const u=s*6.674,v=3.497;
   sceneryPiece(()=>{
-   turn(u,0,v,.379,.269,.536,basalt,STONE);
-   turn(u,.532,v,.223,.398,.409,blue,3);
-   turn(u,.924,v,.426,.451,.087,gold);
+   turned(u,0,v,.379,.269,.536,basalt,STONE);
+   turned(u,.532,v,.223,.398,.409,blue,3);
+   turned(u,.924,v,.426,.451,.087,gold);
    for(let j=0;j<24;j++){
     const a=j*2.39996,r=.149+.466*rand(),h=1.124+.552*rand();
     const tip=[u+Math.cos(a)*r,h,v+Math.sin(a)*r];
     const base=[u,.925,v],mid=plus(base,plus(tip,base,-1),.561);
     const leaf=[.132*Math.sin(a),.036,-.132*Math.cos(a)];
     quad(base,plus(mid,leaf),tip,plus(mid,leaf,-1),[0,1,0],mul(pine,.866+rand()*.761),3);
-    if(j%3===0)turn(tip[0],h-.042,tip[2],.081,.038,.123,j%2?wine:cream,3,6)
+    if(j%3===0)turned(tip[0],h-.042,tip[2],.081,.038,.123,j%2?wine:cream,3,6)
    }
   });
   block(u,v,.82,.82);

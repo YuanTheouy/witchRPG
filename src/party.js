@@ -70,8 +70,8 @@ function restYaw(p){
  if(p.facing!=null)return p.facing;
  if(p.moving)return p.direction??p.dir*Math.PI/2;
  if(realm&&taproom.locked&&(p===townies[0]||p===townies[1]))return p.dir*Math.PI/2;
- if(p===townies[0])return -.33;
- if(p===townies[1])return .33;
+ if(p===townies[0])return realm?.chapel?Math.PI+.33:-.33;
+ if(p===townies[1])return realm?.chapel?Math.PI-.33:.33;
  if(p===townies[2])return .7;
  return p.dir*Math.PI/2
 }
@@ -191,7 +191,7 @@ function drawFigures(target,pass){
  for(const f of cast()){
   if(f.gone)continue;
   const member=f===player||f===townies[0]||f===townies[1];
-  const model=f.manorMesh||figures[f.style];
+  const model=f.roomMesh||figures[f.style];
   const state=figurePose(f);
   state.anchor[1]+=(f.jump||0)+(f.lift||0);
   state.anchor[3]*=1-(f.fade||0);

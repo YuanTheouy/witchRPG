@@ -721,7 +721,7 @@ const mineGate=(()=>{
    prepare();home={realm,layer};realm=cave;realm.clearTrail();layer=3
   }else{
    realm=home.realm;layer=home.layer;home=null;
-   realm.atMine(...landing)
+   realm.atSouthEntrance(...landing)
   }
   const [x,z]=inside?start:landing;
   lookX=x;lookZ=z;

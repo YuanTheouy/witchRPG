@@ -165,6 +165,12 @@ void main(){
  if(mining){
   c=c*vec3(1.055,.956,.944)+vec3(.093,.062,.025)*max(0.,N.y);
   c-=.56*max(c-.887,vec3(0.));
+ }else if(chapel){
+  vec2 dist=p.xz-vec2(3.56,2.407);
+  float warm=(.708+.53*votive)/(1.+dot(dist,dist));
+  c*=vec3(1.036,.969,.943);
+  c+=vec3(.214,.093,.02)*warm+vec3(.069,.105,.119)*max(0.,N.y);
+  c-=.599*max(c-.85,vec3(0.));
  }else if(manor){
   float side=1./(1.+dot(p.xz-vec2(sign(p.x)*2.68,-1.71),p.xz-vec2(sign(p.x)*2.68,-1.71)));
   c*=vec3(1.017,.952,.984);

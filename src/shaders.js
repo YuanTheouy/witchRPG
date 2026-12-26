@@ -1,6 +1,7 @@
 const sharedGL=`
 uniform vec3 cam;
-uniform bool indoor,mining,manor;
+uniform bool indoor,mining,manor,chapel;
+uniform float votive,doorNormal;
 uniform vec2 sill,innSill;
 uniform float swing;
 // x = full valley, y = chart camera, z = flood of western mist
@@ -653,6 +654,105 @@ vec3 audienceHall(vec3 base,vec3 N,float shade){
  color-=.796*max(color-.728,vec3(0.));
  return mix(color,vec3(.218,.236,.338),.107*smoothstep(2.,9.3,-along(v-cam)+2.));
 }
+// Amber sky, snow line and a ribbon of meltwater in the centre light.
+// The lead, frame and stone reveals are meshes in front of this mosaic.
+vec3 mountainGlass(vec2 pane,float grain){
+ vec2 p=floor(pane*64.)/64.;
+ vec2 ray=p-vec2(0.,4.822);
+ float r=length(ray),angle=atan(ray.y,ray.x);
+ float sector=angle*3.82;
+ vec3 amber=vec3(1.338,.846,.289),pearl=vec3(1.274,1.148,.777);
+ vec3 glass=mix(amber,vec3(.742,.211,.246),.292+.236*cos(floor(sector)*3.14)+.177*r);
+ if(r>1.21)glass=mix(glass,vec3(.241,.477,.749),.67);
+ if(r<.42)glass=pearl;
+ float seam=min(abs(r-.41),abs(r-1.21));
+ if(r>.42)seam=min(seam,abs(fract(sector+.5)-.5)*r*.238);
+ float peak=4.604-1.129*abs(p.x+.044);
+ float ridge=max(peak,3.867-.914*abs(abs(p.x)-1.282));
+ float ridge2=2.79+.421*abs(p.x)+.252*sin(3.818*p.x);
+ if(p.y<ridge){
+  float ice=peak-.357-.212*cos(p.x*13.);
+  glass=p.x<-.063?vec3(.204,.68,.759):vec3(.233,.367,.684);
+  if(p.y>ice&&peak>3.701)glass=mix(pearl,vec3(.622,1.17,1.291),.56);
+  seam=min(abs(ridge-p.y),abs(ice-p.y));
+  if(p.y<ridge2){
+   float bank=abs(p.x-.301*sin((p.y-2.72)*5.6))-.097-.259*max(0.,2.722-p.y);
+   glass=bank<0.?vec3(.649,1.18,1.273):mix(vec3(.061,.286,.399),vec3(.153,.685,.563),fract(p.y*2.65+.767*abs(p.x)));
+   seam=min(abs(bank),abs(p.y-ridge2));
+  }
+ }
+ if(seam<.017)glass*=.273;
+ return glass*(.891+.183*grain+.086*h(floor(p*8.)));
+}
+vec3 chapelLight(vec3 base,vec3 N,float shade){
+ vec3 q=floor(v*48.)/48.;
+ float grain=h(q.xy+q.z);
+ vec2 p=q.xz;
+ if(id==61)return mountainGlass(v.xy,grain)*mix(1.,.646,eve);
+ if(id==56)return base*(.917+.159*grain)*mix(1.,.749,eve);
+ if(id==58)return base*(1.13+.066*sin(8.91*t+v.x));
+ if(id==60){
+  vec2 tile=vec2(p.x+p.y,p.x-p.y)*.938;
+  vec2 d=abs(fract(tile)-.5);
+  float seam=max(d.x,d.y);
+  float alt=mod(dot(floor(tile),vec2(1.)),2.);
+  base=mix(vec3(.422,.379,.391),vec3(.766,.707,.631),.331+.166*alt+.294*noise(p*2.22));
+  if(seam>.464)base*=.623;
+  else if(seam>.427)base*=1.131;
+  if(d.x+d.y>.848)base=vec3(.238,.323,.343);
+  float border=abs(abs(p.x)-1.147);
+  vec3 jade=vec3(.088,.298,.301),gold=vec3(.977,.692,.293);
+  if(border<.144){
+   base=jade;
+   if(abs(border-.106)<.023||border+.219*abs(fract(p.y*1.728)-.5)<.051)base=gold;
+  }
+  vec2 centre=p+vec2(0.,1.433);
+  float r=length(centre);
+  if(r<.997){
+   float theta=atan(centre.y,centre.x);
+   float arch=abs(fract(theta*1.27324+.5)-.5)*.597;
+   float petal=abs(r-.472)+arch;
+   base=jade;
+   if(petal<.253)base=mix(vec3(.243,.657,.645),vec3(.832,.753,.562),step(0.,sin(theta*4.)));
+   if(r<.161||abs(petal-.254)<.035||abs(r-.904)<.034||abs(r-.767)<.018)base=gold;
+  }
+  base*=.867+.097*grain+.099*noise(p*5.28);
+ }else if(id==37){
+  base*=mix(vec3(1.),painted(vec2(1.,0.),uv),.45)*(.816+.211*noise(vec2(p.x+p.y,q.y)*vec2(2.3,15.2))+.098*grain);
+ }else if(id==57)base*=.887+.109*grain+.091*cos(28.*p.x);
+ float key=max(0.,dot(N,sunDir()));
+ vec3 lum=vec3(.266,.282,.37)+vec3(.47,.459,.417)*(.41+.59*key)*(.38+.62*shade)*(1.-.41*eve);
+ float warm=0.;
+ for(int i=0;i<7;i++){
+  float s=mod(float(i),2.)*2.-1.;
+  vec3 source=i<2?vec3(s*1.72,1.893,3.31):i<4?vec3(s*5.013,2.66,1.972):
+   i<6?vec3(s*2.703,1.22,4.077):vec3(3.558,1.35,2.407);
+  vec3 ray=source-v;
+  float d=dot(ray,ray);
+  float k=i==6?.427+votive*.838:i<2?.602:.336;
+  warm+=k*(.62+.44*max(0.,dot(N,ray)*inversesqrt(d+.021)))/(.524+.684*d);
+ }
+ lum+=vec3(1.347,.722,.264)*warm*(.968+.03*sin(7.313*t)+.022*sin(9.823*t+v.x));
+ // Break up the pools of coloured light with the window's mullions.
+ // Use world space so the patches stay put when the camera tracks.
+ vec2 w=p+vec2(.286,-1.)*q.y;
+ w.x+=.286*(4.816-w.y);
+ float sun=(1.-smoothstep(1.417,1.862,abs(w.x)))*(1.-smoothstep(2.514,3.876,abs(w.y+.482)));
+ vec2 lead=abs(fract(vec2(w.x*1.869,w.y*.732)+.5)-.5);
+ sun*=.306+.694*smoothstep(.022,.1,min(lead.x,lead.y));
+ float outer=1.-smoothstep(.448,.939,abs(abs(w.x)-3.61));
+ outer*=1.-smoothstep(1.71,3.223,abs(w.y-1.052));
+ vec3 panes=vec3(.184,.621,.798)*outer;
+ panes+=mix(vec3(.326,.654,.9),vec3(1.022,.667,.229),smoothstep(-1.,1.,sin(w.y*2.19+w.x*1.67)))*sun;
+ panes*=(1.-.7*eve)*(.212+.788*max(0.,N.y))*(.456+.544*shade);
+ lum+=panes+vec3(.132,.283,.378)*smoothstep(2.92,5.471,q.z);
+ lum*=1.-.35*smoothstep(3.65,6.,abs(p.x))-.3*smoothstep(2.8,5.64,-p.y);
+ vec3 color=base*lum;
+ if(id==60)color+=panes*.186+vec3(.283,.152,.035)*warm;
+ if(id==55)color+=vec3(.42,.287,.103)*pow(max(0.,dot(N,normalize(vec3(-right.y*angle.y,angle.x,right.x*angle.y)+sunDir()))),9.);
+ color-=.873*max(color-.691,vec3(0.));
+ return color;
+}
 vec3 reveal(vec3 tint){
  if(dissolve<=0.)return tint;
  return mix(tint,texelFetch(behind,ivec2(gl_FragCoord.xy),0).rgb,dissolve);
@@ -966,6 +1066,9 @@ void main(){
   w=mix(w,vec3(.924,.96,.833),min(1.,foam*(.53+.31*shade))*(1.-.7*eve));
   col=vec4(w,1.);return;
  }
+ if(chapel){
+  col=vec4(reveal(chapelLight(base,nor,shade)),1.-dissolve);return;
+ }
  if(manor){
   col=vec4(reveal(audienceHall(base,nor,shade)),1.-dissolve);return;
  }
@@ -1079,7 +1182,7 @@ void main(){
  lighting+=(.116+lampLevel*.69)*lamps;
  if(swing>0.){
   // Light from the occupied room falls across the opening stone steps.
-  vec2 delta=v.xz-sill;
+  vec2 delta=(v.xz-sill)*doorNormal;
   float beam=1.-smoothstep(.35,.61,abs(delta.x-.09*delta.y));
   float strip=beam*smoothstep(-.11,.18,delta.y)*(1.-smoothstep(.56,1.91,delta.y));
   lighting+=vec3(1.,.544,.207)*swing*(strip*.884+.18/(1.+dot(delta,delta)))*exp(-1.52*abs(v.y-.16));
@@ -1313,6 +1416,7 @@ void main(){
   clr=mix(src,soft*.125,.91*amount);
  }
  if(indoor){
+  if(chapel)bloom*=.537;
   vec2 a=2.*st-1.;
   if(mining){
    bloom*=.85;
