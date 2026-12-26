@@ -120,6 +120,35 @@ main>.ridge{display:none}
 }
 /* The town skyline and letterbox belong to the street only. */
 body.indoors{background:#000}
+
+/* Holy Mountain. Keep the street journal's brass trim and seal. */
+#mineMap,#mineExit,#mineDoor,#mineTalk{
+ position:absolute;border:1px solid var(--edge);color:var(--ivory);background:var(--night);
+ box-shadow:0 3px 12px #070916a8,inset 0 0 0 2px #0c1422;letter-spacing:.08em;
+ font:600 clamp(14px,1.15vw,18px) var(--serif);padding:10px 15px
+}
+#mineMap,#mineExit{right:var(--right);top:var(--top)}
+#mineExit{top:calc(var(--top) + 49px);font-size:14px;padding:8px 11px}
+#mineDoor{transform:translate(-50%,-100%);background:linear-gradient(#56392f,#291c21)}
+#mineMap svg,#mineDoor svg,#mineExit svg,#mineTalk b{color:var(--gold)}
+:is(#mineMap,#mineExit,#mineDoor,#minePins .pin):hover{background:#754231}
+#minePins{position:absolute;inset:0;pointer-events:none}
+#minePins>svg{position:absolute;width:100%;height:100%}
+#minePins .pin{pointer-events:auto;white-space:nowrap}
+#mineHere{position:absolute;transform:translate(-50%,-15%);border-radius:50%;width:12px;height:12px;background:white;border:2px solid #be7531;box-shadow:0 0 8px #fff6aa}
+#mineTalk{left:50%;transform:translateX(-50%);bottom:var(--bottom);width:min(51vw,610px);line-height:1.6;font-weight:400;cursor:pointer}
+#mineTalk b{margin-right:14px}
+.hide :is(#mineMap,#mineExit,#mineDoor,#mineTalk),.atlas #mineTalk{display:none}
+@media(max-width:820px){
+ #mineTalk{bottom:64px;width:92vw}
+ #mineMap,#mineExit{padding:6px 9px}
+ #mineExit{top:calc(var(--top) + 38px)}
+ #minePins .pin{font-size:12px;padding:3px 6px}
+}
+@media(max-aspect-ratio:3/4){
+ body:not(.hide) :is(#mineMap,#mineExit,#mineTalk){position:fixed}
+ #mineTalk{bottom:11px}
+}
 body.indoors:not(.hide) main{box-shadow:none}
 body.indoors:not(.hide) main>.ridge,.indoors #loc:before{display:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

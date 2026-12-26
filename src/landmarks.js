@@ -275,8 +275,9 @@ function landmarks(plan,frustum,batch){
   }
   for(let j=0;j<10;j++)box(x,.032,21.99+j*.437,1.341,.064,.171,oak,TIMBER);
   box(x,2.996,25.906,4.56,.289,.394,oak,TIMBER);
-  for(const s of [-1,1])beam([x+s*1.282,.12,26.014],[x-s*1.276,1.33,26.014],.147,oak,TIMBER);
-  const cart=x+.034;
+  const cart=x+2.277;
+  for(const s of [-1,1])box(cart+s*.476,.067,24.86,.092,.094,2.03,iron,3);
+  for(let j=0;j<5;j++)box(cart,.032,23.98+j*.437,1.341,.064,.171,oak,TIMBER);
   for(const s of [-1,1])for(const f of [-1,1])box(cart+s*.49,.192,24.94+f*.433,.139,.267,.296,iron,3);
   box(cart,.578,24.94,1.14,.615,1.423,oak,TIMBER);
   for(const y of [.331,.864])box(cart,y,24.94,1.18,.074,1.49,iron,3);
@@ -285,7 +286,7 @@ function landmarks(plan,frustum,batch){
  for(const [x,z,w,h,px,pz,build] of [[31,-26,6.7,8.2,31,-22.5,castle],[20.5,22.12,2.49,5.71,20.5,19.81,chapel],[-11.5,26.1,2.53,3.78,-11.5,23.32,mine]]){
   entrances.push([x,z,w,h,px,pz]);batch(x,z,12,()=>sceneryPiece(build))
  }
- plan.block(-11.5,24.94,.726,.844);
+ plan.block(-11.5+2.277,24.94,.726,.844);
 }
 
 // A positive distance is inside the crop. The ground and the final few

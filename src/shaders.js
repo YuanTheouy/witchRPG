@@ -1,6 +1,6 @@
 const sharedGL=`
 uniform vec3 cam;
-uniform bool indoor;
+uniform bool indoor,mining;
 uniform float swing;
 // x = full valley, y = chart camera, z = flood of western mist
 uniform vec3 region;
@@ -16,7 +16,7 @@ const vec3 light=vec3(-.68,.77,-.57);
 vec3 sunDir(){if(indoor)return normalize(vec3(-.38,.97,-.25));return normalize(mix(light,vec3(.54,.74,-.82),eve));}
 vec3 shadowCoord(vec3 p){
  vec3 l=sunDir(),r=normalize(cross(l,vec3(0.,1.,0.))),u=cross(r,l);
- vec3 origin=region.x>.5?vec3(cam.x,1.,cam.z):vec3(0,1,-4);
+ vec3 origin=region.x>.5||mining?vec3(cam.x,1.,cam.z):vec3(0,1,-4);
  vec3 v=p-origin;
  return vec3(dot(v,r)/mix(32.,79.,region.y),dot(v,u)/mix(25.,65.,region.y),-dot(v,l)/mix(65.,104.,region.y));
 }
@@ -461,6 +461,98 @@ vec3 settled(vec3 tint,vec3 base,vec3 normal,float shade,float meadow,vec3 lamps
  ice+=lamps*vec3(.89,.66,.32)*(.38+.62*eve);
  return mix(tint,ice,cover);
 }
+// World-locked flecks and fractured beds. The same surface continues over
+// triangles of different sizes and over the broad chisel cuts in the face.
+uniform vec4 pitLamps[24];
+vec3 excavation(vec3 base,vec3 N,float shade){
+ vec3 q=floor(v*34.)/34.;
+ vec2 p=q.xz;
+ vec2 plane=abs(N.y)>.72?p:vec2(q.x+q.z*.667,q.y);
+ float grain=h(plane);
+ float broad=noise(plane*1.54);
+ float rough=noise(plane*5.61);
+ float small=noise(plane*14.11);
+ float mica=step(.935,grain)*smoothstep(.436,.71,rough);
+ if(id==49){
+  vec2 s=p*vec2(2.77,9.);
+  float ripple=noise(s+vec2(t*.83,noise(p*3.-t*.83)*2.));
+  float swirl=noise(p*vec2(1.32,4.18)-vec2(t*.39,.76*t));
+  float crest=ripple*.63+swirl*.37;
+  float gleam=smoothstep(.728,.81,crest);
+  vec3 water=mix(vec3(.018,.063,.118),vec3(.072,.438,.475),.091+.73*swirl*swirl);
+  water+=vec3(.21,.44,.49)*(.64*gleam+.17*smoothstep(.55,.77,crest));
+  water*=.67+.23*noise(p*.863);
+  water+=vec3(.58,.658,.651)*smoothstep(.836,.901,crest);
+  float gold=exp(-1.88*abs(abs(p.x+.47*ripple)-1.75))*smoothstep(.39,.89,crest);
+  water+=vec3(1.18,.593,.201)*gold;
+  return water*(.31+.69*smoothstep(1.17,2.24,abs(p.x)));
+ }
+ if(id==51){
+  float flow=noise(vec2(q.x*18.,q.y*2.4+t*4.8));
+  float foam=1.-smoothstep(-.89,-.57,v.y);
+  return vec3(.127,.329,.413)+vec3(.538,.609,.611)*(flow*flow+foam);
+ }
+ float detail=.898+.096*rough+.139*(grain-.5)+.141*(small-.5);
+ if(id==47){
+  float bed=noise(plane*vec2(2.1,6.3));
+  float split=abs(fract(plane.y*1.73+.32*broad+.155*rough+.091*plane.x)-.5);
+  float cut=smoothstep(.024,.076,split);
+  float stripe=.55+.44*bed+.265*broad+.05*floor(rough*4.);
+  base*=stripe*detail*(.665+.34*cut+.21*step(.45,split));
+  base+=vec3(.127,.093,.061)*smoothstep(.731,.806,rough)+vec3(.172,.161,.13)*mica;
+  base*=.49+.51*smoothstep(-.77,.37,v.y);
+ }else if(id==48){
+  float trail=1.-smoothstep(.81,2.182,abs(p.x)+.517*(rough-.5));
+  float sand=.173+.32*noise(p*.53)+.326*trail+.143*broad;
+  vec2 cell=p*vec2(1.37,1.94)+vec2(.107*broad,.196*rough);
+  cell.x+=floor(cell.y)*.414;
+  vec2 bevel=abs(fract(cell)-.5);
+  float edge=max(bevel.x,bevel.y);
+  float slab=smoothstep(.462,.493,edge)*smoothstep(.34,.73,noise(p*.694));
+  base=mix(vec3(.276,.286,.359),vec3(.615,.495,.378),sand);
+  base*=detail*(.88+.182*rough+.083*h(floor(cell))-.214*slab);
+  base+=.074*mica;
+  float rut=abs(abs(p.x)-.453+.082*(small-.5));
+  base*=1.-.36*(1.-smoothstep(.017,.241,rut));
+ }else if(id==50){
+  base*=.74+.33*rough+.17*grain;
+ }else if(id==52){
+  base*=.89+.17*rough+.109*(grain-.5);
+ }else if(id==11)return base;
+ vec3 D=normalize(vec3(-.56,.84,-.37));
+ float facing=max(0.,dot(N,D));
+ float sky=(.217+.796*facing)*(.366+.634*shade);
+ vec3 lit=vec3(.128,.172,.279)+vec3(.385,.518,.691)*sky;
+ float fire=0.;
+ for(int i=0;i<24;i++){
+  vec4 source=pitLamps[i];
+  vec3 ray=source.xyz-v;
+  float d2=dot(ray,ray);
+  if(d2>29.)continue;
+  float strength=max(0.,1.-d2*.035)*source.w;
+  float diffuse=max(0.,dot(N,ray)*inversesqrt(.015+d2));
+  fire+=strength*(.527+.753*diffuse)/(1.171+.661*d2);
+ }
+ fire*=.986+.028*sin(t*7.046)+.017*sin(t*11.9+1.54);
+ lit+=vec3(1.54,.977,.412)*fire;
+ float water=(1.-smoothstep(2.82,5.62,abs(p.y+1.)))*(1.-smoothstep(7.46,11.87,abs(p.x)));
+ lit+=vec3(.063,.372,.409)*water*(.86+.23*sin(p.x*2.1+p.y+t));
+ vec3 color=base*lit;
+ if(id==48){
+  // Damp patches beside the pump and the river catch the lamps.
+  float wet=smoothstep(.47,.769,noise(p*.813)+rough*.138);
+  wet*=max(.264,1.-smoothstep(2.19,6.18,abs(p.y)));
+  color+=wet*vec3(.29,.233,.15)*fire*(.42+rough);
+  color+=wet*(vec3(.021,.078,.115)*(.34+small)+step(.78,small)*vec3(.087,.153,.177));
+ }
+ if(id==52)color+=vec3(.231,.247,.264)*pow(max(0.,dot(N,normalize(vec3(-.24,.973,.22)))),9.);
+ if(id==50)color+=base*(.26+.202*facing+.04*sin(t+v.x*3.))+vec3(.38,.447,.476)*mica;
+ color-=.743*max(color-.693,vec3(0.));
+ float up=smoothstep(2.54,5.98,v.y);
+ if(id==47)color*=1.-.614*up;
+ float farAir=smoothstep(3.6,15.8,-along(v-cam))*(1.-region.y);
+ return mix(color,vec3(.105,.163,.248),farAir*.53);
+}
 vec3 reveal(vec3 tint){
  if(dissolve<=0.)return tint;
  return mix(tint,texelFetch(behind,ivec2(gl_FragCoord.xy),0).rgb,dissolve);
@@ -774,6 +866,9 @@ void main(){
   w=mix(w,vec3(.924,.96,.833),min(1.,foam*(.53+.31*shade))*(1.-.7*eve));
   col=vec4(w,1.);return;
  }
+ if(mining){
+  col=vec4(reveal(excavation(base,nor,shade)),1.-dissolve);return;
+ }
  if(indoor){
   vec3 q=floor(v*31.)/31.;
   float hearth=1.+.096*sin(t*7.8)+.066*sin(t*12.3+.9);
@@ -996,7 +1091,7 @@ precision highp float;
 in vec2 st;
 uniform sampler2D pic,deep,streetPlate,sunAir;
 uniform bool sunlit;
-uniform float roomLight;
+uniform float roomLight,doorShade;
 uniform sampler2D walkers;
 uniform ivec2 walkerGrid;
 out vec4 col;
@@ -1028,6 +1123,36 @@ vec3 mists(vec3 color,float dp){
  vec3 vapour=mix(vec3(.662,.781,.813),vec3(.971,.984,.926),cloud);
  return mix(color,vapour*mix(vec3(1.),vec3(.291,.429,.641),eve),min(.984,density+.29*(1.-smoothstep(-59.,-46.,p.x))+.14*smoothstep(64.,85.,p.x)));
 }
+// Integrate dust only along the visible part of a shaft of light.
+// Reconstruct the ray from the actual depth so a foreground prop occludes it.
+vec3 pitAir(vec3 c,float depth){
+ if(region.y>.98||depth>149.)return c;
+ vec2 plane=(st-.5)*lens*vec2(res.x/res.y,1.);
+ vec2 across=vec2(-right.y,right.x);
+ vec3 eyePos=vec3(cam.xz+across*angle.y*reach,cam.y+reach*angle.x);
+ vec3 ray=vec3((right*plane.x-across*plane.y*angle.x)/reach-across*angle.y,
+               plane.y*angle.y/reach-angle.x);
+ float up=clamp((eyePos.z-5.72)/max(.161,-ray.z),0.,depth);
+ float down=min(depth,(eyePos.z+.5)/max(.161,-ray.z));
+ if(down<=up)return c;
+ float mist=0.,dust=0.;
+ for(int j=0;j<5;j++){
+  float k=(float(j)+.5)*.2;
+  vec3 a=eyePos+ray*mix(up,down,k);
+  vec2 p=a.xy+vec2(.573,-.178)*a.z;
+  vec2 shaft=vec2(-15.62,-2.14);
+  if(p.x>6.)shaft=vec2(9.7,-1.77);
+  else if(p.x> -9.)shaft=p.y>6.?vec2(1.43,11.41):vec2(-1.44,-.822);
+  vec2 d=(p-shaft)*vec2(.563,.357);
+  float g=max(0.,1.-dot(d,d)*.348);
+  float slit=.26+.74*cloudNoise(vec2(p.x*3.59+p.y*.93,p.y*.24+t*.046));
+  mist+=g*g*slit;
+  dust+=max(0.,1.-.194*dot(a.xy-vec2(-.54,-18.93),a.xy-vec2(-.54,-18.93)))*
+    (1.-smoothstep(.58,2.35,a.z))*cloudNoise(a.xy*1.627+vec2(.235*t,a.z-t*.149));
+ }
+ float volume=min(1.,(down-up)*.148)*(1.-region.y);
+ return c+volume*(vec3(.039,.061,.079)*mist+vec3(.078,.056,.037)*dust);
+}
 float streaks(vec2 p,float speed){
  p.x-=.29*p.y;
  p.y+=t*speed;
@@ -1040,6 +1165,7 @@ float streaks(vec2 p,float speed){
 // Shade the town beyond the open facade. World and room projections
 // meet at the threshold. No translated screen-space character layer.
 vec3 thresholdLight(vec3 color,float depth){
+ color*=1.-doorShade;
  if(roomLight<=0.)return color;
  // Once inside, only the actual room geometry is visible. Do not sample
  // the frozen street or retain a vignette under the floor.
@@ -1085,6 +1211,12 @@ void main(){
  }
  if(indoor){
   vec2 a=2.*st-1.;
+  if(mining){
+   bloom*=.85;
+   clr=pitAir(clr,dp);
+   clr=mix(clr,clr*vec3(1.073,1.046,1.011),smoothstep(.294,.758,clr.r));
+   clr*=1.-.153*nearField*(1.-region.y);
+  }
   vec3 outColor=(clr+bloom*.074)*clamp(1.063-.202*dot(a,a),.56,1.);
   col=vec4(thresholdLight(outColor+vec3(.012,.005,.019),dp),1.);return;
  }

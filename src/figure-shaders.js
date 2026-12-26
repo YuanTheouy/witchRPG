@@ -162,7 +162,10 @@ void main(){
   float rim=(1.-smoothstep(.04,.53,dot(N,toEye)))*smoothstep(.02,.69,nd);
   c+=vec3(.213,.159,.068)*rim*lit*(1.-eve)*(1.-rain)*(1.-flurry)*(1.-region.y);
  }
- if(indoor){
+ if(mining){
+  c=c*vec3(1.055,.956,.944)+vec3(.093,.062,.025)*max(0.,N.y);
+  c-=.56*max(c-.887,vec3(0.));
+ }else if(indoor){
   float fire=1./(1.+.23*dot(p.xz-vec2(5.05,-3.38),p.xz-vec2(5.05,-3.38)));
   c=c*vec3(1.045,.927,.86)+vec3(.225,.104,.026)*fire;
   c-=.58*max(c-.842,vec3(0.));

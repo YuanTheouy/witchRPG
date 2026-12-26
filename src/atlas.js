@@ -7,7 +7,7 @@ function townController(plan){
  let high=year===.5,cover=+high,stamp=0,turn=0,fast=false,manual=false;
  let arrival=null;
  const notes={
-  '矿洞':'矿洞还没打通。等挖穿圣山，涨雾时也能往南走。',
+  '矿洞':'今日照常出矿。沿轨道进山，南线仍在施工。',
   '农田':'魔女能催熟庄稼。封山前，镇民要把粮仓装满。',
   '近海渔港':'浮标外是海雾。渔船只在近岸下网。'
  };
@@ -179,6 +179,7 @@ function townController(plan){
  $('reverse').onclick=()=>{manual=!manual;hideHint()};
  refresh();
  return {plan,nav,tick,update,name,follow,go,travel,tide,reset,toggle,
+  atMine(x,z){turn=1;manual=false;fast=false;arrival=null;trail=[[x,z]];pull=0},
   get active(){return active},get zoom(){return curve(pull,0,1)},get cover(){return cover},
   get high(){return high},get speed(){return fast?6.45:3.8},
   get heading(){return Math.PI*curve(turn,0,1)},

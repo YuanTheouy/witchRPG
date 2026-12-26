@@ -30,6 +30,7 @@ const parts = {
   ATLASCSS: 'atlas.css',
   SIGHT: 'sight.js',
   TAVERN: 'tavern.js',
+  MINE: 'mine.js',
   ENGINE: 'engine.js',
 };
 const atlases = {

@@ -70,6 +70,11 @@ __ATLASCSS__
  <button id="season" title="预览另一个雾季（G）"><i></i><span>退雾期 · 南路可通</span></button>
  <div id="dispatch" role="status" hidden></div>
 </div>
+<button id="mineDoor" hidden title="沿轨道进入矿洞（E）"><svg viewBox="0 0 24 24"><path d="M2 21V10l5-7h10l5 7v11ZM7 21V11l3-4h4l3 4v10"/></svg>进入矿洞</button>
+<button id="mineMap" hidden title="矿洞地图（M）"><svg viewBox="0 0 24 24"><path d="M2 5l6-3 8 3 6-3v17l-6 3-8-3-6 3zM8 2v17m8-14v17"/></svg><span>矿洞地图</span></button>
+<button id="mineExit" hidden title="沿原路走回北矿口（Esc）"><svg viewBox="0 0 24 24"><path d="M9 8l-5 5 5 5m-5-5h16V5"/></svg>返回小镇</button>
+<div id="mineTalk" role="status" hidden><b></b><span></span></div>
+<div id="minePins" hidden><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><polyline id="mineCourse" fill="none" stroke="#fff1a9" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 6" vector-effect="non-scaling-stroke"/></svg><i id="mineHere"></i></div>
 <button id="innDoor" hidden title="走到门前，进入酒馆"><svg viewBox="0 0 24 24"><path d="M4 7h12v13H4zM16 9h4v7h-4M8 10v7m4-7v7M4 7a2.7 2.7 0 0 1 3-4q3-4 6 0a3 3 0 0 1 3 4"/></svg>酒馆</button>
 <button id="innExit" hidden title="走到门口离开（Esc）"><svg viewBox="0 0 24 24"><path d="M9 8l-5 5 5 5m-5-5h16V5"/></svg>回到街上</button>
 <div id="innText" role="status" hidden><b>掌柜</b>麦饼刚出炉，壁炉旁还有空位。</div>
@@ -121,6 +126,7 @@ __TOWN__
 __ATLAS__
 __SIGHT__
 __TAVERN__
+__MINE__
 __ENGINE__
 __ENCOUNTER__
 __SQUAD__

@@ -190,6 +190,7 @@ function drawFigures(target,pass){
   state.anchor[1]+=(f.jump||0)+(f.lift||0);
   state.anchor[3]*=1-(f.fade||0);
   state.mood[3]+=f.lean||0;
+  if(f.grip)state.hands[1]=f.grip;
   state.turn[2]+=f.nod||0;
   state.mood[0]=Math.max(state.mood[0],f.flinch||0);
   for(const key of ['anchor','turn','motion','mood','gait','hands'])G.uniform4fv(loc(shader,key),state[key]);

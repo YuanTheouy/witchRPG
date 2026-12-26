@@ -260,7 +260,7 @@ const taproom=(()=>{
  }
  return {prepare(){hall??=makeTavern()},roomCenter,light,streetPlate,stepHeightAt,spacing,request,doorAt,insideClick,key,update,advanceCross,ui,
   cancel(){pending=null;$('innText').hidden=true},
-  captureAnchor,door,
+  captureAnchor,door,pin,
   get backdrop(){return backdrop},
   get locked(){return !!cross},
   get open(){
@@ -523,9 +523,9 @@ function makeTavern(){
  return tavernFloor(room,ao,fire,patrons,obstacles)
 }
 
-function tavernFloor(room,ao,fire,patrons,obstacles){
- const free=(x,z)=>Math.abs(x)<7.28&&z> -4.442&&z<4.748&&
-  !obstacles.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d);
+function tavernFloor(room,ao,fire,patrons,obstacles,walkable){
+ const free=walkable||((x,z)=>Math.abs(x)<7.28&&z> -4.442&&z<4.748&&
+  !obstacles.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d));
  const plan={free,onDeck:()=>false,roads:()=>1.3};
  const nav=valleyRoutes(plan);
  let trail=[];

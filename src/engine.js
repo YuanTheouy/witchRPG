@@ -43,7 +43,14 @@ function setCamera(f){
   eye=mix(eye,.58,map);lead*=1-map;
   scale=mix(scale,Math.max(89,131*can.height/can.width)/lens,map)
  }
- if(realm?.indoor){
+ if(realm?.mine){
+  const angle=mix(mix(.838,.543,f),1.397,map),turn=-.207*(1-f)*(1-map);
+  rightX=Math.cos(turn);rightZ=-Math.sin(turn);
+  tilt=Math.sin(angle);rise=Math.cos(angle);
+  lead=mix(1.67,2.14,f)*(1-map);eye=.54;
+  scale=mix(mix(.913,.681,f),Math.max(49,52*can.height/can.width)/lens,map);
+  reach=1/mix(1/mix(48,24.7,f),1/93,map)
+ }else if(realm?.indoor){
   // Project the outside sill first, using this frame's actual zoom and yaw.
   // The cutaway has its own lens for each view, with the same azimuth.
   taproom.captureAnchor();
@@ -54,6 +61,10 @@ function setCamera(f){
  }
 }
 function cameraCenter(){
+ if(realm?.mine){
+  const ahead=lead*clamp(lens/10.5,.32,1);
+  return [mix(lookX+rightZ*ahead,0,realm.zoom),mix(lookZ-rightX*ahead,-2.6,realm.zoom)]
+ }
  return realm?.indoor?taproom.roomCenter():streetCenter(lookX,lookZ)
 }
 function streetCenter(x,z){
@@ -140,6 +151,7 @@ function valid(x,z){
  return true
 }
 function goTo(x,z){
+ mineGate.cancel();
  taproom.cancel();
  approach=null;
  endPat();
@@ -152,6 +164,7 @@ function goTo(x,z){
  aim=ok?[[x,z]]:[[a,0],[x,0],[x,z]]
 }
 function advance(){
+ if(mineGate.locked){mineGate.advance();return}
  if(taproom.locked){taproom.advanceCross();return}
  if(fight){advanceDuel();advanceWeather(dt);eve=mix(eve,blue?1:0,1-Math.exp(-dt*3.3));animateFigures();return}
  if(realm)realm.tick();
@@ -159,7 +172,7 @@ function advance(){
  let dx=key('ArrowRight','KeyD')-key('ArrowLeft','KeyA'),dz=key('ArrowDown','KeyS')-key('ArrowUp','KeyW');
  if(realm&&realm.heading>1.571&&!realm.active){dx=-dx;dz=-dz}
  const p=player,spd=(movingKeys.has('ShiftLeft')?6.6:realm?.speed??3.8)*dt;p.moving=false;
- if(dx||dz){taproom.cancel();aim=null;approach=null;if(pat||time-spinStart<2.66)endPat()}
+ if(dx||dz){mineGate.cancel();taproom.cancel();aim=null;approach=null;if(pat||time-spinStart<2.66)endPat()}
  else if(aim){dx=aim[0][0]-p.x;dz=aim[0][1]-p.z}
  let d=Math.hypot(dx,dz);
  if(d>.001){
@@ -179,7 +192,7 @@ function advance(){
   let f=townies[i],side=i===0?1:-1;
   if(pat?.friend===f){f.moving=false;continue}
   let tx=clamp(p.x+partySpacing*side,-19,19),tz=Math.abs(tx)<6?.1*side:clamp(p.z*.62+.21*side,-1.22,1.44);
-  if(realm)[tx,tz]=realm.follow(f,i,p.x+side*taproom.spacing(p.x,p.z),p.z+side*.142);
+  if(realm)[tx,tz]=realm.follow(f,i,p.x+side*(realm.mine?partySpacing:taproom.spacing(p.x,p.z)),p.z+side*.142);
   else if(blocks.size)[tx,tz]=followTarget(f,i,tx,tz);
   let a=tx-f.x,b=tz-f.z,r=Math.hypot(a,b);
   f.moving=r>(blocks.size ? .001 : .024);
@@ -213,7 +226,8 @@ function advance(){
   if(enabledDuel()&&!aim&&!pat&&spinStart<time-2.66&&Math.abs(player.x-guards.a.x)<3.9)enterDuel();
   approach=null
  }
- taproom.update()
+ if(!realm?.mine)taproom.update();
+ mineGate.update()
 }
 let shadows,sparks;
 function animate(){
@@ -289,6 +303,9 @@ function params(p,b,pass){
  G.uniform1i(loc(p,'pass'),pass);
  const indoor=!!realm?.indoor;
  G.uniform1i(loc(p,'indoor'),+indoor);
+ G.uniform1i(loc(p,'mining'),+!!realm?.mine);
+ if(p===post)G.uniform1f(loc(p,'doorShade'),mineGate.fade);
+ if(realm?.mine&&p===scene&&pass===0)G.uniform4fv(loc(p,'pitLamps[0]'),realm.lightData);
  G.uniform1f(loc(p,'swing'),taproom.open);
  G.uniform3f(loc(p,'region'),+(!!realm&&!indoor),realm?.zoom||0,realm?.cover||0);
  // The room's actors are in a different coordinate system. Focus the
@@ -314,9 +331,12 @@ function params(p,b,pass){
 
 function props(mainPass=false){
  if(realm?.indoor){
+  if(realm.mine&&mainPass&&realm.zoom<.6)prepareSight();
   draw(realm.room);
+  if(realm.mine)draw(realm.machinery);
   if(mainPass){
    overFigures(false);
+   if(occlusion.collect)finishSight();
    G.depthMask(false);G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
    draw(realm.ao);draw(shadows);
    G.disable(G.BLEND);G.depthMask(true)
@@ -417,7 +437,8 @@ function render(){
  renderWorld();
  drawDuel();
  if(realm)realm.update();
- taproom.ui();
+ if(!realm?.mine)taproom.ui();
+ mineGate.ui();
 }
 function frame(ms){
  if(!mtime)mtime=ms;
@@ -459,11 +480,11 @@ $('bar').addEventListener('click',e=>{if(e.detail>0)e.target.closest('button')?.
 can.addEventListener('pointermove',e=>{
  if(fight)return;
  if(pat&&pat.pointer===e.pointerId){strokeHead(e);return}
- if(!editing&&e.pointerType!=='touch')can.style.cursor=headAt(e)||enemyAt(e)||taproom.doorAt(e)||realm?.indoor&&taproom.insideClick(e)?'pointer':''
+ if(!editing&&e.pointerType!=='touch')can.style.cursor=headAt(e)||enemyAt(e)||mineGate.pick(e)||taproom.doorAt(e)||realm?.indoor&&!realm.mine&&taproom.insideClick(e)?'pointer':''
 });
 for(const event of ['pointerup','pointercancel','lostpointercapture'])can.addEventListener(event,finishStroke);
 can.addEventListener('pointerdown',e=>{
- if(editing||fight||taproom.locked||e.button!==0)return;
+ if(editing||fight||taproom.locked||mineGate.locked||e.button!==0)return;
  if(realm?.active){
   if(realm.zoom<.98)return;
   const r=can.getBoundingClientRect(),u=(e.clientX-r.left-r.width*.5)/r.height,v=(e.clientY-r.top-r.height*.5)/r.height;
@@ -473,8 +494,10 @@ can.addEventListener('pointerdown',e=>{
  }
  const friend=headAt(e);
  if(friend){startPat(friend,e);can.focus();return}
+ const action=mineGate.pick(e);
+ if(action){mineGate.act(action);return}
  if(taproom.doorAt(e)){taproom.request('enter');return}
- if(realm?.indoor){
+ if(realm?.indoor&&!realm.mine){
   const action=taproom.insideClick(e);
   if(action){taproom.request(action);return}
  }
@@ -511,7 +534,7 @@ can.addEventListener('pointerdown',e=>{
  }
  goTo(x,z);hideHint();can.focus()
 });
-can.addEventListener('wheel',e=>{e.preventDefault();if(fight||taproom.locked)return;tgtLens=clamp(tgtLens*Math.exp(clamp(e.deltaY,-130,130)*.00165),portraitLens,17.6);hideHint()},{passive:false});
+can.addEventListener('wheel',e=>{e.preventDefault();if(fight||taproom.locked||mineGate.locked||realm?.mine&&realm.active)return;tgtLens=clamp(tgtLens*Math.exp(clamp(e.deltaY,-130,130)*.00165),portraitLens,17.6);hideHint()},{passive:false});
 window.addEventListener('keydown',e=>{
  if(editing||e.metaKey||e.altKey||e.ctrlKey)return;
  if(!$('tools').hidden&&['Escape','KeyM','KeyE'].includes(e.code)){
@@ -520,7 +543,7 @@ window.addEventListener('keydown',e=>{
  }
  if(fight){duelKey(e);return}
  if(e.repeat&&['KeyE','Enter','Escape','KeyR'].includes(e.code))return;
- if(taproom.key(e.code)){e.preventDefault();return}
+ if(mineGate.key(e.code)||!realm?.mine&&taproom.key(e.code)){e.preventDefault();return}
  if(realm){
   if(e.code==='KeyM'||e.code==='Escape'&&realm.active){if(!e.repeat)realm.toggle(!realm.active);return}
   if(e.code==='KeyG'){if(!e.repeat)realm.tide();return}
@@ -583,12 +606,13 @@ tree.decode().then(()=>{
  world=makeMap(plan);if(plan){realm=townController(plan);taproom.prepare()}
  setCamera(blend);initLayout();
  if(!sceneData)setWeather(new URLSearchParams(location.search).get('weather')==='snow'?'snow':'clear',true);
+ if(plan)mineGate.init();
  dimensions();
  addEventListener('resize',()=>{
   // Resizing clears the drawing buffer, even if the next clock tick
   // is skipped. Repaint the current crossing without advancing it.
   dimensions();
-  if(taproom.locked)render()
+  if(taproom.locked||mineGate.locked)render()
  });
  if(realm)setCamera(1);
  render();$('msg').style.display='none';window.ready=true;window.dispatchEvent(new Event('scene-ready'));setTimeout(hideHint,4600);requestAnimationFrame(frame)
