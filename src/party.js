@@ -160,6 +160,11 @@ function readRoster(value){
 }
 function dressFigure(i,item,model){
  heights[i]=item?.height??originalHeights[i];
+ return uploadFigure(i,item,model)
+}
+// A resident with ceremonial dress owns a separate mesh. It must not
+// replace the same slot's field gear, movement scale or workshop preset.
+function uploadFigure(i,item,model){
  const m=model||{vao:G.createVertexArray(),vertex:G.createBuffer(),index:G.createBuffer()};
  const {points,faces}=makeFigure(i,item);
  G.bindVertexArray(m.vao);
@@ -186,7 +191,8 @@ function drawFigures(target,pass){
  for(const f of cast()){
   if(f.gone)continue;
   const member=f===player||f===townies[0]||f===townies[1];
-  const model=figures[f.style],state=figurePose(f);
+  const model=f.manorMesh||figures[f.style];
+  const state=figurePose(f);
   state.anchor[1]+=(f.jump||0)+(f.lift||0);
   state.anchor[3]*=1-(f.fade||0);
   state.mood[3]+=f.lean||0;

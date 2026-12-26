@@ -144,18 +144,27 @@ function landmarks(plan,frustum,batch){
   }
   for(const s of [-1,1])beam([31+.141*s,3.321,-25.938],[31-.141*s,3.587,-25.938],.044,gold,3);
   arch(31,-26.102,1,2.217,1.785,dark,ivory,.288);
-  for(let j=-4;j<=4;j++){
-   const h=1.702+Math.sqrt(1.117-j*j*.0557);
-   box(31+j*.236,.5*h,-26.034,.172,h,.133,oak,TIMBER)
-  }
-  for(const y of [.54,1.35])box(31,y,-25.95,2.25,.132,.078,iron,3);
-  // Gate ironwork, central seam, latch and nail heads.
-  box(31,1.167,-25.937,.066,2.351,.083,iron,3);
+  // The two gate leaves carry their own hinges. The backing remains
+  // dark behind them as they swing out over the stone threshold.
   for(const side of [-1,1]){
-   for(const b of [.54,1.35])for(let i=1;i<5;i++)box(31+side*i*.219,b,-25.901,.044,.044,.046,gold,3);
+   const hinge=geo.length;
+   for(let j=0;j<5;j++){
+    const dx=(j+.5)*.215,h=1.762+Math.sqrt(1.172-dx*dx);
+    box(31+dx*side,.5*h,-26.034,.209,h,.133,mul(oak,.89+.092*(j%3)),TIMBER)
+   }
+   for(const y of [.54,1.35]){
+    box(31+side*.55,y,-25.95,1.071,.132,.078,iron,3);
+    for(let i=1;i<5;i++)box(31+side*i*.219,y,-25.901,.044,.044,.046,gold,3)
+   }
+   box(31+side*.022,1.245,-25.937,.044,2.49,.083,iron,3);
    box(31+side*.164,1.023,-25.968,.143,.256,.137,iron,3);
-   box(31+side*.164,1.035,-25.874,.079,.088,.076,gold,3)
+   box(31+side*.164,1.035,-25.874,.079,.088,.076,gold,3);
+   for(let i=hinge;i<geo.length;i+=12){
+    geo[i+8]+=side<0?200:300;geo[i+6]=31+side*1.083;geo[i+7]=-26.013
+   }
   }
+  box(31,.0335,-25.32,2.922,.067,1.28,granite,STONE);
+  box(31,.105,-25.509,2.918,.082,.921,ivory,STONE);
   for(const s of [-1,1]){
    for(let j=0;j<8;j++){
     const u=31+s*(2.61+j*.39);

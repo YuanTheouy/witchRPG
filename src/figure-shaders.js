@@ -165,6 +165,11 @@ void main(){
  if(mining){
   c=c*vec3(1.055,.956,.944)+vec3(.093,.062,.025)*max(0.,N.y);
   c-=.56*max(c-.887,vec3(0.));
+ }else if(manor){
+  float side=1./(1.+dot(p.xz-vec2(sign(p.x)*2.68,-1.71),p.xz-vec2(sign(p.x)*2.68,-1.71)));
+  c*=vec3(1.017,.952,.984);
+  c+=vec3(.13,.069,.024)*side+vec3(.036,.075,.125)*max(0.,N.y);
+  c-=.61*max(c-.857,vec3(0.));
  }else if(indoor){
   float fire=1./(1.+.23*dot(p.xz-vec2(5.05,-3.38),p.xz-vec2(5.05,-3.38)));
   c=c*vec3(1.045,.927,.86)+vec3(.225,.104,.026)*fire;

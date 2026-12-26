@@ -1,6 +1,7 @@
 const sharedGL=`
 uniform vec3 cam;
-uniform bool indoor,mining;
+uniform bool indoor,mining,manor;
+uniform vec2 sill,innSill;
 uniform float swing;
 // x = full valley, y = chart camera, z = flood of western mist
 uniform vec3 region;
@@ -140,8 +141,9 @@ void main(){
   v.y*=1.-.632*press;
  }
  if(id>=100){
-  id-=100;
-  float angle=swing*1.39;
+  float side=id>=300?-1.:1.;
+  id=id%100;
+  float angle=distance(sill,uv)<1.32?side*swing*1.39:0.;
   mat2 rot=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
   v.xz=uv+rot*(v.xz-uv);
   n.xz=rot*n.xz;
@@ -200,7 +202,6 @@ uniform bool customMap,scatter,softPaths;
 uniform vec3 keyColor;
 uniform int lightCount;
 uniform vec3 streetLamps[12];
-uniform vec2 sill;
 `+sharedGL+`
 float h(vec2 a){
  vec3 p=fract(vec3(a.xyx)*vec3(.1031,.11369,.13787));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);
@@ -553,6 +554,105 @@ vec3 excavation(vec3 base,vec3 N,float shade){
  float farAir=smoothstep(3.6,15.8,-along(v-cam))*(1.-region.y);
  return mix(color,vec3(.105,.163,.248),farAir*.53);
 }
+// Inlaid basalt, a woven aisle runner, cool leaded lights and warm wax.
+// All patterns, including the reflected panes, are anchored in the hall.
+vec3 audienceHall(vec3 base,vec3 N,float shade){
+ vec3 q=floor(v*42.)/42.;
+ vec2 p=q.xz;
+ float grain=h(q.xy+q.z);
+ if(id==56){
+  float glass=.904+.14*grain+.132*noise(q.xy*6.);
+  return base*glass*vec3(.946,.919,.965);
+ }
+ if(id==58)return base*(1.14+.065*sin(9.*t+v.x));
+ if(id==59){
+  float contour=noise(p*vec2(2.82,4.01))+.206*noise(p*6.86);
+  base*=.763+.181*contour+.13*grain;
+  if(fract(contour*5.43)<.115)base*=.802;
+ }
+ if(id==53){
+  vec2 f=p*1.241;
+  vec2 axis=abs(fract(f)-.5);
+  float seam=max(axis.x,axis.y);
+  float alt=mod(dot(floor(f),vec2(1.)),2.);
+  float stone=noise(p*2.36)+.344*noise(p*9.78);
+  base=mix(vec3(.276,.273,.354),vec3(.527,.485,.469),.196+.347*alt+.34*stone);
+  base*=.859+.139*grain+.105*h(floor(f));
+  if(seam>.472)base*=.527;
+  else if(seam>.441)base*=1.186;
+  float star=1.-axis.x-axis.y;
+  if(star<.112)base=vec3(.713,.531,.286);
+  float trim=abs(abs(p.x)-1.893);
+  if(trim<.144||abs(p.y-3.751)<.137){
+   base=vec3(.146,.163,.221);
+   if(abs(trim-.109)<.019||abs(abs(p.y-3.751)-.108)<.019)base=vec3(.771,.553,.28);
+  }
+ }else if(id==54){
+  float x=abs(q.x),z=q.z;
+  vec3 gilt=vec3(.98,.676,.311),red=vec3(.729,.074,.156),deep=vec3(.301,.036,.089);
+  float edge=1.389-x;
+  float lozenge=abs(fract(z*1.683)-.5);
+  float d=x+abs(z-1.427)*.73;
+  float small=abs(fract(x*2.)-.5)+abs(fract(z*1.661)-.5);
+  base=mix(red,deep,.107+.208*x);
+  if(edge<.287){
+   base=deep;
+   if(edge<.044||abs(edge-.254)<.026||abs(edge-.146)+.211*lozenge<.074)base=gilt;
+  }else if(abs(edge-.374)<.022)base=gilt;
+  else if(d<.981){
+   base=mix(deep,vec3(.103,.211,.323),step(d,.705));
+   if(abs(d-.891)<.039||abs(d-.731)<.021||abs(d-.544)<.051||d<.123||x*.385+abs(z-1.427)<.061||x+.287*abs(z-1.427)<.061)base=gilt;
+  }else if(small<.146)base=mix(red,gilt,.38);
+  base*=.796+.21*grain+.103*noise(p*7.);
+ }else if(id==57){
+  base*=.846+.239*grain+.156*sin(26.*q.x);
+ }else if(id==37){
+  base*=mix(vec3(1.),painted(vec2(1.,0.),uv),.36)*(.838+.229*noise(vec2(q.x+q.z,q.y)*vec2(2.84,16.44))+.099*grain);
+ }
+ float facing=max(0.,dot(N,sunDir()));
+ float occ=.429+.571*shade;
+ vec3 illumination=vec3(.299,.294,.41)+vec3(.485,.489,.534)*(.349+.651*facing)*occ;
+ float warm=0.;
+ for(int i=0;i<10;i++){
+  float s=mod(float(i),2.)*2.-1.;
+  vec3 source=i<2?vec3(1.61*s,2.06,-3.11):i<4?vec3(s*2.68,1.748,-1.71):
+   i<6?vec3(6.50*s,1.536,1.68):i<8?vec3(4.97+s*1.43,1.22,-1.42):
+   i==8?vec3(-5.61,1.29,-1.08):vec3(0.,1.139,4.917);
+  vec3 ray=source-v;
+  float d=dot(ray,ray);
+  float light=(.618+.429*max(0.,dot(N,ray)*inversesqrt(d+.016)))*max(0.,1.-d*.076);
+  warm+=light*(i<6?1.06:.69)/(.611+d*.694);
+ }
+ warm*=.984+.021*sin(7.33*t)+.015*sin(11.851*t+v.x);
+ illumination+=vec3(1.394,.722,.229)*warm;
+ float window=exp(-.31*(q.z+4.782)*(q.z+4.782));
+ illumination+=vec3(.127,.294,.516)*window;
+ // Thin pools of blue light from the lancets, offset from the candles.
+ vec2 k=p+q.y*vec2(.461,1.14);
+ k.x+=.369*(k.y+4.704);
+ float crossbar=abs(k.x)-4.;
+ vec2 lane=abs(fract(vec2(crossbar,k.y*.634)+.5)-.5);
+ float windowCast=(1.-smoothstep(.723,1.334,abs(crossbar)))*(1.-smoothstep(.93,2.68,abs(k.y+1.357)));
+ windowCast*=.228+.772*smoothstep(.016,.079,min(lane.x,lane.y));
+ illumination+=vec3(.261,.465,.722)*windowCast*max(0.,N.y);
+ float screen=smoothstep(5.74,8.682,abs(v.x));
+ float lip=smoothstep(3.44,6.04,v.z);
+ illumination*=1.-.453*screen-.38*lip*(1.-screen);
+ vec3 color=base*illumination;
+ if(id==55){
+  vec3 view=normalize(vec3(-right.y*angle.y,angle.x,right.x*angle.y));
+  float gleam=pow(max(0.,dot(N,normalize(view+sunDir()))),9.);
+  color=base*(.7*illumination+vec3(.107,.082,.079));
+  color+=vec3(.438,.316,.173)*gleam;
+ }
+ if(id==53){
+  float gloss=.286+.621*noise(p*2.061)+.099*grain;
+  float wick=exp(-8.*pow(abs(abs(p.x)-2.68),2.))*exp(-.29*abs(p.y+.17));
+  color+=gloss*(vec3(.324,.182,.064)*wick+vec3(.092,.213,.366)*windowCast);
+ }
+ color-=.796*max(color-.728,vec3(0.));
+ return mix(color,vec3(.218,.236,.338),.107*smoothstep(2.,9.3,-along(v-cam)+2.));
+}
 vec3 reveal(vec3 tint){
  if(dissolve<=0.)return tint;
  return mix(tint,texelFetch(behind,ivec2(gl_FragCoord.xy),0).rgb,dissolve);
@@ -866,6 +966,9 @@ void main(){
   w=mix(w,vec3(.924,.96,.833),min(1.,foam*(.53+.31*shade))*(1.-.7*eve));
   col=vec4(w,1.);return;
  }
+ if(manor){
+  col=vec4(reveal(audienceHall(base,nor,shade)),1.-dissolve);return;
+ }
  if(mining){
   col=vec4(reveal(excavation(base,nor,shade)),1.-dissolve);return;
  }
@@ -992,7 +1095,7 @@ void main(){
  vec3 tint=base*lighting;
  if(id==27){
   float glint=step(.67,fract((uv.x-uv.y*.724)*4.05));
-  float hearth=1.-smoothstep(2.2,3.4,length(v.xz-sill));
+  float hearth=1.-smoothstep(2.2,3.4,length(v.xz-innSill));
   float paneLight=mix(.415,.679+.087*noise(floor(v.xy*8.)),hearth*step(.5,region.x));
   tint=mix(base*vec3(.88,.969,1.12)+vec3(.117,.128,.103)*glint,
     vec3(1.347,.916,.492)+vec3(.186,.148,.082)*glint,mix(paneLight,1.,lampLevel));
@@ -1007,7 +1110,7 @@ void main(){
   float seed=h(floor(lead));
   float edge=min(min(p.x,p.y),min(1.-p.x,1.-p.y));
   float reveal=.518+.482*smoothstep(0.,.136,edge);
-  float hearth=1.-smoothstep(2.6,3.65,length(v.xz-sill));
+  float hearth=1.-smoothstep(2.6,3.65,length(v.xz-innSill));
   float room=region.x>.5?hearth:.58;
   float warmth=.295+.422*room+.128*sin(floor(v.y*.79)*3.89);
   float fade=smoothstep(12.,31.,lens);

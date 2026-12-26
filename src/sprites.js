@@ -312,7 +312,25 @@ function makeFigure(slot,profile=wardrobe[slot]){
     [x*.892,1.275,-.407,.127,.12],[x*.7,1.564,-.294,.041,.027]])
   }
  }
- if(pin===MOON){
+ if(profile?.circlet){
+  // The circlet bends with the head. A split mantle falls from the
+  // shoulders and leaves the brooch visible in the front silhouette.
+  rings(HEAD,gold,BRASS,28,[[0,1.635,-.04,.455,.468],[0,1.699,-.04,.424,.441],
+   [0,1.746,-.04,.417,.437]]);
+  for(let i=0;i<8;i++){
+   const a=tau*i/8,x=.392*sin(a),z=.397*cos(a)-.031;
+   rings(HEAD,gold,BRASS,7,[[x,1.694,z,.092,.087],[x,1.787,z,.061,.063],[x,1.908+.061*(i%2===0),z,.002,.003]]);
+   oval(HEAD,bow,x*1.08,1.757,z*1.14,.041,.06,.04,0,BRASS)
+  }
+  oval(HEAD,'72d4db',0,1.701,.438,.055,.069,.039,0,BRASS);
+  both(s=>{
+   oval(BODY,bow,s*.239,.598,-.111,.202,.394,.232,s*.271);
+   oval(BODY,'f6e6cb',s*.224,.787,.122,.196,.093,.176,-s*.379);
+   thread(BODY,gold,.025,[[s*.25,.812,.248],[s*.149,.741,.302],[0,.712,.326]],BRASS)
+  });
+  oval(BODY,gold,0,.691,.317,.076,.099,.053,0,BRASS);
+  oval(BODY,'329aae',0,.698,.367,.042,.056,.023,0,BRASS)
+ }else if(pin===MOON){
   // Off-centre crescent and a tiny gold drop, with a clear round crown.
   const path=[];
   for(let i=0;i<=16;i++){

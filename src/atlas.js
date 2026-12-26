@@ -11,7 +11,7 @@ function townController(plan){
   '农田':'魔女能催熟庄稼。封山前，镇民要把粮仓装满。',
   '近海渔港':'浮标外是海雾。渔船只在近岸下网。'
  };
- let active=qs.get('map')==='1',pull=+active,trail=[[0,0]];
+ let active=qs.get('map')==='1'&&qs.get('manor')!=='1',pull=+active,trail=[[0,0]];
  const riseAt=phase=>curve(-Math.cos(phase*2*Math.PI),.15,.57);
  const season=$('season'),chart=$('chart'),labels=$('labels');
  // Symbols follow place names so adding or reordering a pin can't change its meaning.

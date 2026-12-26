@@ -34,7 +34,13 @@ function setCamera(f){
  // Interpolate perspective strength rather than camera distance.
  reach=1/mix(1/overview.reach,1/street.reach,f);
  lead=mix(overview.lead,street.lead,f);
- eye=mix(overview.eye,street.eye,f)+cameraLift+falls*1.73;
+ // The wide view of the keep also frames the high rose window across
+ // the sill. Use the exterior projection for all three pairs of feet.
+ lead+=1.51*frame*curve(falls,1.,1.83);
+ // The castle's skyline lift puts the door below the screen at portrait
+ // zoom. Ease that lift with the same lens curve as its wide framing.
+ const skyline=1-curve(falls,1.,1.83)*(1-curve(lens,6.6,14.66));
+ eye=mix(overview.eye,street.eye,f)+cameraLift+falls*1.73*skyline;
  lead*=1-.51*pass-.53*Math.min(farm,1);
  reach*=1+frame*.61;
  scale=mix(overview.scale,street.scale,f)*(1+frame*.876);
@@ -54,10 +60,10 @@ function setCamera(f){
   // Project the outside sill first, using this frame's actual zoom and yaw.
   // The cutaway has its own lens for each view, with the same azimuth.
   taproom.captureAnchor();
-  const roomPitch=mix(.615,.475,f);
+  const roomPitch=realm.manor?mix(.731,.569,f):mix(.615,.475,f);
   tilt=Math.sin(roomPitch);rise=Math.cos(roomPitch);
   reach=1/mix(1/53,1/26,f);
-  lead=0;eye=.48;scale=mix(.975,.804,f)
+  lead=0;eye=.48;scale=realm.manor?mix(1.017,.851,f)*(1+.133*frame):mix(.975,.804,f)
  }
 }
 function cameraCenter(){
@@ -304,6 +310,7 @@ function params(p,b,pass){
  const indoor=!!realm?.indoor;
  G.uniform1i(loc(p,'indoor'),+indoor);
  G.uniform1i(loc(p,'mining'),+!!realm?.mine);
+ G.uniform1i(loc(p,'manor'),+!!realm?.manor);
  if(p===post)G.uniform1f(loc(p,'doorShade'),mineGate.fade);
  if(realm?.mine&&p===scene&&pass===0)G.uniform4fv(loc(p,'pitLamps[0]'),realm.lightData);
  G.uniform1f(loc(p,'swing'),taproom.open);
@@ -322,6 +329,7 @@ function params(p,b,pass){
    G.uniform2f(loc(p,'footfall[2]'),townies[1].x,townies[1].z)
   }
   G.uniform2fv(loc(p,'sill'),taproom.door);
+  G.uniform2fv(loc(p,'innSill'),taproom.innSill);
   if(realm&&!indoor)bind(p,'surface',6,world.surface);
   bind(p,'leaves',8,texLeaves);bind(p,'sod',9,texSod);
   bind(p,'behind',7,through);bind(p,'plants',1,texPlants);bind(p,'mat',2,texMat);
@@ -331,7 +339,7 @@ function params(p,b,pass){
 
 function props(mainPass=false){
  if(realm?.indoor){
-  if(realm.mine&&mainPass&&realm.zoom<.6)prepareSight();
+  if(mainPass&&(realm.manor&&!taproom.locked||realm.mine&&realm.zoom<.6))prepareSight();
   draw(realm.room);
   if(realm.mine)draw(realm.machinery);
   if(mainPass){
@@ -603,16 +611,19 @@ tree.decode().then(()=>{
  dummyDepth=tex(null,1,1,true,true);G.texParameteri(G.TEXTURE_2D,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);
  depth=fb(2048,2048,true);setCamera(0);
  const plan=!sceneData&&!portraitStage?valleyPlan():null;
- world=makeMap(plan);if(plan){realm=townController(plan);taproom.prepare()}
+ world=makeMap(plan);if(plan){realm=townController(plan);taproom.prepare(uploadFigure)}
  setCamera(blend);initLayout();
  if(!sceneData)setWeather(new URLSearchParams(location.search).get('weather')==='snow'?'snow':'clear',true);
- if(plan)mineGate.init();
+ if(plan){
+  if(new URLSearchParams(location.search).get('manor')==='1')taproom.previewManor();
+  else mineGate.init()
+ }
  dimensions();
  addEventListener('resize',()=>{
   // Resizing clears the drawing buffer, even if the next clock tick
   // is skipped. Repaint the current crossing without advancing it.
   dimensions();
-  if(taproom.locked||mineGate.locked)render()
+  if(realm?.manor||taproom.locked||mineGate.locked)render()
  });
  if(realm)setCamera(1);
  render();$('msg').style.display='none';window.ready=true;window.dispatchEvent(new Event('scene-ready'));setTimeout(hideHint,4600);requestAnimationFrame(frame)
