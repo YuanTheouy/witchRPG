@@ -39,11 +39,14 @@ function setCamera(f){
  const chapelFront=realm?.chapel||(!realm?.indoor&&lookZ>0&&(realm?.framing||0)>0);
  const highFront=chapelFront?curve(realm?.framing||0,0,.624):curve(falls,1.,1.83);
  lead+=frame*(chapelFront?6.351:1.51*highFront);
+ const cottageView=realm?.cottage?1:realm?.cottageView||0;
+ const porchView=cottageView*curve(lens,6.6,14.66);
+ lead+=porchView*1.951;
  const skyline=1-highFront*(1-curve(lens,6.6,14.66));
- eye=mix(overview.eye,street.eye,f)+cameraLift+falls*1.73*skyline;
+ eye=mix(overview.eye,street.eye,f)+cameraLift+falls*1.73*skyline+porchView*1.393;
  lead*=1-.51*pass-.53*Math.min(farm,1);
- reach*=1+frame*.61;
- scale=mix(overview.scale,street.scale,f)*(1+frame*.876);
+ reach*=1+frame*.61+porchView*.136;
+ scale=mix(overview.scale,street.scale,f)*(1+frame*.876+porchView*.146);
  if(map){
   reach=1/mix(1/reach,1/111,map);
   eye=mix(eye,.58,map);lead*=1-map;
@@ -60,10 +63,10 @@ function setCamera(f){
   // Project the outside sill first, using this frame's actual zoom and yaw.
   // The cutaway has its own lens for each view, with the same azimuth.
   taproom.captureAnchor();
-  const roomPitch=realm.chapel?mix(.732,.534,f):realm.manor?mix(.731,.569,f):mix(.615,.475,f);
+  const roomPitch=realm.cottage?mix(.743,.556,f):realm.chapel?mix(.732,.534,f):realm.manor?mix(.731,.569,f):mix(.615,.475,f);
   tilt=Math.sin(roomPitch);rise=Math.cos(roomPitch);
   reach=1/mix(1/53,1/26,f);
-  lead=0;eye=.48;scale=realm.chapel?mix(1.041,.947,f)*(1+.203*frame):realm.manor?mix(1.017,.851,f)*(1+.133*frame):mix(.975,.804,f)
+  lead=0;eye=.48;scale=realm.cottage?mix(1.018,.993,f):realm.chapel?mix(1.041,.947,f)*(1+.203*frame):realm.manor?mix(1.017,.851,f)*(1+.133*frame):mix(.975,.804,f)
  }
 }
 function cameraCenter(){
@@ -311,6 +314,8 @@ function params(p,b,pass){
  G.uniform1i(loc(p,'indoor'),+indoor);
  G.uniform1i(loc(p,'mining'),+!!realm?.mine);
  G.uniform1i(loc(p,'manor'),+!!realm?.manor);
+ G.uniform1i(loc(p,'cottage'),+!!realm?.cottage);
+ G.uniform1f(loc(p,'ripeness'),realm?.cottage?realm.growth():0);
  G.uniform1i(loc(p,'chapel'),+!!realm?.chapel);
  G.uniform1f(loc(p,'votive'),realm?.chapel?realm.votive():0);
  G.uniform1f(loc(p,'doorNormal'),taproom.normal);
@@ -619,7 +624,8 @@ tree.decode().then(()=>{
  if(!sceneData)setWeather(new URLSearchParams(location.search).get('weather')==='snow'?'snow':'clear',true);
  if(plan){
   const params=new URLSearchParams(location.search);
-  if(params.get('chapel')==='1')taproom.preview('chapel');
+  if(params.get('cottage')==='1')taproom.preview('cottage');
+  else if(params.get('chapel')==='1')taproom.preview('chapel');
   else if(params.get('manor')==='1')taproom.preview('manor');
   else mineGate.init()
  }

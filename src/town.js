@@ -282,7 +282,7 @@ function buildTown(plan,bridge){
   const fir=rand()<(forest?.7:.304)?1:rand()>.292?0:2;
   const inPass=z>19&&Math.abs(x-plan.south(z))<4.4;
   const tone=.781+.229*rand();
-  if(x> -18&&x<3&&z> -26.51&&z< -20.9)continue;
+  if(x> -28.16&&x<3&&z> -33.64&&z< -9)continue;
   tree(inPass?1:fir,x,z,inPass?size*.56:size,tone)
  }
  // Plant in drifts around moisture, trunks and field margins. Each clump

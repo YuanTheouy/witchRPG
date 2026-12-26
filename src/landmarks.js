@@ -308,7 +308,137 @@ function landmarks(plan,frustum,batch){
   for(const y of [.331,.864])box(cart,y,24.94,1.18,.074,1.49,iron,3);
   for(let j=0;j<9;j++)frustum(cart-.35+.35*(j%3),24.51+.418*Math.floor(j/3),.856,.22+.15*Math.sin(j*2),.264,.03,5,granite,3)
  }
- for(const [x,z,w,h,px,pz,build] of [[31,-26,6.7,8.2,31,-22.5,castle],[20.5,22.12,2.49,5.71,20.5,19.81,chapel],[-11.5,26.1,2.53,3.78,-11.5,23.32,mine]]){
+ // A single crooked cap, with a dormer over the door. The shape is
+ // legible from the atlas while the gold seams catch light at street level.
+ function cottage(){
+  const {x,z}=cottageSite,sides=[-1,1],front=[0,0,1],cz=z-2.06;
+  const plum=[.391,.302,.555],slate=[.224,.185,.362],brass=[.936,.579,.215];
+  const mint=[.181,.485,.426],berry=[.775,.35,.665],leaf=[.272,.456,.183];
+  const wood=(a,b,c,w,h,d,t=umber)=>box(a,b,c,w,h,d,t,TIMBER);
+  const rod=(a,b,w,c=umber,id=TIMBER)=>beam(a,b,w,c,id);
+  box(x,.34,cz,6.17,.67,4.18,granite,STONE);
+  box(x,1.633,cz,6.01,2.08,4.06,ivory,LIMEWASH);
+  for(const h of [.616,2.389,2.571])wood(x,h,cz,6.21,.132,4.207);
+  for(const f of sides){
+   for(const i of [-1,0,1]){
+    wood(x+f*2.98,1.58,cz+i*1.967,.183,2.042,.196);
+    if(i)rod([x+f*3.013,.67,cz+i*1.94],[x+f*3.013,2.419,cz],.111)
+   }
+   for(const a of [1.078,2.746])wood(x+f*a,1.56,z,.124,1.916,.142);
+   // Projecting oriel windows with open shutters and herb boxes.
+   const u=x+f*1.942;
+   wood(u,1.502,z+.056,1.321,1.382,.404);
+   for(const b of sides){
+    box(u+b*.324,1.529,z+.268,.576,1.097,.063,mul(glass,.813),LEADED);
+    box(u+b*.811,1.47,z+.139,.29,1.082,.146,mint,SHUTTER);
+    for(const v of [1.17,1.858])wood(u+b*.811,v,z+.222,.316,.062,.06);
+    rod([u+b*.77,2.166,z+.51],[u+b*.55,2.405,z-.009],.094);
+    rod([u+b*.483,.591,z+.027],[u+b*.483,.918,z+.584],.093)
+   }
+   wood(u,1.496,z+.316,1.271,.054,.057);
+   quad([u-.864,2.115,z+.614],[u+.864,2.115,z+.614],[u+.864,2.482,z-.05],[u-.864,2.482,z-.05],
+    [0,.875,.484],plum,ROOF,[0,0,1.728,.753]);
+   wood(u,2.098,z+.594,1.754,.083,.113);
+   wood(u,.865,z+.392,1.514,.231,.426,oak);
+   wood(u,.973,z+.396,1.581,.071,.476);
+   for(let i=0;i<16;i++){
+    const a=u-.682+.091*i,c=z+.381+.082*Math.cos(i*13.6),b=.956+.093*Math.sin(i*1.79);
+    frustum(a,c,b,.173,.041,.122,5,i%2?leaf:mint,3);
+    frustum(a,c,b+.164,.061+.086*(i%3),.082,.027,5,i%3?berry:ivory,3)
+   }
+  }
+  // A flared brim and narrowing courses. Carry UV height up the slope.
+  const sections=[[2.53,3.644,2.71,0],[2.716,3.28,2.432,0],[3.37,2.43,1.757,-.057],
+   [4.151,1.592,1.177,-.193],[5.025,.813,.654,-.269],[5.788,.417,.369,-.138],
+   [6.219,.217,.189,.328],[6.395,.018,.016,.903]];
+  const loop=[[-.73,1],[.73,1],[1,.61],[1,-.61],[.73,-1],[-.73,-1],[-1,-.61],[-1,.61]];
+  const pt=(i,j)=>{
+   const [h,w,d,u]=sections[i],[a,b]=loop[(j+8)%8];return [x+u+w*a,h,cz+d*b]
+  };
+  for(let j=0;j<8;j++){
+   const a=pt(0,j),b=pt(0,j+1);
+   rod(a,b,.183,umber);rod(plus(a,[0,.083,0]),plus(b,[0,.083,0]),.046,brass,3);
+   tri(a,b,[x,2.507,cz],[0,-1,0],umber,3);
+   let v=0;
+   for(let i=0;i<sections.length-1;i++){
+    const l=pt(i,j),r=pt(i,j+1),p=pt(i+1,j+1),q=pt(i+1,j);
+    const dx=r[0]-l[0],dz=r[2]-l[2],dy=q[1]-l[1];
+    const normal=unit([-dz*dy,dz*(q[0]-l[0])-dx*(q[2]-l[2]),dx*dy]);
+    const w=Math.hypot(dx,dz),h=Math.hypot(q[0]-l[0],dy,q[2]-l[2]);
+    quad(l,r,p,q,normal,i===3?slate:plum,ROOF,[0,-v-h,w,-v]);
+    rod(l,q,i<3?.078:.05,i<4?slate:brass,3);
+    if(i===3||i===4)rod(l,r,.051,brass,3);
+    v+=h
+   }
+  }
+  // Crescent and pendant star.
+  const moon=(a,b,c,r)=>{
+   const p=(i,d)=>[a+Math.cos((.283+i*.1195)*pi)*r*d[0]+d[1]*r,b+Math.sin((.283+i*.1195)*pi)*r,c];
+   for(let i=0;i<12;i++)quad(p(i,[1,0]),p(i+1,[1,0]),p(i+1,[.692,.194]),p(i,[.692,.194]),front,gold,11);
+   box(a+r*.329,b,c,.086*r,.501*r,.04,gold,11);box(a+r*.329,b,c,.361*r,.078*r,.04,gold,11)
+  };
+  rod([x+.829,6.316,cz],[x+.829,6.988,cz],.047,iron,3);
+  moon(x+.86,7.053,cz+.027,.424);
+  // Chimney and two copper bands.
+  const cx=x-2.182;
+  box(cx,3.461,cz-.223,.693,2.66,.697,granite,STONE);
+  for(const h of [3.711,4.52,4.793])box(cx,h,cz-.223,.858,.132,.836,h<4?copper:chalk,STONE);
+  for(const f of sides)frustum(cx+f*.164,cz-.223,4.841,.36,.154,.132,9,umber,3);
+  // Front gable. A small round light echoes the large window inside.
+  const peak=[x,4.059,z+.793],win=(i,r)=>[x+Math.cos(tau*i/20)*r,3.043+Math.sin(tau*i/20)*r,z+.819];
+  tri([x-1.49,2.38,z+.781],[x+1.49,2.38,z+.781],peak,front,ivory,LIMEWASH);
+  for(const f of sides){
+   const a=[x+f*1.701,2.292,z+.904],b=[x,4.218,z+.904];
+   quad(a,b,plus(b,[0,0,-2.229]),plus(a,[0,0,-2.229]),unit([1.926*f,1.701,0]),slate,ROOF,[0,0,2.621,2.229]);
+   rod(a,b,.193);rod(plus(a,[0,0,.105]),plus(b,[0,0,.105]),.044,brass,3);
+   wood(x+f*1.165,1.277,z+.725,.146,2.51,.152);
+   box(x+f*1.165,.233,z+.725,.239,.466,.247,chalk,STONE);
+   rod([x+f*1.16,1.821,z+.733],[x+f*.66,2.448,z+.733],.106);
+   const a0=x+f*1.156;
+   box(a0,1.853,z+.926,.178,.353,.191,glass,11);
+   for(const h of [1.65,2.042])box(a0,h,z+.926,.271,.074,.259,iron,3);
+   frustum(a0,z+.926,2.064,.124,.178,.05,6,brass,3)
+  }
+  for(let i=0;i<20;i++){
+   tri(win(i,.48),win(i+1,.48),win(0,0),front,glass,11);
+   rod(win(i,.48),win(i+1,.48),.121);
+   rod(win(i,.401),win(i+1,.401),.031,brass,3)
+  }
+  for(const i of [0,5])rod(plus(win(i,.426),[0,0,.019]),plus(win(i+10,.426),[0,0,.019]),.049);
+  wood(x,2.427,z+.767,3.175,.149,.14);
+  arch(x,z+.097,1,1.61,1.361,dark,chalk,.145);
+  for(const side of sides){
+   const start=geo.length;
+   for(let i=0;i<5;i++){
+    const a=.079+i*.157,h=1.35+Math.sqrt(.794**2-a*a);
+    wood(x+side*a,h/2,z+.159,.151,h,.095,i%2?oak:mul(oak,.872))
+   }
+   for(const h of [.519,1.451]){
+    box(x+side*.479,h,z+.219,.615,.065,.049,iron,3);
+    for(const a of [.234,.656])box(x+side*a,h,z+.254,.044,.044,.03,gold,3)
+   }
+   box(x+side*.132,.979,z+.249,.09,.121,.08,gold,3);
+   for(let i=start;i<geo.length;i+=12){geo[i+8]+=side<0?200:300;geo[i+6]=x+side*.79;geo[i+7]=z+.16}
+  }
+  // Wild herbs and small red caps on either side of the stoop.
+  const rng=plantRandom(x,z);
+  for(const f of sides)for(let j=0;j<31;j++){
+   const a=x+f*(1.391+1.65*rng()),v=z+.277+.543*rng(),h=.156+.301*rng();
+   for(const k of sides){
+    const u=a+.093*k;
+    rod([a,0,v],[u,h,v+.069],.041,k>0?leaf:mint,3);
+    frustum(u,v+.069,h,.069+rng()*.161,.063,.012,6,j%4?berry:ivory,3)
+   }
+   if(j%6===0){
+    frustum(a,v+.374,0,.179,.06,.04,7,chalk,3);
+    frustum(a,v+.374,.175,.116,.145,.037,8,wine,3)
+   }
+  }
+  box(x,.032,z+.744,2.25,.064,1.26,granite,STONE);
+  box(x,.102,z+.533,2.26,.076,.946,chalk,STONE)
+ }
+ for(const [x,z,w,h,px,pz,build] of [
+  [cottageSite.x,cottageSite.z,3.22,7.48,...cottageSite.pin,cottage],[31,-26,6.7,8.2,31,-22.5,castle],[20.5,22.12,2.49,5.71,20.5,19.81,chapel],[-11.5,26.1,2.53,3.78,-11.5,23.32,mine]]){
   entrances.push([x,z,w,h,px,pz]);batch(x,z,12,()=>sceneryPiece(build))
  }
  plan.block(-11.5+2.277,24.94,.726,.844);
@@ -432,7 +562,7 @@ function gardens(plan,frustum,batch){
  for(const plot of plan.plots){
   const {l,r,b,t,keeper,stone}=plot;
   const x=(l+r)/2,z=(b+t)/2,w=r-l,d=t-b;
-  batch(x,z,8,()=>{
+  batch(x,z,Math.hypot(w,d)*.5+1.34,()=>{
    // Keep the centres of the drills aligned with the ridges in paving().
    // Stagger adjacent rows along the furrow, never across the walking lane.
    const pitch=.606,rows=Math.ceil(d/.271);

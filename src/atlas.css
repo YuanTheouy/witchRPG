@@ -30,6 +30,15 @@
 #north{right:3%;bottom:4%;text-align:center;color:#ffe2a6;font-size:16px}
 #north svg{display:block;width:clamp(48px,6vw,106px);filter:drop-shadow(0 1px 3px #0b2736)}
 #ocean{right:4.5%;top:34%;writing-mode:vertical-rl;font-size:clamp(21px,2.2vw,34px);letter-spacing:.55em;color:#f5ffff}
+/* Clear the next label when the two north fields share a short edge. */
+@media(min-width:1021px) and (min-height:576px) and (max-height:850px){
+ .pin[data-site=魔女小屋]{margin-left:-1.26em}
+ .pin[data-site=农田]{margin-left:1.32em}
+}
+@media(max-width:1260px),(max-height:575px){
+ .pin[data-site=魔女小屋]{margin-left:-13px}
+ .pin[data-site=农田]{margin-left:15px}
+}
 @media(max-width:1020px),(max-height:575px){
  .pin{font-size:13px;min-height:29px;padding:4px 6px;gap:4px}
  #chart{font-size:15px;padding:6px 11px;min-height:38px}
@@ -55,7 +64,8 @@
  .pin[data-site=南行小路],.pin[data-site=迷雾森林]{margin-left:-10px}
 }
 @media(max-width:369px){
- .pin[data-site=农田]{margin-top:15px;margin-left:-6px}
+ .pin[data-site=农田]{margin-top:15px;margin-left:13px}
+ .pin[data-site=魔女小屋]{margin-left:-15px;margin-top:3px}
 }
 @media(max-aspect-ratio:1/1){
  #chart{top:max(var(--top),calc(25dvh - 19.68vw - 32px));right:5vw}

@@ -29,6 +29,7 @@ const parts = {
   ATLAS: 'atlas.js',
   ATLASCSS: 'atlas.css',
   SIGHT: 'sight.js',
+  COTTAGE: 'cottage.js',
   CHAPEL: 'chapel.js',
   MANOR: 'manor.js',
   TAVERN: 'tavern.js',

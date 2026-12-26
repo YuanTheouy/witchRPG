@@ -8,10 +8,11 @@ function townController(plan){
  let arrival=null;
  const notes={
   '矿洞':'今日照常出矿。沿轨道进山，南线仍在施工。',
+  '魔女小屋':'穿过麦田，找屋尖上那弯金色的月亮。',
   '农田':'魔女能催熟庄稼。封山前，镇民要把粮仓装满。',
   '近海渔港':'浮标外是海雾。渔船只在近岸下网。'
  };
- let active=qs.get('map')==='1'&&qs.get('manor')!=='1'&&qs.get('chapel')!=='1',pull=+active,trail=[[0,0]];
+ let active=qs.get('map')==='1'&&qs.get('manor')!=='1'&&qs.get('chapel')!=='1'&&qs.get('cottage')!=='1',pull=+active,trail=[[0,0]];
  const riseAt=phase=>curve(-Math.cos(phase*2*Math.PI),.15,.57);
  const season=$('season'),chart=$('chart'),labels=$('labels');
  // Symbols follow place names so adding or reordering a pin can't change its meaning.
@@ -28,6 +29,7 @@ function townController(plan){
   领主城堡:'M2 21V6h5v7h10V6h5v15Zm7-8V6l3-4 3 4v7m-5 8v-4h4v4',
   矿洞:'M2 21v-9l5-8h10l5 8v9ZM7 21v-8l3-4h4l3 4v8',
   小教堂:'M12 1v7M9 4h6M2 15l10-7 10 7M5 13v8h14v-8m-9 8v-5h4v5',
+  魔女小屋:witchDoorIcon,
   农田:'M12 22V6m0 8Q4 14 4 7q8 0 8 7Zm0 5q8 0 8-8-8 1-8 8Zm0-10Q8 5 12 1q4 4 0 8Z',
   南行小路:'M3 21q15-8 6-11T12 3m5 0q-11 4-3 6t6 12ZM13 14l-2 2'
  };
@@ -110,7 +112,8 @@ function townController(plan){
   if(x>16&&x<24&&z>17.85)return '小教堂';
   if(x>23&&z>19)return '南田';
   if(x>22&&z< -19.6)return '领主城堡';
-  if(x> -21&&x<4&&z< -23.5)return '北郊农田';
+  if(Math.abs(x-cottageSite.x)<3.66&&z> -25.49&&z< -16.95)return '魔女小屋';
+  if(plan.inPlot(x,z,.12)&&z<0||x> -28&&x<4&&z< -10)return '北郊农田';
   if(z>16.52&&x> -10&&x<15)return '圣山脚下';
   if(x< -26)return '迷雾森林';
   if(x>32&&z< -6&&z> -16)return '入海口';
@@ -194,8 +197,11 @@ function townController(plan){
    const chapel=curve(lookZ,14,19)*curve(lookX,12,18)*(1-curve(lookX,22,26));
    return keep*1.25+chapel*.624
   },
+  get cottageView(){
+   return curve(-lookZ,9,15)*(1-curve(-lookZ,23,30))*(1-curve(Math.abs(lookX-cottageSite.x),2.6,9.4))
+  },
   get farm(){
-   const north=curve(-lookZ,21,27)*(1-curve(Math.abs(lookX+7),4,13));
+   const north=curve(-lookZ,21,27)*(1-curve(Math.abs(lookX+7),15.1,23));
    // The southern pass rises immediately behind both fields. Ease into
    // the higher sight line well before entering the wheat, without yaw.
    const south=curve(lookZ,13,29)*curve(lookX,18,25)*(1-curve(lookX,37,44));

@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const assert=require('node:assert/strict');
 const read=name=>fs.readFileSync(path.join(__dirname,'src',name),'utf8');
 const common=read('index.html').split('let seed=')[1].split('// Scene assets')[0];
-const code=['map','scenery','valley','sight','chapel','manor','tavern'].map(n=>read(n+'.js')).join('\n');
+const code=['map','scenery','valley','sight','cottage','chapel','manor','tavern'].map(n=>read(n+'.js')).join('\n');
 const engine=read('engine.js');
 const camera=engine.split('function shader(')[0]+engine.slice(engine.indexOf('function foot('),engine.indexOf('function valid('));
 const curve=(v,a,b)=>{const k=Math.min(1,Math.max(0,(v-a)/(b-a)));return k*k*(3-2*k)};
@@ -45,10 +45,17 @@ function test(){
  globalThis.time=0;
  assert.equal(church.votive(),0);assert.match(church.visits.wax.act(),/点亮/);
  time=1;assert.equal(church.votive(),1);assert.match(church.visits.wax.act(),/还亮/);
- for(const room of [r,hall,church])checkInterior(room);
+ const hut=makeCottage();
+ assert(hut.indoor&&hut.cottage&&hut.room.count>3000&&hut.ao.count>0);
+ for(const p of [[0,-3.96],[-4,-2],[4,-1.3],[-4,2],[4,3.6],[6,0]])assert(!hut.plan.free(...p));
+ assert.equal(hut.growth(),0);assert.match(hut.visits.sprout.act(),/抽出/);
+ time+=2;assert.equal(hut.growth(),1);assert.match(hut.visits.sprout.act(),/留种/);
+ for(const room of [r,hall,church,hut])checkInterior(room);
  function checkInterior(room){
- const manor=!!room.manor,chapel=!!room.chapel,normal=chapel?-1:1;
- const places=chapel?
+ const cottage=!!room.cottage,manor=!!room.manor,chapel=!!room.chapel,normal=chapel?-1:1;
+ const places=cottage?
+  [[0,3.58],[0,4.45],...Object.values(room.visits).map(t=>t.walk),
+   [-2.45,3.62],[2.45,3.62],[-1.68,0],[1.68,0],[-2.38,-2.92],[2.22,-2.72]]:chapel?
   [[0,-3.58],[0,-4.45],...Object.values(room.visits).map(t=>t.walk),
    [-4.41,-3.7],[4.41,-3.7],[-2.46,-.72],[2.46,-.72],[-2.46,-2.28],[2.46,-2.28],[4.41,1.38],[-4.41,1.38]]:manor?
   [[0,3.58],[0,4.45],...Object.values(room.visits).map(t=>t.walk),[-6.1,1.16],[6.1,1.18],
@@ -63,14 +70,14 @@ function test(){
   assert(Math.hypot(x-dest[0],z-dest[1])<.01,JSON.stringify({from,dest,x,z}));
   pairs++
  }
- console.log('Sight lines in both directions, full interior mesh and',pairs,chapel?'chapel routes OK':manor?'manor routes OK':'tavern routes OK');
+ console.log('Sight lines in both directions, full interior mesh and',pairs,cottage?'cottage routes OK':chapel?'chapel routes OK':manor?'manor routes OK':'tavern routes OK');
  // Run the real camera and collision plans. Every frame belongs to exactly
  // one floor. A transfer may change both together once, on the door step.
  const noop=()=>{};
  const [,houseX,houseZ,h,[,porch]]=streetHouses[0];
- const doorX=chapel?20.5:manor?31:houseX-.401*h/5.42,front=chapel?20.72:manor?-24.31:porch;
+ const doorX=cottage?cottageSite.x:chapel?20.5:manor?31:houseX-.401*h/5.42,front=cottage?cottageSite.outside[1]:chapel?20.72:manor?-24.31:porch;
  const plan=valleyPlan(),nav=valleyRoutes(plan);
- const town={plan,clear:nav.clear,heading:chapel?Math.PI:0,farm:chapel?.26602424:0,fallsView:chapel?1:manor?1.83:0,
+ const town={plan,cottageView:+cottage,clear:nav.clear,heading:chapel?Math.PI:0,farm:chapel?.26602424:0,fallsView:chapel?1:manor?1.83:0,
   framing:chapel?.624:manor?1.25:0,name:()=>'street',zoom:0};
  const members=[0,1,-1].map(i=>({x:doorX+i*.71,z:front,step:0,dir:2}));
  Object.assign(globalThis,{
@@ -121,7 +128,7 @@ function test(){
    if(taproom.open>.96)open=true;
    for(const [x,z,y] of after){
     assert(realm.plan.free(x,z),[action,frames,x,z]);
-    assert(y>=.02&&y<=(manor||chapel?.17:.15))
+    assert(y>=.02&&y<=(manor||chapel||cottage?.17:.15))
    }
    if(old!==realm){
     transfers++;
@@ -132,7 +139,7 @@ function test(){
      assert(error<.003,[action,i,error])
     });
     assert.equal(!!realm.indoor,!out);
-    if(manor||chapel)assert(Math.abs(feet()[0][1])<.43,"offscreen transfer "+feet()[0][1]);
+    if(manor||chapel||cottage)assert(Math.abs(feet()[0][1])<.43,"offscreen transfer "+feet()[0][1]);
     const porch=out?after:before,rug=out?before:after;
     assert( Math.abs(porch[0][0]-doorX)<.01 && porch[0][2]>.13 );
     assert(normal*rug[0][1]>4.26&&rug[0][2]===.042);
@@ -166,7 +173,7 @@ function test(){
   assert.equal(streetView,street);
   equal([blend,lens,tgtLens,rightX,rightZ],[+street,distance,distance,...facing]);
   assert(street?tilt<.56:tilt>.56);
-  assert(realm.indoor&&!!realm.chapel===chapel&&!!realm.manor===manor);visited??=realm;assert.equal(realm,visited);
+  assert(realm.indoor&&!!realm.cottage===cottage&&!!realm.chapel===chapel&&!!realm.manor===manor);visited??=realm;assert.equal(realm,visited);
   // Even with a new target after a resize, never redraw an idle street.
   globalThis.through={};
   taproom.streetPlate(()=>assert.fail('redrew street inside the tavern'));

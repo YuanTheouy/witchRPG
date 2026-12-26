@@ -1,7 +1,7 @@
 const sharedGL=`
 uniform vec3 cam;
-uniform bool indoor,mining,manor,chapel;
-uniform float votive,doorNormal;
+uniform bool indoor,mining,manor,chapel,cottage;
+uniform float votive,doorNormal,ripeness;
 uniform vec2 sill,innSill;
 uniform float swing;
 // x = full valley, y = chart camera, z = flood of western mist
@@ -124,6 +124,7 @@ void tallGrass(){
 void main(){
  if(pass==7){tallGrass();return;}
  id=int(uvKind.z+.1);n=norm;v=pos;c=tint;uv=uvKind.xy;
+ if(id==64)v.y=1.439+(pos.y-1.439)*(.227+.773*ripeness);
  if(id==WHEAT){
   vec2 root=tint.xz;
   c=vec3(1.,.979,.933)*tint.y;
@@ -753,6 +754,82 @@ vec3 chapelLight(vec3 base,vec3 N,float shade){
  color-=.873*max(color-.691,vec3(0.));
  return color;
 }
+// A slice of the surrounding landscape, behind the round window.
+vec3 meadowGlass(vec2 p,float grain){
+ float u=p.x,y=p.y-3.065;
+ vec3 sky=mix(vec3(1.51,1.187,.657),vec3(.447,.793,1.093),smoothstep(-.416,1.511,y));
+ float dist=length(vec2(u+.369,y-.386));
+ sky+=vec3(1.,.724,.339)*(.218/(.28+dist*dist)+.67*(1.-smoothstep(.29,.324,dist)));
+ float ridge=.19*sin(u*3.17)+.163*cos(u*6.77)+.326*noise(p*4.38);
+ if(y<ridge-.173)sky=mix(vec3(.253,.464,.492),sky,.432);
+ if(y<-.367+.107*sin(u*3.)+.13*noise(vec2(u*26.,0.)))sky=vec3(.269,.416,.302)+.182*grain;
+ if(y<-.568+.105*sin(u*2.41)+grain*.063)sky=vec3(1.26,.758,.224)*(.732+.462*grain);
+ vec3 moon=sky*vec3(.192,.284,.577);
+ if(dist<.321&&length(vec2(u+.479,y-.462))>.277)moon=vec3(1.312,1.166,.745);
+ if(y>.39&&grain>.994)moon+=.63;
+ return mix(sky,moon,eve)*(.932+.092*grain);
+}
+vec3 wovenMoon(vec2 p,float grain){
+ vec2 d=p-vec2(0.,.741);
+ float a=atan(d.y,d.x+.0001),r=length(d);
+ float petal=abs(fract(2.54648*a+.5)-.5);
+ float stitch=abs(fract(7.63944*a+.5)-.5);
+ vec3 gold=vec3(1.128,.796,.374),rose=vec3(.661,.258,.367);
+ vec3 cloth=mix(vec3(.187,.132,.307),vec3(.396,.203,.43),.36+.38*noise(p*1.72));
+ if(r>1.916&&r<2.33)cloth=mix(rose,cloth,.624);
+ if(abs(r-1.592)+petal*.74<.315)cloth=mix(rose,cloth,.43);
+ if(abs(r-2.134)+stitch*.351<.118||abs(abs(r-1.592)+petal*.74-.316)<.034||
+    abs(r-2.425)<.052||abs(r-2.334)<.025||abs(r-1.92)<.035||abs(r-1.172)<.024)cloth=gold;
+ if(length(d+vec2(.156,.087))<.937&&length(d+vec2(-.214,.202))>.844)cloth=gold;
+ vec2 star=abs(d-vec2(.467,-.076));
+ if(min(star.x*.5+star.y,star.y*.45+star.x)<.206)cloth=gold;
+ if(r<1.14&&grain>.995)cloth=gold;
+ return cloth*(.812+.273*grain);
+}
+vec3 cottageLight(vec3 base,vec3 N,float shade){
+ vec3 q=floor(v*48.)/48.;
+ float grain=h(q.xy+q.z);
+ if(id==62)return meadowGlass(q.xy,grain);
+ if(id==65){
+  vec2 d=q.xz-vec2(-3.938,-2.344);
+  float ring=.5+.5*cos(length(d)*32.-t*3.8+noise(d*5.+t*.3)*3.);
+  return mix(vec3(.025,.383,.417),vec3(.371,1.04,.797),.361*ring+.224*grain+.38*noise(d*6.-.27*t));
+ }
+ if(id==58)return base*(1.146+.072*sin(t*7.41+v.x));
+ if(id==56)return base*(.729+.239*grain);
+ if(id==63)base=wovenMoon(q.xz,grain);
+ if(id==37){
+  vec2 fibre=vec2(q.x+q.y,q.z+q.y);
+  base*=mix(vec3(1.),painted(vec2(1.,0.),uv),.572)*(.768+.26*noise(fibre*vec2(19.7,2.1))+.152*grain);
+ }else if(id==57)base*=.82+.17*grain+.121*cos(32.*q.x);
+ else if(id==3)base*=.856+.144*grain+.093*noise(q.xy*2.);
+ vec3 daylight=vec3(1.,.864,.614)*(1.-.846*eve);
+ float key=max(0.,dot(N,normalize(vec3(.529,.839,.31))));
+ vec3 light=vec3(.211,.198,.318)+vec3(.341,.331,.422)*(.44+.56*key)*(.55+.45*shade);
+ vec3 lamp=vec3(0.);
+ for(int i=0;i<7;i++){
+  vec3 s=i==0?vec3(-3.94,1.27,-2.344):i==1?vec3(-3.94,1.048,-3.21):
+   i==2?vec3(4.74,1.52,-1.21):i==3?vec3(-3.98,1.58,-.261):
+   i==4?vec3(3.15,1.51,3.57):vec3(i==5?1.56:-1.56,1.556,-3.417);
+  vec3 ray=s-v;
+  float k=i==0?.896:i==1?1.164:.561;
+  vec3 tint=i==0?vec3(.164,1.132,.894):vec3(1.182,.647,.263);
+  lamp+=tint*(k+.032*sin(t*6.+s.x))*(.592+.408*max(0.,dot(N,normalize(ray))))/(.472+dot(ray,ray));
+ }
+ light+=lamp;
+ vec2 ray=q.xz-vec2(0.,-3.757);
+ light+=daylight*(.381+.168*max(0.,N.y))/(1.+.159*dot(ray,ray));
+ // The round panes cast a slanting pool of light across rug and boards.
+ vec2 w=vec2(q.x-.326*(q.z+4.81),q.z*.585+q.y-.323);
+ float roundel=1.-smoothstep(1.511,1.856,length(w));
+ vec2 slat=abs(abs(w)-.628);
+ float lattice=smoothstep(.014,.112,min(slat.x,slat.y));
+ light+=daylight*(.101+.405*lattice)*roundel*max(0.,N.y);
+ vec3 tint=base*light+.046*lamp;
+ if(id==55)tint+=vec3(.521,.351,.149)*pow(max(0.,dot(N,normalize(vec3(.33,.781,.65)))),9.);
+ if(id==64)tint=mix(vec3(.261,.607,.222),base*vec3(1.23,1.12,.936),ripeness)*(.672+.343*grain+.179*key);
+ return tint-.816*max(tint-.786,vec3(0.));
+}
 vec3 reveal(vec3 tint){
  if(dissolve<=0.)return tint;
  return mix(tint,texelFetch(behind,ivec2(gl_FragCoord.xy),0).rgb,dissolve);
@@ -1065,6 +1142,9 @@ void main(){
   foam+=.59*(1.-smoothstep(.017,.062,abs(edge-.63)))*step(.57,swell);
   w=mix(w,vec3(.924,.96,.833),min(1.,foam*(.53+.31*shade))*(1.-.7*eve));
   col=vec4(w,1.);return;
+ }
+ if(cottage){
+  col=vec4(reveal(cottageLight(base,nor,shade)),1.-dissolve);return;
  }
  if(chapel){
   col=vec4(reveal(chapelLight(base,nor,shade)),1.-dissolve);return;
@@ -1416,7 +1496,7 @@ void main(){
   clr=mix(src,soft*.125,.91*amount);
  }
  if(indoor){
-  if(chapel)bloom*=.537;
+  if(chapel||cottage)bloom*=.537;
   vec2 a=2.*st-1.;
   if(mining){
    bloom*=.85;

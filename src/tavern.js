@@ -11,7 +11,9 @@ const taproom=(()=>{
  // Select the door before starting a walk. Keep it for the entire visit,
  // including the return projection where both interiors use local (0, 0).
  let site=inn;
- const landmarks=[chapel,keep];
+ const hut={...cottageSite};
+ const landmarks=[chapel,keep,hut];
+ const narrow=s=>s===chapel||s===hut;
  const nearby=()=>{
   for(const s of landmarks){
    if(Math.hypot(player.x-s.center[0],player.z-s.center[1])<11.9)return s
@@ -85,6 +87,7 @@ const taproom=(()=>{
  }
  function stepHeightAt(px,pz){
   // Heights of the two treads at each doorway, including the north-facing porch.
+  if(Math.abs(px-hut.x)<1.13&&pz>=hut.z+.114&&pz<=hut.z+1.374)return pz<=hut.z+1.006?.14:.064;
   if(Math.abs(px-20.5)<1.02&&pz>=21.06&&pz<=22.08)return pz>21.42?.132:.065;
   if(Math.abs(px-31)<1.46&&pz>=-25.96&&pz<=-24.68)return pz< -25.047?.146:.067;
   const width=Math.abs(px-inn.door[0])/unit,depth=(pz-z)/unit;
@@ -102,7 +105,7 @@ const taproom=(()=>{
   const side=i===0?0:i===1?1:-1;
   if(!room){
    // Keep all three pairs of boots on the upper stone tread.
-   const stagger=site===chapel?.158:site===inn?.214*unit:.214;
+   const stagger=narrow(site)?.158:site===inn?.214*unit:.214;
    return [site.door[0]+side*(site===keep?.765:.66),site.step+(i?site.sign*stagger:0)]
   }
   if(!i)return [0,rug*site.sign];
@@ -152,7 +155,7 @@ const taproom=(()=>{
   cross.arrived=true;
   $('camera').lastElementChild.textContent=streetView?'街景':'俯瞰';
   document.body.classList.toggle('indoors',!out);
-  $('locTitle').textContent=realm.chapel?'小教堂':realm.manor?'领主府':'北方小镇';
+  $('locTitle').textContent=realm.cottage?'魔女小屋':realm.chapel?'小教堂':realm.manor?'领主府':'北方小镇';
   $('locName').textContent=realm.name(player.x,player.z)
  }
  function request(action){
@@ -172,8 +175,8 @@ const taproom=(()=>{
     if(Math.abs(player.x-s.door[0])<.37&&s.sign*(player.z-s.outside[1])<=0){site=s;start()}
    }
    // Start before the longest running step would overshoot the sill.
-   if(realm?.indoor&&Math.abs(player.x)<(site===chapel?.52:1.05)&&
-     site.sign*player.z>(site===chapel?4.08:4.37)&&(movingKeys.has('ArrowDown')||movingKeys.has('KeyS')))start();
+   if(realm?.indoor&&Math.abs(player.x)<(narrow(site)?.52:1.05)&&
+     site.sign*player.z>(narrow(site)?4.08:4.37)&&(movingKeys.has('ArrowDown')||movingKeys.has('KeyS')))start();
    return
   }
   const {dest,path,action}=pending;
@@ -208,7 +211,7 @@ const taproom=(()=>{
    lookX=mix(c.focus[0],end[0],ease);lookZ=mix(c.focus[1],end[1],ease);
    // The south view also tilts above the fields. Sample it at the
    // landing before projecting the boots into the room.
-   if(site===chapel&&!c.out)setCamera(curve(blend,0,1));
+   if(narrow(site)&&!c.out)setCamera(curve(blend,0,1));
    if(c.elapsed>=c.cut){c.elapsed=c.cut;changeFloor()}
   }
   const sinceCut=c.elapsed-c.cut;
@@ -221,7 +224,7 @@ const taproom=(()=>{
     if(!i&&!c.out&&c.elapsed<.10){
      p.moving=false;p.dir=forward>0?0:2;return
     }
-    walkTo(p,x,i||site===chapel?z:forward>0?Math.max(z,p.z):Math.min(z,p.z),3.8,dt);
+    walkTo(p,x,i||narrow(site)?z:forward>0?Math.max(z,p.z):Math.min(z,p.z),3.8,dt);
     if(!p.moving)p.dir=forward>0?0:2
    }else{
     const side=i===0?0:i===1?1:-1;
@@ -253,7 +256,7 @@ const taproom=(()=>{
  }
  function doorAt(e){
   if(!visible())return false;
-  const s=nearby(),[x,z]=s.door,y=s===keep?1.28:s===chapel?.98:.7;
+  const s=nearby(),[x,z]=s.door,y=s===keep?1.28:narrow(s)?.98:.7;
   const r=can.getBoundingClientRect(),[a,b]=pin(x,y,z);
   const size=Math.abs(pin(x,y+(s===keep?1.188:.79),z)[1]-b)*r.height;
   return Math.abs(e.clientX-r.left-a*r.width)<Math.max(13,size*.91)&&
@@ -268,12 +271,12 @@ const taproom=(()=>{
    if(!text.hidden)text.classList.toggle('closeUp',lens<8)
   }else if(visible()&&pending?.action!=='enter'){
    const s=nearby(),[x,z]=s.door;
-   const [a,b]=pin(x,s===keep?2.96:s===chapel?2.31:1.85,z);
-   const label=s===chapel?'小教堂':s===keep?'领主府':'酒馆';
+   const [a,b]=pin(x,s===keep?2.96:narrow(s)?2.31:1.85,z);
+   const label=s===hut?'魔女小屋':s===chapel?'小教堂':s===keep?'领主府':'酒馆';
    if(entry.lastChild.textContent!==label){
     entry.lastChild.textContent=label;
     entry.title='走到门前，进入'+label;
-    entry.querySelector('path').setAttribute('d',s===chapel?'M12 1v7M9 4h6M2 15l10-7 10 7M5 13v8h14v-8m-9 8v-5h4v5':s===keep?'M3 21V4h4v4h3V3h4v5h3V4h4v17H3ZM10 21v-6l2-2 2 2v6':mug)
+    entry.querySelector('path').setAttribute('d',s===hut?witchDoorIcon:s===chapel?'M12 1v7M9 4h6M2 15l10-7 10 7M5 13v8h14v-8m-9 8v-5h4v5':s===keep?'M3 21V4h4v4h3V3h4v5h3V4h4v17H3ZM10 21v-6l2-2 2 2v6':mug)
    }
    if(a*can.clientWidth>45&&(1-a)*can.clientWidth>45&&b>.13&&b<.78){
     entry.hidden=false;entry.style.left=a*100+'%';entry.style.top=b*100+'%'
@@ -328,7 +331,7 @@ const taproom=(()=>{
   return ['KeyM','KeyG','KeyC','KeyT','KeyN','Digit1','Digit2','Digit3'].includes(code)
  }
  function preview(name){
-  site=name==='chapel'?chapel:keep;
+  site=name==='cottage'?hut:name==='chapel'?chapel:keep;
   if(site===chapel)realm.atSouthEntrance(...site.outside);
   [lookX,lookZ]=site.outside;
   start();changeFloor();
@@ -342,6 +345,7 @@ const taproom=(()=>{
   inn.hall??=makeTavern();
   keep.hall??=makeManor();
   chapel.hall??=makeChapel();
+  hut.hall??=makeCottage();
   if(upload)for(const hall of [keep.hall,chapel.hall]){
    for(const f of hall.patrons)if(f.costume)f.roomMesh??=upload(f.style,f.costume)
   }

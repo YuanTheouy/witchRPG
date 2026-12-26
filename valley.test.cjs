@@ -50,7 +50,15 @@ function test(){
  assert(south>north&&Math.abs(church-market)<2);
  assert(mx< -6&&mz>20&&mz<nav.gate);
  assert(plan.slope(mx,mz+6)>2);
- assert.equal(plan.fields.length,4);
+ assert.equal(plan.fields.length,10);
+ assert.equal(plan.fields.filter(([l,r,b,t])=>t<0).length,8);
+ assert(plan.homes.every(([,x,z])=>!(x<0&&z<0||x<7&&z< -23)));
+ assert.deepEqual(named('魔女小屋'),cottageSite.pin);
+ assert(!plan.free(cottageSite.x,cottageSite.z-2));
+ for(const high of [false,true]){
+  assert(nav.clear(...cottageSite.pin,...cottageSite.outside,high));
+  assert(nav.clear(...cottageSite.outside,cottageSite.x,cottageSite.step,high))
+ }
  for(const [l,r,b,t,crop] of plan.fields){
   assert.equal(crop,'wheat');
   const planted=wheat.filter(([x,z])=>x>l&&x<r&&z>b&&z<t);
