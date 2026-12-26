@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#163e3a"><title>西桥 · 魔女战术场</title>
+<style>@@CSS@@</style></head>
+<body>
+<header class="top"><div class="wrap flex">
+ <div class="brand"><svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 1 39 20 20 39 1 20ZM9 20h22M20 7v26M13 20l7-7 7 7-7 7Z"/><circle cx="20" cy="20" r="3" fill="currentColor"/></svg>
+ <div><h1>西桥 · 魔女战术场</h1><span class="en">WITCH RPG　/　WEST BRIDGE</span></div></div>
+ <div class="tools"><button data-c="help">规则</button><button data-c="book">技能册</button><button data-c="library">存取<span class="long">编成</span></button></div>
+</div></header>
+<main class="wrap">
+ <section class="field">
+ <div id="teams"></div>
+ <div id="board"></div>
+ <div id="readout" aria-live="polite"></div>
+ </section>
+ <section id="bar"></section>
+ <div id="tips"></div><section id="panel"></section>
+ <footer>西桥战术场　 /　 独立试玩版　 ·　仅在本机保存编成，与小镇进度分开。</footer>
+</main>
+<dialog id="modal"><div class="flex mhead"><h2 id="mtitle"></h2><button data-c="close" aria-label="关闭">✕</button></div><div id="mbody"></div></dialog>
+<div role="status" id="toast"></div>
+<script>
+@@ENGINE@@
+</script>
+<script>
+@@UI@@
+</script></body></html>
