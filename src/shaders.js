@@ -123,10 +123,21 @@ void main(){
  if(pass==7){tallGrass();return;}
  id=int(uvKind.z+.1);n=norm;v=pos;c=tint;uv=uvKind.xy;
  if(id==WHEAT){
-  float flex=1.-uv.y;
-  float wind=layer>2.5?windAt(pos.xz):0.;
+  vec2 root=tint.xz;
+  c=vec3(1.,.979,.933)*tint.y;
+  float flex=1.-uv.y,wind=layer>2.5?windAt(root):0.;
+  float press=0.;
+  vec2 part=vec2(0.);
+  for(int k=0;k<3;k++){
+   vec2 delta=root-footfall[k];
+   float proximity=1.-smoothstep(.05,1.08,dot(delta,delta));
+   part+=delta*proximity;
+   press=max(press,proximity);
+  }
   v.x+=flex*flex*(.049+(.041+.018*rain)*wind);
   v.z+=.016*flex*wind;
+  v.xz+=flex*part*vec2(.439,.154);
+  v.y*=1.-.632*press;
  }
  if(id>=100){
   id-=100;
@@ -272,9 +283,13 @@ vec3 paving(vec2 p,out float meadowMask){
   if(lane<d){street=u.yx-vec2(0.,x);d=lane;}
  }
  if(u.y< -10.)d=10.;
+ float tilled=0.;
  bool track=false;
  if(region.x>.5){
-  vec3 path=texture(surface,(u+vec2(64.,48.))/vec2(128.,96.)).rgb;
+  vec4 path=texture(surface,(u+vec2(64.,48.))/vec2(128.,96.));
+  // On flat ground, cultivated soil is the fractional alpha range.
+  // The mountain mask uses 1 and is shaded separately as rock.
+  tilled=path.a*1.244*(1.-smoothstep(.81,.995,path.a));
   d=1.75-2.*path.r;
   track=path.b>.5;
   if(u.x>41.&&path.g<.736&&path.r<.29){
@@ -288,6 +303,22 @@ vec3 paving(vec2 p,out float meadowMask){
  float clump=noise(u*.57)+.27*noise(u*1.33);
  float border=d+.246*(noise(u*2.)-.5)+.445*(strand-.5)+.38*(grass.g-.5);
  meadowMask=smoothstep(.591,1.04,border);
+ if(tilled>0.){
+  // Ground-level furrows fade into dry grass, then continuous meadow.
+  float grit=noise(u*5.63);
+  float coverage=smoothstep(.012,.97,tilled+.35*(strand-.5)+.19*(grit-.5));
+  // Draw the lighter crest and the shadowed channels on the ground
+  // itself. One period matches the planting pitch used by gardens().
+  float row=fract((u.x-.038*sin(.98*u.y))/.606+.094*(grit-.5));
+  float bank=smoothstep(.024,.384,min(row,1.-row));
+  float pebbles=h(floor(u*19.));
+  vec3 soil=mix(vec3(.537,.316,.191),vec3(.866,.564,.338),
+    .48*bank+.28*grit+.12*strand+.12*pebbles);
+  soil+=vec3(.131,.084,.046)*step(.935,pebbles);
+  vec3 straw=mix(meadow,vec3(.706,.568,.291),.63+.21*grit);
+  meadow=mix(meadow,straw,smoothstep(0.,.59,coverage));
+  meadow=mix(meadow,soil,smoothstep(.17,.827,coverage));
+ }
  if(border>1.13)return meadow;
  vec3 earth=mix(vec3(.513,.387,.246),vec3(.821,.69,.471),clump*.54+.34*strand);
  float fringe=smoothstep(.71,1.037,border);
@@ -448,7 +479,8 @@ void main(){
   float band=noise(v.xz*.836);
   base*=.895+.206*band;
   base+=vec3(.149,.145,.073)*smoothstep(.57,.91,v.y);
-  base*=mix(vec3(.63,.59,.52),vec3(1.116,1.094,1.09),smoothstep(.14,.94,v.y));
+  base*=mix(vec3(.731,.714,.579),vec3(1.116,1.094,1.09),smoothstep(.14,.94,v.y));
+  base=mix(vec3(.419,.388,.179),base,smoothstep(.0,.285,v.y));
  }
  float pigment=0.;
  if(id==BLADE||id==SPRIG||id==TWIG||id==NEEDLE){
@@ -1012,31 +1044,17 @@ vec3 thresholdLight(vec3 color,float depth){
  // Once inside, only the actual room geometry is visible. Do not sample
  // the frozen street or retain a vignette under the floor.
  if(indoor&&roomLight>=1.)return depth>149.?vec3(0.):color;
- // The figure buffer only protects the party's lighting. All characters
- // retain the depth and projection of the ground in the active scene.
- if(roomLight<1.){
-  ivec2 at=ivec2(st*vec2(walkerGrid));
-  if(texelFetch(walkers,at,0).a>.9)return color;
- }
- float edge=length((st-.5)*vec2(1.15,1.45));
- float dim=smoothstep(0.,.82,roomLight);
- float shade=clamp(1.-dim*(.71+.3*edge),.065,1.);
- vec3 town=indoor?texture(streetPlate,st).rgb:color;
- if(indoor&&dim>0.){
-  vec2 off=dim*vec2(res.y/270.)/res;
-  vec3 blur=texture(streetPlate,st+off*vec2(.5,1.)).rgb+texture(streetPlate,st-off*vec2(.5,1.)).rgb;
-  blur+=texture(streetPlate,st+off*vec2(1.,-.5)).rgb+texture(streetPlate,st-off*vec2(1.,-.5)).rgb;
-  town=mix(town,blur*.25,.76*dim);
- }
- town=town*shade*mix(vec3(1.),vec3(.75,.88,1.),dim)+vec3(.011,.009,.028)*dim;
- if(!indoor)return town;
- // Let the exterior finish fading before the party regains control.
- town*=1.-smoothstep(.39,1.,roomLight);
- if(depth>149.)return town;
- // Fade the facade over the whole room. The carpet leads the back wall
- // slightly. There is no moving mask following the player's silhouette.
- float floorMix=smoothstep(.39,.94,roomLight+.105*(.54-st.y));
- return mix(town,color,floorMix);
+ // The two projections meet at half exposure. Ease the whole frame,
+ // including the party, so silhouettes don't snap at the floor swap.
+ float distanceToSill=abs(2.*roomLight-1.);
+ float dip=1.-smoothstep(.0,1.,distanceToSill);
+ ivec2 at=ivec2(st*vec2(walkerGrid));
+ if(texelFetch(walkers,at,0).a>.9)return color*(1.-.46*dip);
+ vec3 twilight=vec3(.256,.246,.282);
+ if(!indoor)return color*mix(vec3(1.),twilight,dip);
+ vec3 street=texture(streetPlate,st).rgb*twilight*dip;
+ if(depth>149.)return street;
+ return street+color*(1.-dip);
 }
 void main(){
  vec3 src=texture(pic,st).rgb;

@@ -53,10 +53,29 @@ function test(){
  assert.equal(plan.fields.length,4);
  for(const [l,r,b,t,crop] of plan.fields){
   assert.equal(crop,'wheat');
-  assert(wheat.some(([x,z])=>x>l&&x<r&&z>b&&z<t),'missing wheat geometry');
+  const planted=wheat.filter(([x,z])=>x>l&&x<r&&z>b&&z<t);
+  assert(planted.length>100,'missing wheat geometry');
   for(const u of [l,r])for(const v of [b,t]){
    assert(plan.channels(u,v)>0&&plan.slope(u,v)<.01);
-   assert(!plan.free(u,v))
+   if(u!==l||v!==t)assert(plan.free(u,v))
+  }
+ }
+ for(const {l,r,b,t,keeper,stone} of plan.plots){
+  const x=(l+r)/2,z=(b+t)/2;
+  assert(plan.free(x,z)&&!plan.free(...stone));
+  assert(wheatMargin({l,r,b,t},x,z)>1);
+  assert(wheatMargin({l,r,b,t},r+1,z)<0);
+  if(keeper)assert(!plan.free(...keeper));
+  for(const high of [false,true]){
+   assert(nav.clear(l-.11,z-1,r+.11,z-1,high));
+   assert(nav.clear(x-.61,b-.11,x-.61,t+.11,high));
+   for(const [u,v] of [[l-.25,z],[r+.25,z],[x,b-.25],[x,t+.25]]){
+    const path=nav.route(u,v,x,z,high);
+    assert(path?.length);
+    assert(Math.hypot(path.at(-1)[0]-x,path.at(-1)[1]-z)<.005);
+    let prev=[u,v];
+    for(const next of path){assert(nav.clear(...prev,...next,high));prev=next}
+   }
   }
  }
  for(const [x,z] of plan.river){

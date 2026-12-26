@@ -193,7 +193,13 @@ function townController(plan){
    const chapel=curve(lookZ,14,19)*curve(lookX,12,18)*(1-curve(lookX,22,26));
    return keep*1.25+chapel*.624
   },
-  get farm(){return curve(-lookZ,21,27)*(1-curve(Math.abs(lookX+7),4,13))},
+  get farm(){
+   const north=curve(-lookZ,21,27)*(1-curve(Math.abs(lookX+7),4,13));
+   // The southern pass rises immediately behind both fields. Ease into
+   // the higher sight line well before entering the wheat, without yaw.
+   const south=curve(lookZ,13,29)*curve(lookX,18,25)*(1-curve(lookX,37,44));
+   return Math.max(north,south*1.926)
+  },
   get harbour(){return curve(lookX,40,48)*(1-curve(Math.abs(lookZ),4,12))},
   clear:(x,z,u,v)=>nav.clear(x,z,u,v,high)}
 }

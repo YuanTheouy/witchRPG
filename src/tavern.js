@@ -59,13 +59,13 @@ const taproom=(()=>{
    setCamera(curve(blend,0,1))
   }
  }
- // The doorway stays lit while the street falls into shade. The room
- // is revealed in place, initially at the sill, then across the floor.
+ // Symmetric crossfade around the exact floor swap. Keep the walk,
+ // camera and total duration unchanged. The compositor eases each side.
  function light(){
   if(backdrop)return 0;
   if(!cross)return realm?.indoor?1:0;
   const t=(cross.elapsed-cross.cut)*(cross.out?-1:1);
-  return curve(t,-.145,.20)
+  return clamp(.5+t/.46,0,1)
  }
  function stepHeightAt(px,pz){
   // Match the two stone treads at the front of the inn (scenery.js).

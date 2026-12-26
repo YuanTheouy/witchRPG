@@ -146,7 +146,16 @@ function valleyPlan(){
   }
   return false
  }
- for(const [l,r,b,t] of fields)block((l+r)/2,(b+t)/2,(r-l)/2+.09,(t-b)/2+.09);
+ // Reserve plots for planting without treating the crop as a wall.
+ // Only solid landmarks interrupt a walk across the field.
+ const inPlot=(x,z,pad=0)=>fields.some(([l,r,b,t])=>x>l-pad&&x<r+pad&&z>b-pad&&z<t+pad);
+ const plots=fields.map(([l,r,b,t],i)=>{
+  const stone=[l+.17,t-.155];
+  const keeper=i%2===0?[(l+r)*.5+.626,(b+t)*.5]:null;
+  block(...stone,.316,.316);
+  if(keeper)block(...keeper,.246,.246);
+  return {l,r,b,t,stone,keeper}
+ });
  block(31,-30,6.72,4.55);
  block(20.5,25.54,2.48,3.55);
  block(-11.5,26.74,2.53,1.08);
@@ -168,7 +177,7 @@ function valleyPlan(){
   const i=index(x,z);return field[i+1]>133&&!field[i+3]
  }
  const free=(x,z)=>dry(x,z)&&!solid(x,z);
- return {fields,river,sea,channels,onDeck,spans,south,streets,squares,homes,pins,slope,roads,field,w,h,index,block,solid,free}
+ return {fields,plots,inPlot,river,sea,channels,onDeck,spans,south,streets,squares,homes,pins,slope,roads,field,w,h,index,block,solid,free}
 }
 
 // A shared half-unit navigation lattice. The cost favours existing streets,

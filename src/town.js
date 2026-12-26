@@ -274,7 +274,7 @@ function buildTown(plan,bridge){
   const x=-60+rand()*102,z=-38+rand()*76;
   const forest=x< -25||z< -21.2||z>21.1||x< -17&&z>12;
   const size=forest?3.66+rand()*4.15:2.59+rand()*3.6;
-  if(!forest&&rand()>.239||x>41||channels(x,z)<1.16||roads(x,z)>.13||plan.solid(x,z,1.08)||
+  if(!forest&&rand()>.239||x>41||channels(x,z)<1.16||roads(x,z)>.13||plan.solid(x,z,1.08)||plan.inPlot(x,z,1.17)||
      Math.abs(x)<19&&Math.abs(z)<6.84||Math.abs(x)<9&&z>16||x>21&&z< -18||x< -7&&x> -16&&z>19||x>16&&x<24&&z>16||slope(x,z)>2.38)continue;
   const cell=Math.floor(x/2.4)+Math.floor(z/2.4)*64;
   if(occupied.has(cell))continue;
@@ -291,7 +291,7 @@ function buildTown(plan,bridge){
  const near=(x,z)=>x> -21&&x<22&&z> -9&&z<8;
  function soil(x,z,edge){
   const i=plan.index(x,z),field=plan.field;
-  return x<41&&z<32&&z> -34&&field[i]<edge&&field[i+1]>134&&!field[i+3]&&!plan.solid(x,z)
+  return x<41&&z<32&&z> -34&&field[i]<edge&&field[i+1]>134&&!field[i+3]&&!plan.inPlot(x,z,.09)&&!plan.solid(x,z)
  }
  function grass(x,z,h,warm=false){
   if(!soil(x,z,121))return;
@@ -372,7 +372,7 @@ function buildTown(plan,bridge){
  const bells=plantRandom(741,12);
  for(let i=0;i<317;i++){
   const x=bells()*75-36,z=bells()*57-31;
-  if(!soil(x,z,93)||plan.fields.some(([l,r,b,t])=>x>l-.67&&x<r+.67&&z>b-.67&&z<t+.67))continue;
+  if(!soil(x,z,93)||plan.inPlot(x,z,.67))continue;
   const color=i%5===0?[1.268,.417,.235]:i%3===0?[.574,.621,1.41]:[1.39,1.088,.486];
   const n=3+Math.floor(bells()*4);
   for(let j=0;j<n;j++){
@@ -397,10 +397,17 @@ function buildTown(plan,bridge){
  for(const args of castShadows)shadow(...args);
  const ao=mesh();
  const surface=tex(null,plan.w,plan.h,false,true);
- // Mark crop beds on the render copy only. Paths still use the original field.
+ // The render copy stores cultivated soil in alpha below 224. Keep the
+ // mountain flag at 255 and leave the navigation texture untouched.
  const cover=plan.field.slice();
- for(const [l,r,b,t] of plan.fields){
-  for(let x=l-.12;x<r+.25;x+=.25)for(let z=b-.12;z<t+.25;z+=.25)cover[plan.index(x,z)+3]=255
+ for(const plot of plan.plots){
+  for(let j=Math.floor((plot.b-1+48)*4);j<(plot.t+1+48)*4;j++){
+   for(let i=Math.floor((plot.l-1+64)*4);i<(plot.r+1+64)*4;i++){
+    const k=4*(j*plan.w+i)+3;
+    const edge=wheatMargin(plot,(i+.5)/4-64,(j+.5)/4-48);
+    cover[k]=Math.max(cover[k],Math.round(205*curve(edge,-.54,.56)))
+   }
+  }
  }
  G.texSubImage2D(G.TEXTURE_2D,0,0,0,plan.w,plan.h,G.RGBA,G.UNSIGNED_BYTE,cover);
  return {ground,fringe,water,bridge,buildings,vegetation,boardwalk,fixtures,corners:cascades,ao,surface}

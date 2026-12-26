@@ -288,66 +288,161 @@ function landmarks(plan,frustum,batch){
  plan.block(-11.5,24.94,.726,.844);
 }
 
-// Sow wheat along the furrows on both sides of the valley. A small
-// crystal and standing stones mark the beds tended by the witches.
+// A positive distance is inside the crop. The ground and the final few
+// stalks use the same gently scalloped margin, including rounded corners.
+function wheatMargin({l,r,b,t},x,z){
+ const dx=Math.max(l-x,x-r)+.84,dz=Math.max(b-z,z-t)+.84;
+ const edge=.84-Math.hypot(Math.max(dx,0),Math.max(dz,0))-Math.min(0,Math.max(dx,dz));
+ return edge-.14+.19*Math.sin(1.85*x+.84*z)+.13*Math.sin(x*.813-2.46*z)+.084*Math.cos(4.67*x+4.31*z)
+}
+// A village charm on a hazel crossbar. Keep the woven hat tilted up so
+// the stitched face is visible from the high farm camera.
+function strawKeeper(x,z){
+ const amber=[1.14,.681,.22],flax=[1.29,.947,.46],honey=[.834,.449,.123];
+ const linen=[1.32,1.01,.653],ink=[.138,.088,.123],boot=[.361,.175,.112];
+ const moss=[.154,.471,.466],deep=[.107,.284,.321],duck=[.269,.624,.581];
+ const madder=[.972,.203,.124],rust=[.624,.105,.093],button=[1.51,.977,.291];
+ const tau=2*Math.PI,rng=plantRandom(x,z);
+ const world=(u,h,d)=>[x+u,h,z+d];
+ const stitch=(a,b,w,c)=>beam(a,b,w,c,3);
+ // Build the curved cloth between successive elliptical rings. Derive
+ // normals in world space, also for bent sleeves and the tilted hat.
+ function panel(a,b,c,d,color,id=3){
+  const [i,j,k]=plus(b,a,-1),[u,v,w]=plus(d,a,-1);
+  const n=unit([j*w-k*v,k*u-i*w,i*v-j*u]);
+  quad(a,b,c,d,n,color,id)
+ }
+ function band(at,lo,hi,tint,n=16,id=3){
+  for(let j=0;j<n;j++){
+   const a=tau*j/n,b=tau*(j+1)/n;
+   panel(at(a,...lo),at(b,...lo),at(b,...hi),at(a,...hi),mul(tint,1+.055*Math.cos(j*2.83)),id)
+  }
+ }
+ const coat=(a,h,r,rag=0)=>{
+  const drape=1+.071*Math.sin(7*a+h*.4);
+  return world(r*Math.sin(a)*drape,h+rag*(.051*Math.sin(5*a)+.028*Math.sin(3*a)),r*.722*Math.cos(a)*drape)
+ };
+ beam(world(0,0,0),world(0,1.66,0),.123,boot,TIMBER);
+ beam(world(-.954,1.38,-.048),world(.949,1.421,-.048),.072,boot,TIMBER);
+ // Split hem, fitted waist, wide shoulders and a double cord.
+ const seams=[[.668,.386,1],[.724,.392,1],[1.057,.246],[1.291,.346],[1.453,.319],[1.526,.164]];
+ for(let i=1;i<seams.length;i++)band(coat,seams[i-1],seams[i],i===1?duck:i%2?moss:deep,20,CANVAS_CLOTH);
+ for(let i=0;i<24;i++){
+  const a=i*tau/24;
+  stitch(coat(a,.719,.339),coat(a,.565+rng()*.11,.41,1),.022,i%2?amber:flax)
+ }
+ for(const h of [1.042,1.079])band(coat,[h,.277],[h+.034,.276],h>1.05?flax:honey);
+ for(const s of [-1,1]){
+  const arm=(a,u,r)=>world(s*u,1.386+s*.037*u+s*r*Math.sin(a),r*Math.cos(a));
+  band(arm,[.229,.156],[.508,.118],moss,12,CANVAS_CLOTH);
+  band(arm,[.508,.118],[.676,.166],deep,12,CANVAS_CLOTH);
+  band(arm,[.627,.165],[.69,.18],duck,12);
+  band(arm,[.691,.141],[.747,.109],linen,12);
+  for(let j=0;j<16;j++){
+   const a=tau*j/16;
+   stitch(arm(a,.682,.094),arm(a+.07,.82+.144*rng(),.118+.052*rng()),.019,j%3?flax:honey)
+  }
+  for(const h of [.756,.797])band(arm,[h,.126],[h+.028,.122],h>.79?honey:boot,12);
+  stitch(world(.295*s,1.432,.124),world(.057*s,1.184,.241),.041,duck);
+  stitch(world(.05*s,1.063,.218),world(.112*s,.679,.312),.039,duck)
+ }
+ for(const h of [.903,1.168,1.294])box(...world(0,h,h<1?.247:.269),.051,.055,.032,button,3);
+ // The scarf knot is offset, with a folded, forked tail behind one arm.
+ band(coat,[1.374,.348],[1.497,.323],rust);
+ band(coat,[1.431,.369],[1.553,.295],madder);
+ const scarf=[[.145,1.468,.266],[.344,1.344,.224],[.475,1.297,.192],[.632,1.209,.124],[.834,1.221,.098]];
+ for(let i=1;i<scarf.length;i++){
+  const p=(k,t)=>plus(world(...scarf[k]),[.032,-.124,.027],t);
+  panel(p(i-1,1),p(i,1),p(i,0),p(i-1,0),i===2?rust:madder);
+  stitch(p(i-1,.77),p(i,.77),.014,flax)
+ }
+ // Tilt the face towards the sky, with a slight turn to the lane.
+ const head=(u,h,d)=>{
+  const f=d*.826-h*.564;
+  return world(u*.982+.188*f,1.777+h*.826+d*.564,.072+f*.982-.188*u)
+ };
+ const cheek=(a,h,r)=>head(Math.sin(a)*r,h,Math.cos(a)*r*.906);
+ const sack=[[-.291,.055],[-.237,.214],[-.106,.302],[.062,.311],[.204,.267],[.262,.068]];
+ for(let i=1;i<sack.length;i++)band(cheek,sack[i-1],sack[i],linen,20,CANVAS_CLOTH);
+ for(const s of [-1,1]){
+  for(let i=0;i<6;i++){
+   const u=(.213+.013*i)*s,d=.169-.037*i;
+   stitch(head(u,.172,d),head(u+s*.054,-.058-.106*rng(),d+.036),.039,i%2?honey:amber)
+  }
+  const eye=(a,b,r)=>head(.122*s+Math.sin(a)*r,.035+Math.cos(a)*r*1.15,b);
+  for(let i=0;i<10;i++){
+   const a=tau*i/10,b=tau*(i+1)/10;
+   tri(eye(0,.28,0),eye(a,.28,.045),eye(b,.28,.045),[.19,.55,.81],ink,3)
+  }
+  stitch(head(.122*s-.015,.05,.286),head(.122*s,.05,.286),.014,linen);
+  stitch(head(.147*s,-.058,.254),head(.194*s,-.055,.226),.026,[1.18,.393,.241]);
+  stitch(head(0,-.124,.279),head(.099*s,-.092,.268),.014,ink);
+  stitch(head(.073*s,-.079,.272),head(.068*s,-.127,.272),.012,ink)
+ }
+ tri(head(-.027,-.002,.297),head(.046,-.033,.297),head(-.011,-.056,.312),[0,.57,.82],madder,3);
+ // Braided, wavy brim and a soft crown bent at the tip like a witch hat.
+ const hat=(a,h,r,tip=0)=>{
+  const wave=r*r*(.113*Math.sin(a*3)+.081*Math.cos(2*a));
+  return head(Math.sin(a)*r+tip,h+wave+.067*r*Math.sin(a),Math.cos(a)*r*.923)
+ };
+ const rows=[[.145,.309],[.156,.54],[.182,.556],[.201,.503],[.207,.458],[.223,.405],[.235,.351],[.251,.309],
+  [.328,.294],[.349,.285],[.433,.228,-.022],[.514,.147,-.064],[.583,.096,-.147],[.585,.048,-.228],[.542,.002,-.31]];
+ const dyes=[honey,honey,flax,amber,flax,amber,flax,rust,madder,amber,flax,amber,flax,amber];
+ for(let i=1;i<rows.length;i++)band(hat,rows[i-1],rows[i],dyes[i-1],24);
+ for(let j=0;j<32;j++){
+  const a=tau*j/32;
+  stitch(hat(a,.18,.525),hat(a+.018,.172,.554+.033*rng()),.016,j%2?flax:amber)
+ }
+ for(let i=0;i<9;i++){
+  const a=tau*i/9;
+  stitch(head(.224,.344,.291),head(.224+.112*Math.cos(a),.344+.094*Math.sin(a),.314),.046,linen)
+ }
+ stitch(head(.224,.344,.299),head(.224,.344,.357),.079,button)
+}
+
 function gardens(plan,frustum,batch){
- const oak=[.473,.286,.151],hemp=[.812,.651,.421],soil=[.452,.264,.159],gold=[1.03,.692,.218];
+ const oak=[.473,.286,.151],hemp=[.812,.651,.421];
  const rng=plantRandom(541,13);
- for(const [index,[l,r,b,t]] of plan.fields.entries()){
+ for(const plot of plan.plots){
+  const {l,r,b,t,keeper,stone}=plot;
   const x=(l+r)/2,z=(b+t)/2,w=r-l,d=t-b;
   batch(x,z,8,()=>{
-   box(x,.015,z,w,.079,d,soil,3);
-   for(const s of [-1,1]){
-    const u=x+s*(w*.5-.155);
-    for(let j=0;j<5;j++)box(u,.325,b+.25+(d-.5)*j/4,.098,.67,.11,oak,TIMBER);
-    for(const h of [.267,.482])beam([u,h,b+.2],[u,h,t-.2],.062,oak,TIMBER)
-   }
-   const n=Math.floor((w-.5)/.54),pitch=(w-.5)/n;
-   const rows=Math.ceil((d-.68)/.284);
-   for(let i=0;i<n;i++){
-    const a=l+.25+pitch*(i+.5);
-    box(a,.067,z,pitch*.78,.172,d-.46,mul(soil,1.146),3);
-    // Stubble at the foot of the crop keeps the furrows legible from above.
-    box(a,.169,z,pitch*.82,.116,d-.71,[.676,.442,.159],3);
-    for(let j=0;j<rows;j++){
-     const u=a+(rng()-.5)*.185,v=b+.34+(d-.68)*(j+.5+.89*(rng()-.5))/rows;
-     const h=1+.079*Math.sin(.63*u+1.37*v)+.058*Math.cos(2.88*u-v)+.218*(rng()-.5);
-     const side=.301+.088*rng(),lean=.167*(rng()-.5);
-     const tint=mul([1,.979,.933],.978+.106*rng());
+   // Keep the centres of the drills aligned with the ridges in paving().
+   // Stagger adjacent rows along the furrow, never across the walking lane.
+   const pitch=.606,rows=Math.ceil(d/.271);
+   for(let i=Math.floor(l/pitch)-1;i<=Math.ceil(r/pitch);i++){
+    const shift=rng()-.5;
+    for(let j=-1;j<=rows;j++){
+     const v=b+d*(j+.5+shift+.52*(rng()-.5))/rows;
+     const ridge=pitch*(i+.5)+.038*Math.sin(.98*v);
+     const edge=wheatMargin(plot,ridge,v),density=curve(edge,-.45,.55);
+     if(edge<-.25||rng()>.03+.983*density)continue;
+     const u=ridge+(.048+.17*(1-density))*(rng()-.5);
+     if(keeper&&Math.hypot(u-keeper[0],v-keeper[1])<.32)continue;
+     const h=(.962+.045*Math.sin(.63*u+1.37*v)+.032*Math.cos(2.88*u-v)+.128*(rng()-.5))*(.49+.51*density);
+     const side=(.235+.039*rng())*(.53+.47*density),lean=.131*(rng()-.5);
      const column=Math.floor(8*rng());
-     quad([u-side,.11,v-lean],[u+side,.11,v+lean],[u+side,h,v+lean],[u-side,h,v-lean],
-      [0,.89,.455],tint,WHEAT,[column/8,0,(column+1)/8,1])
+     // Store the common root and tint for both ends of a bent stand.
+     quad([u-side,-.034,v-lean],[u+side,-.034,v+lean],[u+side,h,v+lean],[u-side,h,v-lean],
+      [0,.89,.455],[u,.978+.106*rng(),v],WHEAT,[column/8,0,(column+1)/8,1])
     }
    }
-   const u=l+.17,v=t-.155;
+   // Weave shorter grass and a few wild stems into the field margin.
+   const border=plantRandom(l,t);
+   for(let j=0;j<172;j++){
+    const horizontal=j%2===0;
+    const u=horizontal?l+border()*w:(j%4===1?l:r)+border()*1.22-.61;
+    const v=horizontal?(j%4===0?b:t)+border()*1.22-.61:b+border()*d;
+    const edge=wheatMargin(plot,u,v);
+    if(edge<-.63||edge>.27||plan.roads(u,v)>.765)continue;
+    const fresh=curve(-edge,-.031,.62);
+    sward(u,v,.089+border()*.113,[.558,.496+fresh*.227,.215],border,2);
+    if(border()<.056)blossom(u,0,v,.223,[1.441,1.311,.797],border)
+   }
+   const [u,v]=stone;
    frustum(u,v,0,.888,.257,.118,7,[.715,.683,.523],STONE);
    for(const sign of [-1,1])frustum(u,v,1.193,.351*sign,.16,0,6,[.498,1.613,1.34],11);
-   if(index%2===0){
-    const a=x+.626;
-    box(a,.974,z,.115,1.951,.122,oak,TIMBER);
-    box(a,1.559,z,1.466,.091,.106,oak,TIMBER);
-    const coat=[.27,.476,.52],scarf=[.895,.261,.124];
-    frustum(a,z,.944,.745,.431,.227,8,coat,3);
-    frustum(a,z,1.211,.071,.365,.35,8,oak,TIMBER);
-    frustum(a,z,1.582,.133,.305,.274,8,scarf,3);
-    box(a,1.851,z,.456,.433,.399,hemp,3);
-    for(const s of [-1,1]){
-     box(a+.402*s,1.538,z,.398,.225,.224,coat,3);
-     box(a+.602*s,1.538,z,.074,.251,.249,hemp,3);
-     for(let j=-1;j<=1;j++){
-      beam([a+.63*s,1.557,z],[a+.829*s,1.538+.086*j,z+.05*j],.029,gold,3)
-     }
-     box(a+.099*s,1.855,z+.203,.044,.061,.034,oak,3);
-     box(a+.083*s,1.787,z+.203,.049,.035,.024,scarf,3);
-     beam([a,1.763,z+.211],[a+s*.055,1.781,z+.211],.017,oak,3)
-    }
-    beam([a-.11,1.623,z+.29],[a+.29,1.277,z+.366],.113,scarf,3);
-    frustum(a,z,1.948,.08,.529,.457,12,gold,3);
-    frustum(a,z,2.012,.23,.306,.228,10,gold,3);
-    frustum(a,z,2.242,.066,.228,0,10,gold,3);
-    frustum(a,z,2.021,.078,.329,.291,10,scarf,3);
-    beam([a+.172,2.05,z+.19],[a+.41,2.338,z+.16],.035,hemp,3)
-   }
+   if(keeper)sceneryPiece(()=>strawKeeper(...keeper))
   })
  }
  // Fishing baskets, a drying net and paired marker floats in the clear bay.

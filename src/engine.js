@@ -35,7 +35,7 @@ function setCamera(f){
  reach=1/mix(1/overview.reach,1/street.reach,f);
  lead=mix(overview.lead,street.lead,f);
  eye=mix(overview.eye,street.eye,f)+cameraLift+falls*1.73;
- lead*=1-.51*pass-.53*farm;
+ lead*=1-.51*pass-.53*Math.min(farm,1);
  reach*=1+frame*.61;
  scale=mix(overview.scale,street.scale,f)*(1+frame*.876);
  if(map){
@@ -299,6 +299,11 @@ function params(p,b,pass){
  if(p===scene){
   bind(p,'townPaint',10,townPaint);bind(p,'grainAtlas',11,texWheat);
   layoutParams(p);
+  if(realm&&!indoor||sceneData){
+   G.uniform2f(loc(p,'footfall[0]'),player.x,player.z);
+   G.uniform2f(loc(p,'footfall[1]'),townies[0].x,townies[0].z);
+   G.uniform2f(loc(p,'footfall[2]'),townies[1].x,townies[1].z)
+  }
   G.uniform2fv(loc(p,'sill'),taproom.door);
   if(realm&&!indoor)bind(p,'surface',6,world.surface);
   bind(p,'leaves',8,texLeaves);bind(p,'sod',9,texSod);
@@ -338,9 +343,6 @@ function props(mainPass=false){
   // shadows and never copies its 144 × 144 planting window to the CPU.
   if((realm||sceneData)&&lens*scale<29&&snowpack<.998){
    bind(scene,'leaves',8,texGrass);
-   G.uniform2f(loc(scene,'footfall[0]'),player.x,player.z);
-   G.uniform2f(loc(scene,'footfall[1]'),townies[0].x,townies[0].z);
-   G.uniform2f(loc(scene,'footfall[2]'),townies[1].x,townies[1].z);
    G.uniform1i(loc(scene,'pass'),7);
    G.bindVertexArray(null);
    G.drawArraysInstanced(G.TRIANGLES,0,6,144*144);

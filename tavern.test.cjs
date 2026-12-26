@@ -107,7 +107,7 @@ function test(){
    }
    if(old!==realm){
     transfers++;
-    assert(light>.12&&light<.85,'floor transfer must be inside the reveal');
+    assert(Math.abs(light-.5)<1e-6,'floor transfer at the middle of the fade');
     feet().forEach(([x,z],i)=>{
      const [a,b]=lastFeet[i];
      const error=Math.hypot(x-a,z-b);
@@ -133,7 +133,7 @@ function test(){
    }
    assert(++frames<1/dt)
   }
-  assert.equal(transfers,1);assert.equal(lit,+!out);assert(fadeFrames>=4);assert(open);assert.equal(taproom.open,0);
+  assert.equal(transfers,1);assert.equal(lit,+!out);assert(fadeFrames*dt>=.33);assert(open);assert.equal(taproom.open,0);
   equal([player.x,player.z],[lookX,lookZ]);
   const view=shot();
   setCamera(curve(blend,0,1));equal(shot(),view)
