@@ -30,6 +30,8 @@ function townController(plan){
   矿洞:'M2 21v-9l5-8h10l5 8v9ZM7 21v-8l3-4h4l3 4v8',
   小教堂:'M12 1v7M9 4h6M2 15l10-7 10 7M5 13v8h14v-8m-9 8v-5h4v5',
   魔女小屋:witchDoorIcon,
+  贫民区:'M2 11l7-6 7 6M4 10v10h11V10M8 20v-6h3v6m2-12 4-3 5 5m-2-1v10h-3',
+  富人区:'M2 8l10-5 10 5H2Zm2 2h16M5 11v7m5-7v7m4-7v7m5-7v7M2 21h20M4 19h16',
   农田:'M12 22V6m0 8Q4 14 4 7q8 0 8 7Zm0 5q8 0 8-8-8 1-8 8Zm0-10Q8 5 12 1q4 4 0 8Z',
   南行小路:'M3 21q15-8 6-11T12 3m5 0q-11 4-3 6t6 12ZM13 14l-2 2'
  };
@@ -111,9 +113,12 @@ function townController(plan){
   if(z>19.5&&x< -7&&x> -17)return '圣山矿洞';
   if(x>16&&x<24&&z>17.85)return '小教堂';
   if(x>23&&z>19)return '南田';
-  if(x>22&&z< -19.6)return '领主城堡';
-  if(Math.abs(x-cottageSite.x)<3.66&&z> -25.49&&z< -16.95)return '魔女小屋';
-  if(plan.inPlot(x,z,.12)&&z<0||x> -28&&x<4&&z< -10)return '北郊农田';
+  if(z<0&&plan.inPlot(x,z,.12))return '北郊农田';
+  const ward=plan.wardAt(x,z);
+  if(ward)return ward.name;
+  if(x>22&&z< -29.25)return '领主城堡';
+  if(Math.abs(x-cottageSite.x)<3.66&&z>cottageSite.z-4.63&&z<cottageSite.z+3.91)return '魔女小屋';
+  if(x> -28&&x<4&&z< -18)return '北郊农田';
   if(z>16.52&&x> -10&&x<15)return '圣山脚下';
   if(x< -26)return '迷雾森林';
   if(x>32&&z< -6&&z> -16)return '入海口';
@@ -145,6 +150,16 @@ function townController(plan){
   }
   for(let j=k;j<trail.length;j++)if(visible(...trail[j]))return trail[j];
   return nav.route(f.x,f.z,...trail[k],high)?.[0]||[f.x,f.z]
+ }
+ function startWard(key){
+  const ward=plan.wards.find(w=>w.key===key);
+  if(!ward||active)return;
+  const [x,z]=ward.pin;
+  lookX=player.x=x;lookZ=player.z=z;trail=[[x,z]];
+  for(const i of [0,1]){
+   townies[i].x=x+partySpacing*(i?-1:1);
+   townies[i].z=z
+  }
  }
  function reset(){
   turn=0;manual=false;fast=false;arrival=null;trail=[[0,0]];
@@ -181,7 +196,7 @@ function townController(plan){
  season.onclick=tide;chart.onclick=()=>toggle(!active);
  $('reverse').onclick=()=>{manual=!manual;hideHint()};
  refresh();
- return {plan,nav,tick,update,name,follow,go,travel,tide,reset,toggle,
+ return {plan,nav,startWard,tick,update,name,follow,go,travel,tide,reset,toggle,
   atSouthEntrance(x,z){turn=1;manual=false;fast=false;arrival=null;trail=[[x,z]];pull=0},
   get active(){return active},get zoom(){return curve(pull,0,1)},get cover(){return cover},
   get high(){return high},get speed(){return fast?6.45:3.8},
@@ -189,24 +204,29 @@ function townController(plan){
   get passView(){return curve(lookZ,17,24)*curve(-lookX,13,19)},
   get fallsView(){
    const foot=curve(lookZ,14,19)*curve(lookX,-17,-11)*(1-curve(lookX,22,26));
-   const keep=curve(-lookZ,16,22)*curve(lookX,21,29);
+   const keep=curve(-lookZ,24,30)*curve(lookX,21,29);
    return Math.max(foot,keep*1.83)
   },
   get framing(){
-   const keep=curve(-lookZ,15,21)*curve(lookX,21,27);
+   const keep=curve(-lookZ,23,29)*curve(lookX,21,27);
    const chapel=curve(lookZ,14,19)*curve(lookX,12,18)*(1-curve(lookX,22,26));
    return keep*1.25+chapel*.624
   },
+  get streetViewWeight(){
+   const west=curve(-lookZ,1,6)*(1-curve(-lookZ,12,17))*curve(-lookX,9,15)*(1-curve(-lookX,30,36));
+   const east=curve(-lookZ,13,18)*(1-curve(-lookZ,23,27))*curve(lookX,18,23)*(1-curve(lookX,43,48));
+   return .52*west+east
+  },
   get cottageView(){
-   return curve(-lookZ,9,15)*(1-curve(-lookZ,23,30))*(1-curve(Math.abs(lookX-cottageSite.x),2.6,9.4))
+   return curve(-lookZ,17,23)*(1-curve(-lookZ,31,38))*(1-curve(Math.abs(lookX-cottageSite.x),2.6,9.4))
   },
   get farm(){
-   const north=curve(-lookZ,21,27)*(1-curve(Math.abs(lookX+7),15.1,23));
+   const north=curve(-lookZ,29,35)*(1-curve(Math.abs(lookX+7),15.1,23));
    // The southern pass rises immediately behind both fields. Ease into
    // the higher sight line well before entering the wheat, without yaw.
    const south=curve(lookZ,13,29)*curve(lookX,18,25)*(1-curve(lookX,37,44));
    return Math.max(north,south*1.926)
   },
-  get harbour(){return curve(lookX,40,48)*(1-curve(Math.abs(lookZ),4,12))},
+  get harbour(){return curve(lookX,40,48)*(1-curve(-lookZ,7,14))*(1-curve(Math.abs(lookZ),4,12))},
   clear:(x,z,u,v)=>nav.clear(x,z,u,v,high)}
 }

@@ -5,7 +5,7 @@ const taproom=(()=>{
  // sign points out of the doorway, towards the street. The chapel
  // faces north, so the party can keep its world-space order throughout.
  const inn={sign:1,door:[x-.401*h/5.42,z+.18],outside:[x-.401*h/5.42,v],center:[u,v],step:z+.44*h/5.42};
- const keep={sign:1,door:[31,-25.94],outside:[31,-24.31],center:[31,-24.31],step:-25.34};
+ const keep={...keepSite};
  const chapel={sign:-1,door:[20.5,22.06],outside:[20.5,20.72],center:[20.5,20.72],step:21.60};
  const inside=()=>[0,4.23*site.sign];
  // Select the door before starting a walk. Keep it for the entire visit,
@@ -89,7 +89,7 @@ const taproom=(()=>{
   // Heights of the two treads at each doorway, including the north-facing porch.
   if(Math.abs(px-hut.x)<1.13&&pz>=hut.z+.114&&pz<=hut.z+1.374)return pz<=hut.z+1.006?.14:.064;
   if(Math.abs(px-20.5)<1.02&&pz>=21.06&&pz<=22.08)return pz>21.42?.132:.065;
-  if(Math.abs(px-31)<1.46&&pz>=-25.96&&pz<=-24.68)return pz< -25.047?.146:.067;
+  if(Math.abs(px-keep.x)<1.46&&pz>=keep.z+.04&&pz<=keep.z+1.32)return pz<keep.z+.953?.146:.067;
   const width=Math.abs(px-inn.door[0])/unit,depth=(pz-z)/unit;
   if(depth<.06||depth>.95||width>.87)return 0;
   if(width<=.785&&depth<=.70)return .142*unit;
@@ -243,7 +243,7 @@ const taproom=(()=>{
  function visible(){
   if(!realm||realm.indoor||realm.active||realm.zoom>=.06||fight||cross||layer<2)return false;
   const s=nearby(),[a,b]=s.center;
-  return s.sign*rightX>.25&&s.sign*(player.z-s.door[1])>-.02&&Math.hypot(player.x-a,player.z-b)<11.9
+  return s.sign*rightX>.25&&s.sign*(player.z-s.door[1])>-.02&&Math.hypot(player.x-a,player.z-b)<(s===keep||s===hut?6.45:11.9)
  }
  function project(px,py,pz,[cx,cz]){
   const dx=px-cx,dz=pz-cz;

@@ -26,6 +26,7 @@ const parts = {
   VALLEY: 'valley.js',
   TOWN: 'town.js',
   LANDMARKS: 'landmarks.js',
+  QUARTERS: 'quarters.js',
   ATLAS: 'atlas.js',
   ATLASCSS: 'atlas.css',
   SIGHT: 'sight.js',

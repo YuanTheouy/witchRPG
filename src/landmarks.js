@@ -71,6 +71,7 @@ function landmarks(plan,frustum,batch){
   }
  }
  function castle(){
+  const front=keepSite.z;
   function tower(x,z,h,r){
    frustum(x,z,0,h,r,r*.899,12,chalk,STONE);
    for(const [f,d] of [[0,.47],[.43,.138],[.87,.223],[.935,.11]])
@@ -80,20 +81,20 @@ function landmarks(plan,frustum,batch){
    spire(x,z,h,r*1.28,r*2.04,blue,true)
   }
   for(const s of [-1,1]){
-   box(31+5.48*s,1.58,-30,1.09,3.16,5.86,granite,STONE);
-   for(let j=0;j<6;j++)box(31+5.48*s,3.39,-32.45+j,.93,.47,.52,chalk,STONE);
-   tower(31+5.48*s,-32.12,7.45,1.128);
-   tower(31+5.31*s,-27.49,5.89,1.22)
+   box(31+5.48*s,1.58,front-4,1.09,3.16,5.86,granite,STONE);
+   for(let j=0;j<6;j++)box(31+5.48*s,3.39,front-6.45+j,.93,.47,.52,chalk,STONE);
+   tower(31+5.48*s,front-6.12,7.45,1.128);
+   tower(31+5.31*s,front-1.49,5.89,1.22)
   }
-  box(31,3.51,-31.93,6.74,7.02,4.23,chalk,STONE);
-  box(31,7.02,-31.93,7.12,.33,4.64,granite,STONE);
-  for(let j=-4;j<=4;j++)box(31+j*.78,7.39,-29.765,.447,.53,.424,ivory,STONE);
-  for(let j=-2;j<=2;j++)lancet(31+j*1.28,5.78,-29.756,1);
+  box(31,3.51,front-5.93,6.74,7.02,4.23,chalk,STONE);
+  box(31,7.02,front-5.93,7.12,.33,4.64,granite,STONE);
+  for(let j=-4;j<=4;j++)box(31+j*.78,7.39,front-3.765,.447,.53,.424,ivory,STONE);
+  for(let j=-2;j<=2;j++)lancet(31+j*1.28,5.78,front-3.756,1);
   // Hipped slate roof behind the parapet. Unwrap each pitch in metres
   // and bring both hips into the taller stair turret.
   for(const s of [-1,1]){
-   const base=(i,j)=>[31+i*3.294,7.134,-31.93+j*2.032];
-   const crest=i=>[31+i*1.969,8.968,-31.93];
+   const base=(i,j)=>[31+i*3.294,7.134,front-5.93+j*2.032];
+   const crest=i=>[31+i*1.969,8.968,front-5.93];
    const col=mul(blue,1.217);
    const n=unit([0,2.032,s*1.834]);
    const face=[[base(-1,s),0,2.736],[base(1,s),6.588,2.736],[crest(1),5.263,0],[crest(-1),1.325,0]];
@@ -105,75 +106,75 @@ function landmarks(plan,frustum,batch){
    for(const [p,u,v] of [[base(s,-1),0,2.26],[base(s,1),4.064,2.26],[crest(s),2.032,0]])
     geo.push(...p,...gable,u,v,ROOF,...col);
    for(const j of [-1,1])beam(base(s,j),crest(s),.106,umber,TIMBER);
-   box(31+s*2.622,7.725,-32.634,.411,1.623,.429,granite,STONE);
-   box(31+s*2.622,8.507,-32.634,.562,.153,.548,chalk,STONE)
+   box(31+s*2.622,7.725,front-6.634,.411,1.623,.429,granite,STONE);
+   box(31+s*2.622,8.507,front-6.634,.562,.153,.548,chalk,STONE)
   }
-  beam([29,8.967,-31.93],[33,8.967,-31.93],.138,umber,TIMBER);
-  tower(30.75,-32.82,9.37,1.65);
-  box(31,1.69,-27.55,10.79,3.38,1.36,granite,STONE);
-  box(31,3.4,-27.55,10.79,.256,1.54,chalk,STONE);
-  for(let j=-5;j<=5;j++)box(31+j*.851,3.8,-26.977,.523,.561,.482,chalk,STONE);
-  box(31,2.145,-27.38,3.85,4.29,2.35,chalk,STONE);
-  for(let j=-2;j<=2;j++)box(31+j*.794,4.56,-26.4,.458,.56,.477,ivory,STONE);
+  beam([29,8.967,front-5.93],[33,8.967,front-5.93],.138,umber,TIMBER);
+  tower(30.75,front-6.82,9.37,1.65);
+  box(31,1.69,front-1.55,10.79,3.38,1.36,granite,STONE);
+  box(31,3.4,front-1.55,10.79,.256,1.54,chalk,STONE);
+  for(let j=-5;j<=5;j++)box(31+j*.851,3.8,front-0.977,.523,.561,.482,chalk,STONE);
+  box(31,2.145,front-1.38,3.85,4.29,2.35,chalk,STONE);
+  for(let j=-2;j<=2;j++)box(31+j*.794,4.56,front-0.4,.458,.56,.477,ivory,STONE);
   // The hall stands behind the gate. A shadow course and paired
   // pointed arches distinguish it from the solid curtain walls.
-  box(31,4.796,-29.731,7.013,.19,.346,granite,STONE);
-  box(31,6.839,-29.719,7.117,.131,.39,granite,STONE);
+  box(31,4.796,front-3.731,7.013,.19,.346,granite,STONE);
+  box(31,6.839,front-3.719,7.117,.131,.39,granite,STONE);
   for(let j=-2;j<=2;j++)for(const s of [-1,1]){
    const a=31+j*1.28;
-   beam([a+s*.362,6.223,-29.604],[a,6.761,-29.604],.104,granite,STONE);
-   box(a+s*.345,5.572,-29.632,.071,1.312,.149,granite,STONE)
+   beam([a+s*.362,6.223,front-3.604],[a,6.761,front-3.604],.104,granite,STONE);
+   box(a+s*.345,5.572,front-3.632,.071,1.312,.149,granite,STONE)
   }
   for(const s of [-1,1]){
    for(let j=0;j<2;j++){
     const a=31+s*(1.791+2.319*j);
-    box(a,1.903,-26.69,.492,3.807,.818,chalk,STONE);
-    box(a,.379,-26.648,.717,.755,.914,granite,STONE);
-    for(const b of [1.606,3.483])box(a,b,-26.641,.613,.132,.948,granite,STONE)
+    box(a,1.903,front-0.69,.492,3.807,.818,chalk,STONE);
+    box(a,.379,front-0.648,.717,.755,.914,granite,STONE);
+    for(const b of [1.606,3.483])box(a,b,front-0.641,.613,.132,.948,granite,STONE)
    }
-   box(31+s*2.99,.497,-26.79,2.656,.194,.37,chalk,STONE);
-   box(31+s*1.591,2.143,-26.157,.357,4.283,.463,granite,STONE);
-   box(31+s*1.599,3.911,-26.086,.542,.197,.638,chalk,STONE)
+   box(31+s*2.99,.497,front-0.79,2.656,.194,.37,chalk,STONE);
+   box(31+s*1.591,2.143,front-0.157,.357,4.283,.463,granite,STONE);
+   box(31+s*1.599,3.911,front-0.086,.542,.197,.638,chalk,STONE)
   }
-  box(31,4.221,-26.164,4.147,.214,.483,granite,STONE);
-  box(31,3.799,-26.124,3.919,.093,.392,granite,STONE);
-  for(let i=-3;i<=3;i++)box(31+i*.542,4.041,-26.003,.197,.349,.279,chalk,STONE);
+  box(31,4.221,front-0.164,4.147,.214,.483,granite,STONE);
+  box(31,3.799,front-0.124,3.919,.093,.392,granite,STONE);
+  for(let i=-3;i<=3;i++)box(31+i*.542,4.041,front-0.003,.197,.349,.279,chalk,STONE);
   // Lozenge over the arched gate.
-  for(const [d,f,c] of [[.506,-26.016,granite],[.429,-25.985,gold],[.352,-25.969,wine]]){
+  for(const [d,f,c] of [[.506,front-0.016,granite],[.429,front+0.015,gold],[.352,front+0.031,wine]]){
    quad([31-d,3.454,f],[31,3.454-d,f],[31+d,3.454,f],[31,3.454+d,f],[0,0,1],c,3)
   }
-  for(const s of [-1,1])beam([31+.141*s,3.321,-25.938],[31-.141*s,3.587,-25.938],.044,gold,3);
-  arch(31,-26.102,1,2.217,1.785,dark,ivory,.288);
+  for(const s of [-1,1])beam([31+.141*s,3.321,front+0.062],[31-.141*s,3.587,front+0.062],.044,gold,3);
+  arch(31,front-0.102,1,2.217,1.785,dark,ivory,.288);
   // The two gate leaves carry their own hinges. The backing remains
   // dark behind them as they swing out over the stone threshold.
   for(const side of [-1,1]){
    const hinge=geo.length;
    for(let j=0;j<5;j++){
     const dx=(j+.5)*.215,h=1.762+Math.sqrt(1.172-dx*dx);
-    box(31+dx*side,.5*h,-26.034,.209,h,.133,mul(oak,.89+.092*(j%3)),TIMBER)
+    box(31+dx*side,.5*h,front-0.034,.209,h,.133,mul(oak,.89+.092*(j%3)),TIMBER)
    }
    for(const y of [.54,1.35]){
-    box(31+side*.55,y,-25.95,1.071,.132,.078,iron,3);
-    for(let i=1;i<5;i++)box(31+side*i*.219,y,-25.901,.044,.044,.046,gold,3)
+    box(31+side*.55,y,front+0.05,1.071,.132,.078,iron,3);
+    for(let i=1;i<5;i++)box(31+side*i*.219,y,front+0.099,.044,.044,.046,gold,3)
    }
-   box(31+side*.022,1.245,-25.937,.044,2.49,.083,iron,3);
-   box(31+side*.164,1.023,-25.968,.143,.256,.137,iron,3);
-   box(31+side*.164,1.035,-25.874,.079,.088,.076,gold,3);
+   box(31+side*.022,1.245,front+0.063,.044,2.49,.083,iron,3);
+   box(31+side*.164,1.023,front+0.032,.143,.256,.137,iron,3);
+   box(31+side*.164,1.035,front+0.126,.079,.088,.076,gold,3);
    for(let i=hinge;i<geo.length;i+=12){
-    geo[i+8]+=side<0?200:300;geo[i+6]=31+side*1.083;geo[i+7]=-26.013
+    geo[i+8]+=side<0?200:300;geo[i+6]=31+side*1.083;geo[i+7]=front-0.013
    }
   }
-  box(31,.0335,-25.32,2.922,.067,1.28,granite,STONE);
-  box(31,.105,-25.509,2.918,.082,.921,ivory,STONE);
+  box(31,.0335,front+0.68,2.922,.067,1.28,granite,STONE);
+  box(31,.105,front+0.491,2.918,.082,.921,ivory,STONE);
   for(const s of [-1,1]){
    for(let j=0;j<8;j++){
     const u=31+s*(2.61+j*.39);
-    undergrowth(3,u,-25.967,.462+.113*Math.sin(j*4.57),0,1);
-    if(!(j%2))blossom(u,0,-25.619,.454,[1.318,.48,.363],plantRandom(u,j))
+    undergrowth(3,u,front+0.033,.462+.113*Math.sin(j*4.57),0,1);
+    if(!(j%2))blossom(u,0,front+0.381,.454,[1.318,.48,.363],plantRandom(u,j))
    }
-   banner(31+3.05*s,2.39,-26.81,1);
-   box(31+s*1.65,1.24,-26,.218,.484,.334,glass,11);
-   lanterns.push([31+s*1.65,1.28,-25.66])
+   banner(31+3.05*s,2.39,front-0.81,1);
+   box(31+s*1.65,1.24,front,.218,.484,.334,glass,11);
+   lanterns.push([31+s*1.65,1.28,front+0.34])
   }
  }
  function chapel(){
@@ -438,7 +439,7 @@ function landmarks(plan,frustum,batch){
   box(x,.102,z+.533,2.26,.076,.946,chalk,STONE)
  }
  for(const [x,z,w,h,px,pz,build] of [
-  [cottageSite.x,cottageSite.z,3.22,7.48,...cottageSite.pin,cottage],[31,-26,6.7,8.2,31,-22.5,castle],[20.5,22.12,2.49,5.71,20.5,19.81,chapel],[-11.5,26.1,2.53,3.78,-11.5,23.32,mine]]){
+  [cottageSite.x,cottageSite.z,3.22,7.48,...cottageSite.pin,cottage],[keepSite.x,keepSite.z,6.7,8.2,...keepSite.pin,castle],[20.5,22.12,2.49,5.71,20.5,19.81,chapel],[-11.5,26.1,2.53,3.78,-11.5,23.32,mine]]){
   entrances.push([x,z,w,h,px,pz]);batch(x,z,12,()=>sceneryPiece(build))
  }
  plan.block(-11.5+2.277,24.94,.726,.844);

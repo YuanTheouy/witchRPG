@@ -75,7 +75,7 @@ function test(){
  // one floor. A transfer may change both together once, on the door step.
  const noop=()=>{};
  const [,houseX,houseZ,h,[,porch]]=streetHouses[0];
- const doorX=cottage?cottageSite.x:chapel?20.5:manor?31:houseX-.401*h/5.42,front=cottage?cottageSite.outside[1]:chapel?20.72:manor?-24.31:porch;
+ const doorX=cottage?cottageSite.x:chapel?20.5:manor?31:houseX-.401*h/5.42,front=cottage?cottageSite.outside[1]:chapel?20.72:manor?keepSite.outside[1]:porch;
  const plan=valleyPlan(),nav=valleyRoutes(plan);
  const town={plan,cottageView:+cottage,clear:nav.clear,heading:chapel?Math.PI:0,farm:chapel?.26602424:0,fallsView:chapel?1:manor?1.83:0,
   framing:chapel?.624:manor?1.25:0,name:()=>'street',zoom:0};

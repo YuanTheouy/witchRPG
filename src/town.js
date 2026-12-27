@@ -26,7 +26,7 @@ function buildTown(plan,bridge){
  }
  // A regular height field keeps the shoreline watertight across cell seams.
  // Tessellation is fine enough to retain the old planks and rocky banks.
- const a=-70,b=-55,dx=.5,nx=251,nz=209;
+ const a=-70,b=-63,dx=.5,nx=251,nz=225;
  const terrain=new Float32Array(nx*nz);
  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
   const x=a+dx*i,z=b+dx*j;
@@ -67,10 +67,10 @@ function buildTown(plan,bridge){
   for(const s of [-1,1])castShadows.push([x+s*width*.274,.024,z+.018,width*.4,.656,.44])
  }
  homes.forEach(([k,x,z,h,door,style],i)=>hut(k,x,z,h,door,style,i));
- for(const [l,r,z] of streetFences)fence(l,r,z);
+ for(const [l,r,z] of plan.fences)fence(l,r,z);
  for(const [x,z,h] of [...streetLights,[20.85,-10.4,1.57],[18.61,-19,1.48],[32,3.7,1.74],[48,3.27,1.55],
   [-8.22,11.37,1.42],[-.64,13.64,1.41],[-22.96,20.29,1.58],[5.1,19.69,1.88],[21.16,5.24,1.44],
-  [23.95,-.49,1.54],[-25.4,5.83,1.44],[-32.3,-7.05,1.4]])lamp(x,0,z,h);
+  [23.95,-.49,1.54],[-25.4,5.83,1.44],[-34.21,-7.05,1.4]])lamp(x,0,z,h);
  // The bridge on the upper river and the bridge on the road north.
  for(const [l,r,b,t] of spans.slice(1)){
   const across=r-l>t-b,len=across?r-l:t-b,width=across?t-b:r-l;
@@ -262,16 +262,17 @@ function buildTown(plan,bridge){
   }
  }
  for(const [k,x,z,h,q] of grove.slice(0,6))tree(k,x,z,h,q);
- for(const [k,x,z,h] of [[2,-18.52,-3.7,6.37],[1,-25.1,-7.12,6.18],[0,17.52,3.21,5.83],
+ for(const [k,x,z,h] of [[2,-32.46,-6.92,5.72],[1,-33.41,-14.35,5.37],[0,17.52,3.21,5.83],
   [0,-16.14,11.41,6.12],[2,-10.87,15.54,4.76],[1,5.46,20.65,5.57],[2,8.88,10.27,4.84],
   [2,25.8,-.88,5.62],[0,26.31,5.92,4.75],[1,28.39,-7.84,4.83],[2,14.48,-11.65,5.34],
   [2,31.94,13,4.56],[1,-18.61,23.05,4.42]])tree(k,x,z,h,1);
  const local=(x,z,r,fn)=>batch(built,x,z,r,fn);
  landmarks(plan,frustum,local);
+ buildQuarters(plan,frustum,local);
  gardens(plan,frustum,local);
  const occupied=new Set();
  for(let i=0;i<1820;i++){
-  const x=-60+rand()*102,z=-38+rand()*76;
+  const x=-60+rand()*106,z=-46+rand()*84;
   const forest=x< -25||z< -21.2||z>21.1||x< -17&&z>12;
   const size=forest?3.66+rand()*4.15:2.59+rand()*3.6;
   if(!forest&&rand()>.239||x>41||channels(x,z)<1.16||roads(x,z)>.13||plan.solid(x,z,1.08)||plan.inPlot(x,z,1.17)||
@@ -282,7 +283,7 @@ function buildTown(plan,bridge){
   const fir=rand()<(forest?.7:.304)?1:rand()>.292?0:2;
   const inPass=z>19&&Math.abs(x-plan.south(z))<4.4;
   const tone=.781+.229*rand();
-  if(x> -28.16&&x<3&&z> -33.64&&z< -9)continue;
+  if(x> -28.16&&x<3&&z> -41.64&&z< -17||plan.wardAt(x,z))continue;
   tree(inPass?1:fir,x,z,inPass?size*.56:size,tone)
  }
  // Plant in drifts around moisture, trunks and field margins. Each clump
@@ -291,7 +292,7 @@ function buildTown(plan,bridge){
  const near=(x,z)=>x> -21&&x<22&&z> -9&&z<8;
  function soil(x,z,edge){
   const i=plan.index(x,z),field=plan.field;
-  return x<41&&z<32&&z> -34&&field[i]<edge&&field[i+1]>134&&!field[i+3]&&!plan.inPlot(x,z,.09)&&!plan.solid(x,z)
+  return x<46&&z<32&&z> -42&&field[i]<edge&&field[i+1]>134&&!field[i+3]&&!plan.inPlot(x,z,.09)&&!plan.solid(x,z)
  }
  function grass(x,z,h,warm=false){
   if(!soil(x,z,121))return;

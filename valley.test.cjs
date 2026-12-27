@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const file=name=>fs.readFileSync(__dirname+'/src/'+name,'utf8');
 const common=file('index.html').split('let seed=')[1].split('// Scene assets')[0];
-const code=['map','scenery','valley','landmarks','town'].map(n=>file(n+'.js')).join('\n');
+const code=['map','scenery','valley','landmarks','quarters','town'].map(n=>file(n+'.js')).join('\n');
 const curve=(v,a,b)=>{const k=Math.min(1,Math.max(0,(v-a)/(b-a)));return k*k*(3-2*k)};
 vm.runInNewContext('let seed='+common+code+'\n('+test.toString()+')()',{
  console,Math,assert,curve,tex:()=>null,G:{texSubImage2D(){}},
@@ -54,6 +54,35 @@ function test(){
  assert.equal(plan.fields.filter(([l,r,b,t])=>t<0).length,8);
  assert(plan.homes.every(([,x,z])=>!(x<0&&z<0||x<7&&z< -23)));
  assert.deepEqual(named('魔女小屋'),cottageSite.pin);
+ assert.deepEqual(named('领主城堡'),keepSite.pin);
+ assert(plan.free(-53.46,-.53)&&plan.free(-7,-41.44)&&plan.free(45.31,-23.51));
+ assert(!plan.free(-56.1,0)&&!plan.free(-7,-43.1));
+ // A successful A* detour can hide a prop in the middle of a lane.
+ // Walk the centre lines from the bridge through both new districts.
+ for(const [, ...line] of plan.streets)for(let i=1;i<line.length;i++){
+  const [x,z]=line[i-1],[u,v]=line[i];
+  if(Math.min(z,v)<-14||Math.min(z,v)<-1&&Math.min(x,u)<-9)
+   assert(nav.clear(x,z,u,v),'road blocked '+[x,z,u,v])
+ }
+ const [west,east]=plan.wards;
+ for(const [ward,building] of [[west,cottageSite],[east,keepSite]]){
+  const [x,z]=named(ward.name);
+  assert.equal(plan.wardAt(x,z),ward);
+  assert(x*building.x>0&&Math.abs(x-building.x)<5&&z>building.pin[1]);
+  assert(!plan.free(...ward.centre));
+  assert(plan.free(x-1.1,z)&&plan.free(x+1.1,z));
+  assert(!plan.inPlot(x,z));
+  assert.equal(ward.houses.length,ward===west?9:4);
+  for(const [a,b,w,d] of ward.houses){
+   assert(!plan.free(a,b-d/2));
+   assert(b-d>building.pin[1]);
+   assert(!plan.plots.some(p=>a+w/2>p.l&&a-w/2<p.r&&b>p.b&&b-d<p.t));
+   for(const high of [false,true]){
+    const route=nav.route(x,z,a,b+1,high);
+    assert(route?.length&&Math.hypot(route.at(-1)[0]-a,route.at(-1)[1]-b-1)<.01,'porch '+[a,b]);
+   }
+  }
+ }
  assert(!plan.free(cottageSite.x,cottageSite.z-2));
  for(const high of [false,true]){
   assert(nav.clear(...cottageSite.pin,...cottageSite.outside,high));
@@ -112,7 +141,7 @@ function test(){
    count++
   }
  }
- for(let x=-51;x<54;x+=.1){
+ for(let x=valleyBounds.west;x<=valleyBounds.east;x+=.1){
   assert(!nav.open(x,nav.gate,true,nav.gate-.01));
   if(Math.abs(x-plan.south(nav.gate+.1))>1.37)assert(!plan.free(x,nav.gate+.1))
  }

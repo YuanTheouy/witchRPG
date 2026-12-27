@@ -41,16 +41,17 @@ function setCamera(f){
  lead+=frame*(chapelFront?6.351:1.51*highFront);
  const cottageView=realm?.cottage?1:realm?.cottageView||0;
  const porchView=cottageView*curve(lens,6.6,14.66);
- lead+=porchView*1.951;
+ const wardView=(realm?.streetViewWeight||0)*curve(lens,6.6,14.66);
+ lead+=porchView*1.951+wardView*1.11;
  const skyline=1-highFront*(1-curve(lens,6.6,14.66));
- eye=mix(overview.eye,street.eye,f)+cameraLift+falls*1.73*skyline+porchView*1.393;
+ eye=mix(overview.eye,street.eye,f)+cameraLift+falls*1.73*skyline+porchView*1.393+wardView*1.067;
  lead*=1-.51*pass-.53*Math.min(farm,1);
  reach*=1+frame*.61+porchView*.136;
- scale=mix(overview.scale,street.scale,f)*(1+frame*.876+porchView*.146);
+ scale=mix(overview.scale,street.scale,f)*(1+frame*.876+porchView*.146+wardView*.081);
  if(map){
   reach=1/mix(1/reach,1/111,map);
   eye=mix(eye,.58,map);lead*=1-map;
-  scale=mix(scale,Math.max(89,131*can.height/can.width)/lens,map)
+  scale=mix(scale,Math.max(98,138*can.height/can.width)/lens,map)
  }
  if(realm?.mine){
   const angle=mix(mix(.838,.543,f),1.397,map),turn=-.207*(1-f)*(1-map);
@@ -81,7 +82,7 @@ function streetCenter(x,z){
  // actual depth use this same target, without rescaling the characters.
  const ahead=editing?lead:lead*clamp(lens/10.5,.32,1);
  const map=realm?.zoom||0;
- return [mix(x+rightZ*ahead,1.1,map),mix(z-rightX*ahead,1.95,map)];
+ return [mix(x+rightZ*ahead,-.45,map),mix(z-rightX*ahead,-1.89,map)];
 }
 function shader(type,source){
  const s=G.createShader(type);G.shaderSource(s,source);G.compileShader(s);if(!G.getShaderParameter(s,G.COMPILE_STATUS))throw Error(G.getShaderInfoLog(s));return s
@@ -627,6 +628,7 @@ tree.decode().then(()=>{
   if(params.get('cottage')==='1')taproom.preview('cottage');
   else if(params.get('chapel')==='1')taproom.preview('chapel');
   else if(params.get('manor')==='1')taproom.preview('manor');
+  else if(params.has('ward')&&!params.has('mine'))realm.startWard(params.get('ward'));
   else mineGate.init()
  }
  dimensions();

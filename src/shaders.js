@@ -327,6 +327,15 @@ vec3 paving(vec2 p,out float meadowMask){
  float fringe=smoothstep(.71,1.037,border);
  vec3 path=mix(earth,meadow*(.83+.17*fringe),fringe);
  if(track){
+  if(u.x< -10.&&u.x> -34.&&u.y< -1.&&u.y> -17.){
+   vec2 r=(u-vec2(-21.61,-8.932))*vec2(.81,1.);
+   float grit=noise(u*3.4)+.35*h(u);
+   float stones=smoothstep(.732,.886,grit)*(1.-fringe);
+   path*=.791+.213*noise(u*1.42);
+   path=mix(path,vec3(.646,.589,.485)*(.713+.47*strand),stones*.617);
+   float damp=1.-smoothstep(.955,2.57,length(r)+.61*noise(u*2.3));
+   path=mix(path,path*vec3(.566,.672,.779),damp);
+  }
   float chips=noise(u*6.1)+.47*strand;
   path+=vec3(.059,.056,.034)*(smoothstep(.64,.91,chips)-.39)*(1.-fringe);
   return path;
@@ -1143,6 +1152,14 @@ void main(){
   w=mix(w,vec3(.924,.96,.833),min(1.,foam*(.53+.31*shade))*(1.-.7*eve));
   col=vec4(w,1.);return;
  }
+ if(id==66){
+  vec2 p=floor((v.xz-vec2(31.,-22.))*54.)/54.;
+  float wave=noise(p*8.+t*.619);
+  float sparkle=.5+.5*sin(26.*length(p)+17.*wave+7.8*v.y+4.8*t);
+  vec3 pool=mix(vec3(.065,.306,.357),c,.25+.591*wave);
+  pool+=vec3(.414,.629,.641)*smoothstep(.84,.995,sparkle)*(.462+.532*wave);
+  col=vec4(reveal(pool*mix(vec3(1.),vec3(.414,.548,.737),eve)),1.-dissolve);return;
+ }
  if(cottage){
   col=vec4(reveal(cottageLight(base,nor,shade)),1.-dissolve);return;
  }
@@ -1395,19 +1412,19 @@ vec3 mists(vec3 color,float dp){
  float ahead=reach-dp;
  vec2 p=cam.xz+right*plane.x+vec2(-right.y,right.x)*(ahead*angle.y-plane.y*angle.x);
  float y=cam.y+ahead*angle.x+plane.y*angle.y;
- if(p.x> -14.&&p.x<51.&&abs(p.y)<32.)return color;
+ if(p.x> -14.&&p.x<51.&&p.y> -39.&&p.y<32.)return color;
  vec2 wind=p*.141-vec2(.084,.046)*t;
  float cloud=cloudNoise(wind)*.56+.29*cloudNoise(wind*2.85+vec2(.1*t,0))+.15*cloudNoise(wind*6.4);
  float passS=smoothstep(13.,24.,p.y);
- float limit=mix(-30.1,-24.5,passS)+region.z*mix(5.4,7.35,passS);
+ float limit=mix(-36.3,-24.5,passS)+region.z*mix(5.4,7.35,passS);
  float west=(1.-smoothstep(limit-7.,limit+1.85,p.x+3.71*(cloud-.5)))*(1.-smoothstep(-18.,-14.,p.x));
- float north=(1.-smoothstep(-43.,-31.,p.y+4.25*cloud))*(1.-smoothstep(40.,56.,p.x));
+ float north=(1.-smoothstep(-51.,-39.,p.y+4.25*cloud))*(1.-smoothstep(40.,56.,p.x));
  float offshore=p.x+6.5*(cloud-.5)+1.45*sin(p.y*.27);
- float sea=max(smoothstep(55.,65.,offshore),smoothstep(36.,53.,abs(p.y))*smoothstep(38.,48.,p.x));
+ float sea=max(smoothstep(55.,65.,offshore),smoothstep(36.,53.,max(p.y,-p.y-8.))*smoothstep(38.,48.,p.x));
  float passCloud=passS*region.z*(1.-smoothstep(-19.3,-16.3,p.x+.85*(cloud-.5)));
  float density=max(max(west,passCloud),max(north,sea))*(.59+.436*cloud)*(1.-smoothstep(1.5,9.6,y));
  vec3 vapour=mix(vec3(.662,.781,.813),vec3(.971,.984,.926),cloud);
- return mix(color,vapour*mix(vec3(1.),vec3(.291,.429,.641),eve),min(.984,density+.29*(1.-smoothstep(-59.,-46.,p.x))+.14*smoothstep(64.,85.,p.x)));
+ return mix(color,vapour*mix(vec3(1.),vec3(.291,.429,.641),eve),min(.984,density+.29*(1.-smoothstep(-64.,-51.,p.x))+.14*smoothstep(64.,85.,p.x)));
 }
 // Integrate dust only along the visible part of a shaft of light.
 // Reconstruct the ray from the actual depth so a foreground prop occludes it.

@@ -67,6 +67,21 @@
  .pin[data-site=农田]{margin-top:15px;margin-left:13px}
  .pin[data-site=魔女小屋]{margin-left:-15px;margin-top:3px}
 }
+/* Leave room between the neighbours on a narrow overhead chart. */
+@media(max-height:480px),(max-width:740px){
+ .pin[data-site=迷雾山脉]{margin-top:-2px}
+ .pin[data-site=农田]{margin-top:14px;margin-left:17px}
+ .pin[data-site=富人区]{margin-left:-6px;margin-top:-4px}
+ .pin[data-site=入海口]{margin-left:6px;margin-top:4px}
+ .pin[data-site=迷雾森林]{margin-left:-12px}
+ .pin[data-site=北门]{margin-left:4px;margin-top:-4px}
+}
+@media(max-width:420px),(max-height:348px){
+ .pin[data-site=魔女小屋]{margin-left:-17px}
+ .pin[data-site=农田]{margin-top:17px}
+ .pin[data-site=市集]{margin-top:3px}
+ .pin[data-site=近海渔港]{margin-top:5px}
+}
 @media(max-aspect-ratio:1/1){
  #chart{top:max(var(--top),calc(25dvh - 19.68vw - 32px));right:5vw}
  body:not(.atlas) #season,.atlas #season{left:auto;top:max(calc(var(--top) + 39px),calc(25dvh - 19.68vw + 8px));right:5vw;bottom:auto}
