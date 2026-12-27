@@ -13,6 +13,7 @@ uniform vec2 right,angle;
 uniform float reach,rain,flurry,snowpack;
 float along(vec3 a){return dot(a.xz,vec2(-right.y,right.x));}
 const int ROOF=15,STONE=16,BARK=17,LEAF=18,TWIG=19,TIMBER=20,LIMEWASH=40,CANVAS_CLOTH=41,LEADED=42,SHUTTER=43,MOON_CLOTH=44,TANKARD=45;
+const int VERDIGRIS=47,ASHLAR=67,OPTIC=68,SHINGLE_BANK=69;
 const int HERB=24,BLADE=25,BLOOM_HEAD=26,SPRIG=32,NEEDLE=33,GRASS=34,WHEAT=46;
 const vec3 light=vec3(-.68,.77,-.57);
 vec3 sunDir(){if(indoor)return normalize(vec3(-.38,.97,-.25));return normalize(mix(light,vec3(.54,.74,-.82),eve));}
@@ -141,6 +142,12 @@ void main(){
   v.z+=.016*flex*wind;
   v.xz+=flex*part*vec2(.439,.154);
   v.y*=1.-.632*press;
+ }
+ // Boat geometry uses a separate range so all parts including the rigging
+ // share the same heave in the reflection, depth and colour passes.
+ if(id==71||id==73||id==90){
+  id=id==71?CANVAS_CLOTH:id-70;
+  if(layer>2.5)v.y+=(.047+.027*rain)*sin(1.77*t+.27*pos.z+.19*pos.x)+.024*sin(3.16*t+.47*pos.x);
  }
  if(id>=100){
   float side=id>=300?-1.:1.;
@@ -286,7 +293,7 @@ vec3 paving(vec2 p,out float meadowMask){
   if(lane<d){street=u.yx-vec2(0.,x);d=lane;}
  }
  if(u.y< -10.)d=10.;
- float tilled=0.;
+ float tilled=0.,strandline=0.;
  bool track=false;
  if(region.x>.5){
   vec4 path=texture(surface,(u+vec2(64.,48.))/vec2(128.,96.));
@@ -295,10 +302,8 @@ vec3 paving(vec2 p,out float meadowMask){
   tilled=path.a*1.244*(1.-smoothstep(.81,.995,path.a));
   d=1.75-2.*path.r;
   track=path.b>.5;
-  if(u.x>41.&&path.g<.736&&path.r<.29){
-   meadowMask=.33;
-   return mix(vec3(.86,.787,.559),vec3(.595,.705,.344),smoothstep(.56,.735,path.g+.013*h(u)));
-  }
+  if(u.x>39.&&path.g<.771)
+   strandline=smoothstep(39.,41.9,u.x)*(1.-smoothstep(.543,.722,path.g+.069*(noise(u*1.34)-.5)));
  }
  vec3 grass=texture(sod,p/11.7).rgb;
  vec3 meadow=pasture(p,grass);
@@ -306,6 +311,13 @@ vec3 paving(vec2 p,out float meadowMask){
  float clump=noise(u*.57)+.27*noise(u*1.33);
  float border=d+.246*(noise(u*2.)-.5)+.445*(strand-.5)+.38*(grass.g-.5);
  meadowMask=smoothstep(.591,1.04,border);
+ if(strandline>0.){
+  float fleck=h(floor(p*21.));
+  vec3 shingle=mix(vec3(.552,.489,.371),vec3(.875,.789,.603),.59*strand+.41*noise(u*4.86));
+  shingle+=.13*(fleck-.5)+.061*step(.89,fleck);
+  meadow=mix(meadow,shingle,strandline);
+  meadowMask*=1.-.88*strandline;
+ }
  if(tilled>0.){
   // Ground-level furrows fade into dry grass, then continuous meadow.
   float grit=noise(u*5.63);
@@ -975,6 +987,31 @@ void main(){
    base*=.83+.235*h(floor(face*2.))+.09*grain;
    if(abs(nor.y)<.5&&fract(phase*2.)<.055)base*=.664;
   }
+ }else if(id==SHINGLE_BANK){
+  // Carry the beach colour over the first sloping triangles. Lower down
+  // the shingle gives way to damp slate, barnacles and a tide mark.
+  vec2 p=floor(v.xz*21.)/21.;
+  float grit=h(p),dry=smoothstep(-1.52,-.39,v.y+.235*(grit-.5));
+  vec3 stone=mix(vec3(.146,.217,.224),vec3(.545,.486,.378),dry);
+  stone*=.64+.38*noise(p*3.64)+.213*grit;
+  if(v.y>-.47)stone=mix(stone,paving(v.xz,meadow),smoothstep(-.47,-.013,v.y));
+  base=stone;
+ }else if(id==VERDIGRIS){
+  vec2 patina=floor(v.xz*36.)/36.;
+  float salt=noise(patina*4.68)+.26*h(patina);
+  base*=.718+.469*salt;
+  if(salt>.91)base+=vec3(.056,.114,.086);
+  if(fract(v.y*8.)<.174)base*=.746;
+ }else if(id==ASHLAR){
+  // Unwrapped courses, with the seam at an integral number of blocks.
+  vec2 p=floor(uv*vec2(16.,8.))/vec2(16.,8.);
+  p.x+=.5*mod(floor(p.y),2.);
+  vec2 f=fract(p);
+  float grain=h(p),salt=noise(p*.92);
+  base*=.795+.122*h(floor(p))+.117*salt+.104*grain;
+  if(f.y<.08||f.x<.058)base*=.67+.14*grain;
+  else if(f.y>.83)base+=vec3(.093,.088,.064);
+  if(salt+.31*grain>.957)base=mix(base,vec3(.536,.464,.361),.33);
  }else if(id==28||id==29){
   vec3 voxel=floor(v*9.)/9.;
   vec2 rock=voxel.xz+vec2(.34,-.71)*voxel.y;
@@ -1131,8 +1168,17 @@ void main(){
    if(region.x>.5){
     float coast=smoothstep(42.,51.,p.x);
     w=mix(w,mix(vec3(.204,.675,.685),vec3(.086,.325,.493),smoothstep(1.,12.,bank)),.81*coast);
-    float surf=1.-smoothstep(.064,.22,abs(fract((bank-.44*t+.3*ripple)*.441)-.46));
+    float surf=1.-smoothstep(.064,.22,abs(fract((bank+.35*t+.3*ripple)*.441)-.46));
+    if(coast>0.&&eve>.03){
+     vec2 delta=p-vec2(42.72,-3.9);
+     float scan=dot(delta,vec2(cos(t*1.37),sin(t*1.37)));
+     float sweep=abs(dot(delta,vec2(-sin(t*1.37),cos(t*1.37))));
+     float flash=smoothstep(1.,4.,scan)*(1.-smoothstep(.16,1.1+.11*max(0.,scan),sweep+.68*(ripple-.5)));
+     w+=vec3(1.,.69,.235)*eve*flash*(.219+.623*step(.56,swell))*(1.-smoothstep(7.,15.,scan));
+    }
     w+=coast*surf*vec3(.22,.281,.208)*(1.-smoothstep(0.,6.,bank));
+    float swash=bank-.715+.18*swell+.108*sin(t*1.63+p.y*.98);
+    w+=coast*vec3(.48,.393,.287)*(1.-smoothstep(.048,.351,abs(swash)))*(.33+.67*ripple);
     w=mix(w,vec3(.196,.623,.701)+.105*bed,.7*region.y);
    }
    float under=1.-smoothstep(1.19,2.,abs(v.z));
@@ -1320,6 +1366,13 @@ void main(){
   float lighter=mix(warmth,.902+.09*room,lampLevel);
   tint=mix(cool,lit,lighter)*reveal*(1.-mix(.51*rod,.114,fade));
  }
+ if(id==OPTIC){
+  float phase=atan(v.z+3.9,v.x-42.72)-t*1.37;
+  float focus=pow(max(0.,cos(phase)),6.);
+  float rib=step(.83,fract(v.y*9.));
+  tint=mix(vec3(.766,.398,.124),vec3(1.64,1.268,.531),.27+.37*sin(uv.y*3.14)+.36*focus);
+  tint+=(.17+.24*eve)*focus+.19*rib;
+ }
  if(id==11)tint=mix(vec3(.975,.855,.557),c,lampLevel);
  if((id==0||id==21)&&rain>.01){
   vec2 puddle=floor(v.xz*19.)/19.;
@@ -1418,6 +1471,8 @@ vec3 mists(vec3 color,float dp){
  float passS=smoothstep(13.,24.,p.y);
  float limit=mix(-36.3,-24.5,passS)+region.z*mix(5.4,7.35,passS);
  float west=(1.-smoothstep(limit-7.,limit+1.85,p.x+3.71*(cloud-.5)))*(1.-smoothstep(-18.,-14.,p.x));
+ // The mist can surround the cottage without swallowing its doorstep.
+ west*=smoothstep(4.1,9.8,length((p-vec2(-33.6,-36.))*vec2(1.,.91)));
  float north=(1.-smoothstep(-51.,-39.,p.y+4.25*cloud))*(1.-smoothstep(40.,56.,p.x));
  float offshore=p.x+6.5*(cloud-.5)+1.45*sin(p.y*.27);
  float sea=max(smoothstep(55.,65.,offshore),smoothstep(36.,53.,max(p.y,-p.y-8.))*smoothstep(38.,48.,p.x));

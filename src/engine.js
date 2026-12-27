@@ -25,7 +25,7 @@ function liftTarget(){
 let rightX,rightZ,tilt,rise,reach,lead,eye,scale;
 function setCamera(f){
  const map=realm?.zoom||0;
- const yaw=(mix(overview.yaw,street.yaw,f)+(realm?.heading||0)-.71*(realm?.harbour||0))*(1-map);
+ const yaw=(mix(overview.yaw,street.yaw,f)+(realm?.heading||0)-mix(.398,.762,f)*(realm?.harbour||0))*(1-map);
  const pass=realm?.passView||0,falls=realm?.fallsView||0,farm=realm?.farm||0;
  const frame=(realm?.framing||0)*curve(lens,6.6,14.66);
  const pitch=mix(mix(overview.pitch,street.pitch,f)+.415*pass+.077*falls+.34*farm,1.249,map);
@@ -42,12 +42,13 @@ function setCamera(f){
  const cottageView=realm?.cottage?1:realm?.cottageView||0;
  const porchView=cottageView*curve(lens,6.6,14.66);
  const wardView=(realm?.streetViewWeight||0)*curve(lens,6.6,14.66);
- lead+=porchView*1.951+wardView*1.11;
+ const bayView=(realm?.harbour||0)*curve(lens,7.2,14.6);
+ lead+=bayView*.8+porchView*1.951+wardView*1.11;
  const skyline=1-highFront*(1-curve(lens,6.6,14.66));
- eye=mix(overview.eye,street.eye,f)+cameraLift+falls*1.73*skyline+porchView*1.393+wardView*1.067;
+ eye=mix(overview.eye,street.eye,f)+cameraLift+falls*1.73*skyline+porchView*1.393+wardView*1.067+bayView*(.85+1.527*f);
  lead*=1-.51*pass-.53*Math.min(farm,1);
- reach*=1+frame*.61+porchView*.136;
- scale=mix(overview.scale,street.scale,f)*(1+frame*.876+porchView*.146+wardView*.081);
+ reach*=1+frame*.61+porchView*.136+bayView*.23*f;
+ scale=mix(overview.scale,street.scale,f)*(1+frame*.876+porchView*.146+wardView*.081+bayView*.247*f);
  if(map){
   reach=1/mix(1/reach,1/111,map);
   eye=mix(eye,.58,map);lead*=1-map;
@@ -149,7 +150,14 @@ const movingKeys=new Set;
 function foot(x,z){
  if(realm?.indoor)return .042;
  if(realm){const step=taproom.stepHeightAt(x,z);if(step)return step+.02}
- if(realm&&realm.plan.onDeck(x,z)&&Math.abs(z)>1.04)return .065;
+ if(realm&&x>40){
+  const [u,v]=portSite.tower;
+  if(Math.abs(x-u)<.73&&z-v>1.5&&z-v<2.13){
+   for(const [distance,width,top] of portSite.steps)
+    if(Math.abs(z-v-distance)<=.151&&Math.abs(x-u)<width/2)return top+.02
+  }
+ }
+ if(realm&&realm.plan.onDeck(x,z)&&(x>40||Math.abs(z)>1.04))return x>40?portSite.deckY+.02:.065;
  return Math.abs(x)<=4.52&&Math.abs(z)<=1.28?deck(x)+.03:.02+heightAt(x,z)}
 function valid(x,z){
  if(realm)return realm.nav.open(x,z,realm.high,player.z);
@@ -533,6 +541,7 @@ can.addEventListener('pointerdown',e=>{
  if(Math.abs(x)<4.7&&Math.abs(z)<1.9){
   for(let i=0;i<2;i++)[x,z]=onPlane(deck(x));
  }
+ if(realm&&x>40&&realm.plan.onDeck(x,z))[x,z]=onPlane(portSite.deckY);
  // Project clicks on a facade back onto its doorstep.
  if(sceneData){
   const hit=onTerrain(onPlane),door=doorTarget([x,z],onPlane(1));
@@ -628,7 +637,9 @@ tree.decode().then(()=>{
   if(params.get('cottage')==='1')taproom.preview('cottage');
   else if(params.get('chapel')==='1')taproom.preview('chapel');
   else if(params.get('manor')==='1')taproom.preview('manor');
-  else if(params.has('ward')&&!params.has('mine'))realm.startWard(params.get('ward'));
+  else if(!params.has('mine')&&params.get('harbour')==='1')realm.startAt(portSite.pin);
+  else if(!params.has('mine')&&params.get('woodland')==='1')realm.startAt(cottageSite.pin);
+  else if(!params.has('mine')&&params.has('ward'))realm.startAt(plan.wards.find(w=>w.key===params.get('ward'))?.pin);
   else mineGate.init()
  }
  dimensions();

@@ -27,6 +27,7 @@ const parts = {
   TOWN: 'town.js',
   LANDMARKS: 'landmarks.js',
   QUARTERS: 'quarters.js',
+  HARBOUR: 'harbour.js',
   ATLAS: 'atlas.js',
   ATLASCSS: 'atlas.css',
   SIGHT: 'sight.js',

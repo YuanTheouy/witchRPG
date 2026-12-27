@@ -3,8 +3,17 @@
 // The atlas, facade, collision and door handoff share the landmark sites.
 const witchDoorIcon='M2 17q11-4 20 0Q13 22 2 17ZM6 15l5-10 7-3-4 5 4 8M6 12l10-1M4 3v4m-2-2h4';
 const cottageSite={
- x:-17.5,z:-28.86,sign:1,door:[-17.5,-28.65],step:-28.22,
- outside:[-17.5,-27.33],center:[-17.5,-27.33],pin:[-17.5,-26.13]
+ x:-33.6,z:-35.42,sign:1,
+ get door(){return [this.x,this.z+.21]},get step(){return this.z+.64},
+ get outside(){return [this.x,this.z+1.53]},get center(){return this.outside},
+ get pin(){return [this.x,this.z+2.73]}
+};
+// Walkable footprints are inset from the timber edges and fenders.
+const portSite={
+ tower:[42.72,-3.9],pin:[44.55,2.06],deckY:.045,
+ // Distance from the tower axis, tread width and top elevation.
+ steps:[[1.588,1.186,.282],[1.782,1.323,.188],[1.976,1.46,.094]],
+ pier:[41.6,50.48,.78,3.34],landing:[50.48,53.5,-1.64,5.76]
 };
 const keepSite={
  x:31,z:-34,sign:1,door:[31,-33.94],outside:[31,-32.31],center:[31,-32.31],
@@ -18,7 +27,8 @@ function valleyPlan(){
   [30,-10.71,2.55],[35.2,-12.66,2.88],[42.5,-12.92,3.28],[49,-11,5.2]];
  const south=x=>-20.9+1.18*Math.sin((x-19)*.49);
  // Widen only the headland. The harbour, river mouth and quays stay put.
- const sea=z=>44.65+4.8*curve(-z,14,27)+1.32*Math.sin(.334*z)+1.77*Math.sin(z*.153+.42)+.34*Math.cos(z*.83);
+ // A low rock spur carries the light clear of the headland.
+ const sea=z=>44.65+2.08*(1-curve(Math.abs(z-portSite.tower[1]),.9,4.41))+4.8*curve(-z,14,27)+1.32*Math.sin(.334*z)+1.77*Math.sin(z*.153+.42)+.34*Math.cos(z*.83);
  function channels(x,z){
   let best=90;
   for(let i=1;i<river.length;i++){
@@ -31,12 +41,12 @@ function valleyPlan(){
   return Math.min(sea(z)-x,best+rough)
  }
  // Two crossings besides West Bridge, plus the seaward end of the quay.
- const spans=[[-4.56,4.56,-.926,.926],[-8.1,.1,11.52,13.48],[18.8,20.72,-19.5,-10.38],[41.2,53.5,1.05,3.12]];
+ const spans=[[-4.56,4.56,-.926,.926],[-8.1,.1,11.52,13.48],[18.8,20.72,-19.5,-10.38],portSite.pier,portSite.landing];
  const onDeck=(x,z)=>spans.some(([l,r,b,t])=>x>=l&&x<=r&&z>=b&&z<=t);
  const streets=[
   [1.06,[-21,0],[8,0],[19.8,0],[25.5,2],[51,2]],
   [.98,[8.42,0],[8.42,-5]],[.93,[16,0],[16,-5]],
-  [1,[19.75,0],[19.75,-19.6],[16.71,-21.23],[9,-23.6],[4.65,-27.24],[-.42,-26.7],[-7,-26.34],cottageSite.pin,[-27.69,-25.81]],
+  [1,[19.75,0],[19.75,-19.6],[16.71,-21.23],[9,-23.6],[4.65,-27.24],[-.42,-26.7],[-7,-26.34],[-17.5,-26.13],[-27.69,-25.81]],
   [.77,[-21,0],[-21.58,-4.11],[-21.26,-6.9],[-26,-7.69],[-32.88,-8.66],[-39,-8],[-43,-5],[-43.6,1.8],[-36,6.5],[-26,6],[-21,0]],
   [.94,[-19.35,0],[-19,5],[-16,9],[-11.55,12.5],[5,12.5],[11.5,9],[18,9],[19.8,0]],
   [.86,[5,12.5],[4,17.5],[3,20.25]],
@@ -56,7 +66,7 @@ function valleyPlan(){
   [.88,[31.5,9],[34.5,16.1],[30.3,20.1],[22.6,19.9],[19,16],[18,9]],
   // The well is in the middle of the shared yard. Keep two alleys
   // open to the fields, plus a continuous path to the forest loop.
-  [.78,[-21.26,-6.9],[-19.47,-8.68],[-19.65,-11.14],[-19.66,-16.62],[-17.39,-18.71],cottageSite.pin,cottageSite.outside],
+  [.78,[-21.26,-6.9],[-19.47,-8.68],[-19.65,-11.14],[-19.66,-16.62],[-17.39,-18.71],[-17.5,-26.13],[-17.53,-33.76]],
   [.71,[-14,0],[-14.33,-5.18],[-17.53,-5.71],[-19.47,-8.68]],
   [.68,[-32.88,-8.66],[-32.27,-14.75],[-27.38,-18.61],[-25.2,-17.03],[-17.39,-18.71]],
   [.67,[-32.88,-8.66],[-30.13,-10.16],[-25.71,-10.71],[-21.51,-10.91],[-19.65,-11.14],[-15.66,-10.51],[-10.8,-10.02],[-9.51,-9.33]],
@@ -67,14 +77,16 @@ function valleyPlan(){
   [.66,[-27.66,-41.51],[-7,-41.44],[7.88,-41.22],[8.41,-29.07],[9,-23.6]],
   [.62,[-27.66,-41.51],[-27.62,-33.65],[-27.69,-25.81],[-27.38,-18.61]],
   [.53,[-27.62,-33.65],[-17.53,-33.76],[-7.12,-33.78],[7.96,-33.74]],
-  [.56,[-21,-25.94],[-21.06,-33.68]],[.54,[-14,-25.91],[-14,-33.72]],
+  // A single winding path branches off the western edge of the fields.
+  [.512,[-27.69,-25.81],[-29.18,-26.58],[-29.89,-28.47],[-32.11,-29.19],[-33.38,-30.72],cottageSite.pin,cottageSite.outside],
+  [.63,[40.81,2],[41.35,.31],[42.32,-.64],[42.72,-1.7]],
   [.71,[-43.6,1.8],[-53.46,-.53],[-52.4,-10.45],[-39,-8]],
   [.88,[-11.55,12.5],[-9.2,17.1],[-10.34,21.2],[-11.5,25.14]],
   [.93,[19,16],[20.5,19],[20.5,21.5]],
   [.7,[22.6,19.9],[23.15,24.75],[24.25,29.3],[38.2,29.3],[39.1,17.58],[34.5,16.1]],
   [.79,[32,2],[37.85,6.23],[39.55,12.45],[39.1,17.58]]
  ];
- const squares=[[...cottageSite.outside,1.33],[21.45,1.14,3.65],[32.1,2,2.36],[31,-31.6,2.53],[31,-22,3.64],[20.5,20.51,2.25],[-11.5,24,2.05],[-19.8,0,1.89],[3.82,19.38,1.92],[-11.65,12.5,1.93]];
+ const squares=[[...cottageSite.outside,1.12],[21.45,1.14,3.65],[32.1,2,2.36],[31,-31.6,2.53],[31,-22,3.64],[20.5,20.51,2.25],[-11.5,24,2.05],[-19.8,0,1.89],[3.82,19.38,1.92],[-11.65,12.5,1.93]];
  // Preserve the navigation footprint and door marker independently of
  // the roof and frontage. Neighbours share a craft tradition, not a mesh.
  const home=(style,k,x,z,h,door)=>[k,x,z,h,door,style];
@@ -94,12 +106,12 @@ function valleyPlan(){
   home('weaver',2,37.83,11.58,4.27),home('granary',3,11.67,-29.44,4.61),
   home('forester',2,38.19,-.94,4.04)
  ];
- // North of West Bridge the wheat runs right up to the cottage garden.
+ // The northwest fields meet at the old cottage lane.
  // The two southern plots keep their original planting and landmarks.
  const fields=[
   [-26.58,-8.33,-40.28,-34.57,'wheat'],[-5.77,6.74,-40.31,-34.64,'wheat'],
   [24.65,31.86,21.53,28.26,'wheat'],[32.64,37.26,21.53,28.26,'wheat'],
-  [-26.28,-21.87,-32.94,-26.96,'wheat'],[-13.22,-8.18,-32.9,-27.32,'wheat'],
+  [-26.28,-18.48,-32.94,-26.96,'wheat'],[-16.56,-8.18,-32.9,-27.32,'wheat'],
   [-5.88,2.73,-32.92,-27.99,'wheat'],[-26.29,-18.71,-24.53,-18.26,'wheat'],
   [-16.16,-10.91,-24.83,-14.47,'wheat'],[-8.48,-5.12,-24.93,-18.07,'wheat']
  ];
@@ -125,12 +137,12 @@ function valleyPlan(){
   // label, destination, label anchor, optional anchor height
   ['迷雾山脉',14,-35.63,3,-43.92,5],['迷雾森林',-39,-8,-43,-12,4],
   ['西桥',0,0,0,-1.45],['北门',16,-4,16,-7,5],
-  ['市集',21.35,1.5,21,2.5,1],['近海渔港',49,2,49,.5],
+  ['市集',21.35,1.5,21,2.5,1],['近海渔港',...portSite.pin,49,.5],
   ['入海口',41.5,-6.66,45,-12.4],['水车桥',-4,12.5,-6.5,13],
   ['圣山',3.35,19.8,2,35.8,6],
   ['领主城堡',...keepSite.pin,31,-41.38,9.2],['矿洞',-11.5,23.32,-11,24.6,4],
   ['小教堂',20.5,19.81,19.5,23.49,6],['农田',-7,-36.45,-5.6,-38.6,1],
-  ['魔女小屋',...cottageSite.pin,cottageSite.x,-31.22,5.4],
+  ['魔女小屋',...cottageSite.pin,cottageSite.x,cottageSite.z-1.87,5.4],
   [wards[0].name,...wards[0].pin,-22,-7.7,2.2],[wards[1].name,...wards[1].pin,30.5,-21.06,2.35],
   ['南行小路',south(37.5),37.5,-26.1,32.4]
  ];

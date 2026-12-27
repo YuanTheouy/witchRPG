@@ -442,6 +442,36 @@ function landmarks(plan,frustum,batch){
   [cottageSite.x,cottageSite.z,3.22,7.48,...cottageSite.pin,cottage],[keepSite.x,keepSite.z,6.7,8.2,...keepSite.pin,castle],[20.5,22.12,2.49,5.71,20.5,19.81,chapel],[-11.5,26.1,2.53,3.78,-11.5,23.32,mine]]){
   entrances.push([x,z,w,h,px,pz]);batch(x,z,12,()=>sceneryPiece(build))
  }
+ // The last stretch of path terminates in a wicket and two herb beds.
+ const {x:cx,z:cz}=cottageSite;
+ for(const s of [-1,1])plan.block(cx+s*2.36,cz+3.39,1.24,.191);
+ batch(cx,cz+3.4,5,()=>{
+  const rng=plantRandom(cx,cz+3);
+  for(const s of [-1,1]){
+   for(const u of [1.24,2.34,3.47]){
+    const x=cx+s*u;
+    box(x,.388,cz+3.39,.141,.776,.144,umber,TIMBER);
+    frustum(x,cz+3.39,.775,.153,.128,.023,6,copper,3);
+    if(u===1.24){
+     box(x,.819,cz+3.39,.163,.241,.163,[1.58,.876,.343],11);
+     frustum(x,cz+3.39,.944,.162,.198,.02,6,iron,3);
+     lanterns.push([x,.828,cz+3.476])
+    }
+   }
+   for(const y of [.224,.552])box(cx+2.357*s,y,cz+3.39,2.29,.087,.096,oak,TIMBER);
+   for(let j=0;j<10;j++){
+    const x=cx+s*(1.367+.215*j);
+    box(x,.322,cz+3.456,.111,.512+.21*rng(),.059,mul(oak,.78+.36*rng()),TIMBER);
+    const z=cz+3.191+.69*rng();
+    undergrowth(3,x,z,.29+.174*rng(),0,.986,x,z,false);
+    blossom(x,0,z,.213+.26*rng(),j%3?[.714,.537,1.18]:[1.174,.953,.614],rng)
+   }
+  }
+  for(let i=0;i<8;i++){
+   const x=cx+.143*Math.sin(i*1.85)+.132*Math.max(0,i-4),z=cz+1.697+i*.483;
+   frustum(x,z,.016+.011*rng(),.006,.339+.077*rng(),0,7,mul(chalk,.62+.31*rng()),STONE)
+  }
+ });
  plan.block(-11.5+2.277,24.94,.726,.844);
 }
 
@@ -558,7 +588,6 @@ function strawKeeper(x,z){
 }
 
 function gardens(plan,frustum,batch){
- const oak=[.473,.286,.151],hemp=[.812,.651,.421];
  const rng=plantRandom(541,13);
  for(const plot of plan.plots){
   const {l,r,b,t,keeper,stone}=plot;
@@ -602,28 +631,4 @@ function gardens(plan,frustum,batch){
    if(keeper)sceneryPiece(()=>strawKeeper(...keeper))
   })
  }
- // Fishing baskets, a drying net and paired marker floats in the clear bay.
- batch(47,2,12,()=>{
-  for(const u of [45.17,46.56]){
-   box(u,.901,1.08,.086,1.797,.082,oak,TIMBER);
-   for(const h of [.82,1.54])box(u,h,1.067,.154,.095,.14,hemp,3)
-  }
-  for(let i=0;i<=8;i++){
-   const u=45.17+1.39*i/8;
-   beam([u,1.52,1.08],[u,.385,1.057],.025,hemp,3);
-   beam([45.17,.385+i*.141,1.08],[46.56,.385+i*.141,1.064],.025,hemp,3)
-  }
-  for(const u of [43.42,44.06,44.71]){
-   frustum(u,2.862,.059,.421,.221,.32,9,oak,3);
-   frustum(u,2.862,.48,.087,.344,.347,9,hemp,3);
-   for(let j=0;j<4;j++)box(u,.522,2.707+j*.094,.462,.104,.091,[.486,.745,.782],3)
-  }
-  for(let j=0;j<10;j++){
-   const x=56+.857*Math.sin(j),z=-11.47+j*2.461;
-   frustum(x,z,-1.75,.222,.113,.189,7,[1.081,.414,.186],3);
-   frustum(x,z,-1.528,.153,.192,.065,7,[.931,.853,.743],3)
-  }
- });
- plan.block(45.86,1.147,.843,.18);
- plan.block(44.08,2.934,1.113,.307)
 }

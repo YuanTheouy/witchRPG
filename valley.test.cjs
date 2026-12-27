@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const file=name=>fs.readFileSync(__dirname+'/src/'+name,'utf8');
 const common=file('index.html').split('let seed=')[1].split('// Scene assets')[0];
-const code=['map','scenery','valley','landmarks','quarters','town'].map(n=>file(n+'.js')).join('\n');
+const code=['map','scenery','valley','landmarks','quarters','harbour','town'].map(n=>file(n+'.js')).join('\n');
 const curve=(v,a,b)=>{const k=Math.min(1,Math.max(0,(v-a)/(b-a)));return k*k*(3-2*k)};
 vm.runInNewContext('let seed='+common+code+'\n('+test.toString()+')()',{
  console,Math,assert,curve,tex:()=>null,G:{texSubImage2D(){}},
@@ -68,7 +68,11 @@ function test(){
  for(const [ward,building] of [[west,cottageSite],[east,keepSite]]){
   const [x,z]=named(ward.name);
   assert.equal(plan.wardAt(x,z),ward);
-  assert(x*building.x>0&&Math.abs(x-building.x)<5&&z>building.pin[1]);
+  assert(x*building.x>0&&z>building.pin[1]);
+  if(ward===west){
+   assert(building.x<Math.min(...plan.fields.map(p=>p[0]))-6&&building.z< -34);
+   assert(x>building.x&&Math.abs(ward.bounds[0]-building.x)<1);
+  }else assert(Math.abs(x-building.x)<5);
   assert(!plan.free(...ward.centre));
   assert(plan.free(x-1.1,z)&&plan.free(x+1.1,z));
   assert(!plan.inPlot(x,z));
@@ -120,6 +124,16 @@ function test(){
   if(!plan.onDeck(x,z))assert(!plan.free(x,z))
  }
  assert(plan.river[0][1]>20&&plan.river.at(-1)[0]>plan.sea(plan.river.at(-1)[1]));
+ assert.deepEqual(named('近海渔港'),portSite.pin);
+ assert(!plan.free(...portSite.tower));
+ for(const [dist] of portSite.steps)assert(plan.free(portSite.tower[0],portSite.tower[1]+dist));
+ for(const [x,z] of [[53.03,-1.191],[43.39,3.124],[51.056,-1.164]])assert(!plan.free(x,z));
+ for(const [x,z] of [[52,-1.38],[52,5.48],[42.72,-1.902]])for(const closed of [true,false]){
+  const way=nav.route(...portSite.pin,x,z,closed);
+  assert(way?.length&&Math.hypot(way.at(-1)[0]-x,way.at(-1)[1]-z)<.01);
+ }
+ assert(nav.clear(40.81,2,52,2)&&nav.clear(52,-1.55,52,5.7));
+ assert(nav.clear(42.72,-1.7,42.72,2)&&!plan.free(48,-.5)&&!plan.free(49,4.5));
  for(const [l,r,b,t] of plan.spans){
   const x=(l+r)/2,z=(b+t)/2;
   assert(r-l>t-b?nav.clear(l,z,r,z):nav.clear(x,b,x,t))

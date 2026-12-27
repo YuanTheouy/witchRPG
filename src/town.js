@@ -39,7 +39,7 @@ function buildTown(plan,bridge){
   const [x,y,z]=p,dx=q[0]-x,dz=q[2]-z,dy=q[1]-y,rx=r[0]-x,ry=r[1]-y,rz=r[2]-z;
   const n=unit([dy*rz-dz*ry,dz*rx-dx*rz,dx*ry-dy*rx]);
   const peak=Math.max(y,q[1],r[1]),low=Math.min(y,q[1],r[1]);
-  const kind=low<-.05?28:peak>.082?29:0;
+  const kind=low<-.05?(x>40&&z> -9&&z<15?69:28):peak>.082?29:0;
   tri(p,q,r,n,white,kind)
  }
  for(let k=0;k<nx-1;k+=20)for(let l=0;l<nz-1;l+=20){
@@ -68,14 +68,13 @@ function buildTown(plan,bridge){
  }
  homes.forEach(([k,x,z,h,door,style],i)=>hut(k,x,z,h,door,style,i));
  for(const [l,r,z] of plan.fences)fence(l,r,z);
- for(const [x,z,h] of [...streetLights,[20.85,-10.4,1.57],[18.61,-19,1.48],[32,3.7,1.74],[48,3.27,1.55],
+ for(const [x,z,h] of [...streetLights,[20.85,-10.4,1.57],[18.61,-19,1.48],[32,3.7,1.74],
   [-8.22,11.37,1.42],[-.64,13.64,1.41],[-22.96,20.29,1.58],[5.1,19.69,1.88],[21.16,5.24,1.44],
   [23.95,-.49,1.54],[-25.4,5.83,1.44],[-34.21,-7.05,1.4]])lamp(x,0,z,h);
  // The bridge on the upper river and the bridge on the road north.
- for(const [l,r,b,t] of spans.slice(1)){
+ for(const [l,r,b,t] of spans.slice(1,3)){
   const across=r-l>t-b,len=across?r-l:t-b,width=across?t-b:r-l;
   const pt=(u,y,v)=>across?[l+u,y,(b+t)/2+v]:[(l+r)/2+v,y,b+u];
-  const quay=l>30;
   const planks=Math.ceil(len/.298);
   for(let j=0;j<planks;j++){
    const d=len/planks;
@@ -89,10 +88,15 @@ function buildTown(plan,bridge){
     const u=(len-.278)*j/4+.14;
     box(...pt(u,-.846,y),.192,2.96,.192,wood,TIMBER);
     box(...pt(u,.618,y),.23,.09,.23,dark,TIMBER);
-    if(j&&!quay)beam(pt(u-(len-.278)*.25,.498,y),pt(u,.498,y),.062,wood,TIMBER)
+    if(j)beam(pt(u-(len-.278)*.25,.498,y),pt(u,.498,y),.062,wood,TIMBER)
    }
   }
  }
+ // Keep the downstream riverbank and forest seeds stable after splitting off the pier.
+ for(let i=0;i<42;i++)rand();
+ const local=(x,z,r,fn)=>batch(built,x,z,r,fn);
+ // The walking surface must also render in the ground-only view.
+ buildHarbour(plan,frustum,local);
  const boardwalk=mesh();
  // A striped market with canvas awnings, wooden crates and fruit.
  function stall(x,z,col){sceneryPiece(()=>marketStall(x,z,col))}
@@ -147,34 +151,11 @@ function buildTown(plan,bridge){
  }
  stall(18.5,3.11,[.815,.245,.161]);stall(21.23,-2.94,[.184,.455,.481]);
  stall(23.73,-2.51,[.858,.435,.131]);stall(30.65,4.5,[.361,.577,.338]);
- // Lighthouse with a glazed lantern room and a weathered copper cap.
  function frustum(x,z,y,h,r,R,n,col,kind){
   const at=(j,y,d)=>[x+Math.sin(tau*j/n)*d,y,z+Math.cos(tau*j/n)*d];
   for(let j=0;j<n;j++)quad(at(j,y,r),at(j+1,y,r),at(j+1,y+h,R),at(j,y+h,R),
    unit([Math.sin(tau*(j+.5)/n),(r-R)/h,Math.cos(tau*(j+.5)/n)]),mul(col,.94+.071*Math.cos(j*1.7)),kind)
  }
- const lx=42.45,lz=-4.13;
- block(lx,lz,1.14,1.14);
- for(const [y,h,r,R,c,id] of [[0,.62,1.29,1.1,stone,STONE],[.62,2.36,1.04,.869,plaster,3],[2.981,.89,.883,.82,[.776,.234,.152],3],
-  [3.87,1.43,.82,.72,plaster,3],[5.3,.225,1.079,1.079,dark,TIMBER],[5.525,1.04,.64,.64,[1.9,1.52,.74],11],
-  [6.565,.8,1,.1,[.162,.394,.386],3],[7.365,.506,.105,0,wood,3]])frustum(lx,lz,y,h,r,R,12,c,id);
- for(let i=0;i<8;i++)box(lx+.69*Math.sin(i*tau/8),6.064,lz+.69*Math.cos(i*tau/8),.075,1.159,.073,dark,TIMBER);
- box(lx,.806,lz+1.024,.63,1.612,.189,dark,TIMBER);
- for(const y of [2.5,4.51])box(lx,y,lz+(y>3?.779:.927),.229,.355,.084,dark,TIMBER);
- lanterns.push([lx,6.02,lz]);
- function sailboat(x,z,k){
-  const p=(a,b,c)=>[x+a*k,-1.7+b*k,z+c*k];
-  for(const s of [-1,1]){
-   quad(p(-1.63,.456,0),p(1.56,.462,0),p(1.154,.08,s*.428),p(-.885,.076,s*.482),[0,.64,s*.69],wood);
-   beam(p(-1.47,.433,0),p(-.62,.418,.447*s),.093*k,dark,TIMBER);
-   beam(p(-.62,.418,.447*s),p(1.56,.458,0),.093*k,dark,TIMBER)
-  }
-  beam(p(0,.22,0),p(0,3.442,0),.068*k,dark,TIMBER);
-  tri(p(-1.32,.655,.029),p(-.059,3.235,.021),p(-.042,.61,.021),[-.17,.425,.873],plaster,3);
-  tri(p(.133,2.868,0),p(.15,.657,0),p(1.177,.74,.146),[.28,.32,.918],[.935,.624,.275],3);
-  tri(p(0,3.503,0),p(-.746,3.247,0),p(0,3.127,0),[0,.35,.9],[.83,.194,.115],3)
- }
- sailboat(51.16,-.24,1.14);sailboat(54.75,7.1,.91);sailboat(55.5,-15.2,1.41);
  // Millrace beside the upstream crossing. Only the wheel rotates.
  const hub=[-6.3,.24,9.41];
  const spoke=(i,z,r)=>[hub[0]+r*Math.sin(i*tau/16),hub[1]+r*Math.cos(i*tau/16),hub[2]+z];
@@ -254,7 +235,7 @@ function buildTown(plan,bridge){
   const seed=rand()*9138,y=slope(x,z);
   block(x,z,h*.056+.195,h*.056+.195);
   // On the forest trail, keep a narrow corridor beneath the canopy.
-  const type=x< -27&&(seed%1<.627||Math.abs(z+2)<2.42)?1:kind;
+  const type=x< -27&&z> -25&&(seed%1<.627||Math.abs(z+2)<2.42)?1:kind;
   batch(plants,x,z,h*.69,()=>sceneryPiece(()=>woodyPlant(type,x,z,h,y,tone,seed)));
   if(y<.06&&x> -49){
    trunks.push([x,z,h]);
@@ -266,7 +247,6 @@ function buildTown(plan,bridge){
   [0,-16.14,11.41,6.12],[2,-10.87,15.54,4.76],[1,5.46,20.65,5.57],[2,8.88,10.27,4.84],
   [2,25.8,-.88,5.62],[0,26.31,5.92,4.75],[1,28.39,-7.84,4.83],[2,14.48,-11.65,5.34],
   [2,31.94,13,4.56],[1,-18.61,23.05,4.42]])tree(k,x,z,h,1);
- const local=(x,z,r,fn)=>batch(built,x,z,r,fn);
  landmarks(plan,frustum,local);
  buildQuarters(plan,frustum,local);
  gardens(plan,frustum,local);
@@ -284,8 +264,14 @@ function buildTown(plan,bridge){
   const inPass=z>19&&Math.abs(x-plan.south(z))<4.4;
   const tone=.781+.229*rand();
   if(x> -28.16&&x<3&&z> -41.64&&z< -17||plan.wardAt(x,z))continue;
+  if(x< -27.9&&x> -39.7&&z< -22.12&&z> -42.35||x>39.75&&Math.abs(z)<6.13)continue;
   tree(inPass?1:fir,x,z,inPass?size*.56:size,tone)
  }
+ // Keep an opening from the dogleg to the front gate, with dense firs behind.
+ for(const [kind,u,v,h] of [[1,-4.51,-4.3,7.6],[1,-2.17,-6.03,8.4],[1,.58,-5.43,7.1],
+  [1,3.2,-5.7,8.5],[1,4.47,-2.38,6.61],[2,-4.92,.36,5.25],[1,-5.58,2.41,4.24],
+  [0,4.63,1.02,4.64],[1,-4.24,5.19,5.62],[1,2.87,4.12,3.82],[2,-2.93,8.75,4.62]])
+  tree(kind,cottageSite.x+u,cottageSite.z+v,h,.95);
  // Plant in drifts around moisture, trunks and field margins. Each clump
  // has a shared direction and tapers out into grass, leaving open lawns.
  const scatter=plantRandom(424,133);

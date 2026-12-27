@@ -8,7 +8,7 @@ function townController(plan){
  let arrival=null;
  const notes={
   '矿洞':'今日照常出矿。沿轨道进山，南线仍在施工。',
-  '魔女小屋':'穿过麦田，找屋尖上那弯金色的月亮。',
+  '魔女小屋':'麦田尽头，循着林间的小路寻找金色的月牙。',
   '农田':'魔女能催熟庄稼。封山前，镇民要把粮仓装满。',
   '近海渔港':'浮标外是海雾。渔船只在近岸下网。'
  };
@@ -151,10 +151,9 @@ function townController(plan){
   for(let j=k;j<trail.length;j++)if(visible(...trail[j]))return trail[j];
   return nav.route(f.x,f.z,...trail[k],high)?.[0]||[f.x,f.z]
  }
- function startWard(key){
-  const ward=plan.wards.find(w=>w.key===key);
-  if(!ward||active)return;
-  const [x,z]=ward.pin;
+ function startAt(pin){
+  if(!pin||active)return;
+  const [x,z]=pin;
   lookX=player.x=x;lookZ=player.z=z;trail=[[x,z]];
   for(const i of [0,1]){
    townies[i].x=x+partySpacing*(i?-1:1);
@@ -196,7 +195,7 @@ function townController(plan){
  season.onclick=tide;chart.onclick=()=>toggle(!active);
  $('reverse').onclick=()=>{manual=!manual;hideHint()};
  refresh();
- return {plan,nav,startWard,tick,update,name,follow,go,travel,tide,reset,toggle,
+ return {plan,nav,startAt,tick,update,name,follow,go,travel,tide,reset,toggle,
   atSouthEntrance(x,z){turn=1;manual=false;fast=false;arrival=null;trail=[[x,z]];pull=0},
   get active(){return active},get zoom(){return curve(pull,0,1)},get cover(){return cover},
   get high(){return high},get speed(){return fast?6.45:3.8},
@@ -218,7 +217,7 @@ function townController(plan){
    return .52*west+east
   },
   get cottageView(){
-   return curve(-lookZ,17,23)*(1-curve(-lookZ,31,38))*(1-curve(Math.abs(lookX-cottageSite.x),2.6,9.4))
+   return (1-curve(Math.abs(lookZ-cottageSite.z),4,10))*(1-curve(Math.abs(lookX-cottageSite.x),2.6,9.4))
   },
   get farm(){
    const north=curve(-lookZ,29,35)*(1-curve(Math.abs(lookX+7),15.1,23));
@@ -227,6 +226,6 @@ function townController(plan){
    const south=curve(lookZ,13,29)*curve(lookX,18,25)*(1-curve(lookX,37,44));
    return Math.max(north,south*1.926)
   },
-  get harbour(){return curve(lookX,40,48)*(1-curve(-lookZ,7,14))*(1-curve(Math.abs(lookZ),4,12))},
+  get harbour(){return curve(lookX,38,46.8)*(1-curve(-lookZ,7,14))*(1-curve(Math.abs(lookZ),4,12))},
   clear:(x,z,u,v)=>nav.clear(x,z,u,v,high)}
 }
