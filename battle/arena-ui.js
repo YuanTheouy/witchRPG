@@ -198,11 +198,15 @@ function field(units,f={},animate=false){
   if(f.loss?.[id]>0)art.animate([{filter:'brightness(2)'},{filter:'brightness(1)'}],{duration});
  }
 }
+function openWidths(fromEditor){
+ westWidthView(W,WidthLab,widthData,$('wl'),pair,first,()=>{toSetup();window.scrollTo(0,0)},fromEditor);
+ window.scrollTo(0,0)
+}
 function top(){
  const u=W.init(pair);field(u);
  put('tips',guide&&pair[0].title==='桥头小队'&&pair[1].title==='突入阵'?'<div class="lesson"><b>首战 · 借箭</b><span>留意第二轮敌方的移形和落箭。试着只换两人的站位，让那支箭误伤敌人。</span>'+B('dismiss','收起','text')+'</div>':'');
  const prompt=grab===-1?'点角色，再点同侧格子调位。':names(grab)+'已选中，点同侧任一格完成换位。';
- put('readout','<div class="flex"><span>'+prompt+'</span><span class="key"><b>AP</b> 主动　<i>PP</i> 反应</span></div>');
+ put('readout','<div class="flex"><span>'+prompt+'</span>'+B('compare','比较战场宽度','compare')+'<span class="key"><b>AP</b> 主动　<i>PP</i> 反应</span></div>');
  u.sort((a,b)=>b.spd-a.spd||(a.side^first)-(b.side^first)||(a.side?1:-1)*(a.x-b.x));
  put('bar','<div class="queue" title="首轮出手顺序"><small>首轮</small>'+u.map(v=>'<span class="'+(v.side?'r':'')+'">'+portrait(v.id)+v.spd+'</span>').join('')+'</div><div class="gap"></div>'+
  S('first',{0:'同速我方先',1:'同速敌方先'},first,'首轮同速方')+B('drill','反制演练','tryCounter')+B('mirror','镜像<span class="long">对练</span>')+B('start','▶　开战','primary'));
@@ -397,6 +401,7 @@ document.addEventListener('change',async e=>{
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-c]');if(!el)return;
  const [k,val]=el.dataset.c.split('-'),n=Number(val);
+ if(k==='compare'&&editing){openWidths(true);return}
  if(k==='drill'){answer=retort=true;startDrill();return}
  if(k==='us'||k==='them'){if(k==='us')answer=!answer;else retort=!retort;startDrill();return}
  if(k==='scene'||k==='jump'){stop();idx=n;focusShot=0;paint(true);return}
@@ -445,5 +450,6 @@ document.addEventListener('click',e=>{
  if(['info','up','down','delete'].includes(k))editAction(k,n)
 });
 toSetup();
-if(new URLSearchParams(location.search).get('counter')==='1'||location.hash==='#counter')startDrill();
+if(new URLSearchParams(location.search).get('width')==='1'||location.hash==='#width')openWidths(false);
+else if(new URLSearchParams(location.search).get('counter')==='1'||location.hash==='#counter')startDrill();
 })();

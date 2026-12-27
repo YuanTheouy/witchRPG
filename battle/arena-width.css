@@ -1,0 +1,78 @@
+
+/* Paired arena replays. Both boards use the same scale and horizontal centre. */
+.comparing .top,.comparing main.wrap>:not(#wl){display:none}
+#wl{padding:16px 0 40px}
+.wTop,.wCases,.wModes,.wHeading,.wTicker,.wControls,.wEvent{display:flex;align-items:center;gap:8px}
+.wTop{justify-content:space-between}.wTop small{display:block;margin-top:2px}
+.wModes{margin:12px 0}.wModes b{margin-right:5px}.wModes button{min-height:33px;padding:4px 14px}
+.wTop button,.wControls button,.wData button{font-size:13px}
+.wPair{display:grid;gap:9px}
+.wStage{padding:10px 17px 9px;border-radius:13px;background:radial-gradient(ellipse at 40% -30%,#355951,transparent 63%),linear-gradient(110deg,#193b39,#122c31);color:#fbfaec;box-shadow:0 4px 9px #183c3320}
+.wHeading b{font-size:15px}.wHeading i{font:600 14px Georgia;color:#b7ece1;padding-right:4px}.wHeading small{color:#b9cfc0}.wScore{color:#a7edce;font-weight:700}.wScore span{color:#ffb795}
+.wStage[data-width]:last-child .wHeading i{color:var(--gold)}
+.wGrid{display:grid;grid-template-columns:repeat(17,minmax(0,1fr));gap:4px;position:relative;margin:28px 0 7px}
+.wPaths{width:100%;height:27px;position:absolute;bottom:100%;left:0;pointer-events:none}
+.wGrid .wUnit{display:flex;align-items:center;justify-content:center;flex-direction:column;position:relative;min-width:0;min-height:0;line-height:1;padding:5px 0 4px;border-radius:6px;color:white;background:linear-gradient(#53867455,#638d715c);border:1px solid #8abdab78;font-size:12px}
+.wGrid .wUnit.enemy{background:#b5786442;border-color:#ca84668c}
+.wUnit .portrait{width:85%;max-width:53px;margin:5px auto 0;background-color:transparent;border-radius:0;filter:drop-shadow(0 2px 3px #061d20aa)}
+.wUnit small{position:absolute;top:3px;left:4px;color:#e4f3e0;font:600 10px Georgia}
+.wGrid .wUnit.empty{background:#112a2b66;border:1px dashed #9abda95c}.wMark{font-size:18px;color:#bae2cd70}
+.wUnit .wName{line-height:1.4;font-size:11px;white-space:nowrap;color:#d2fff0}.wUnit.enemy .wName{color:#ffdec3}
+.wUnit .hp{height:4px;margin:3px auto 1px}.wUnit .hp i{background:#83d8b6}.wUnit.enemy .hp i{background:#ffab87}.wUnit .hp i.off{background:#0b2326b0}
+.wGrid .added{box-shadow:inset 0 0 0 1px #a4e1bfbb}.wGrid .added.empty{background:repeating-linear-gradient(-50deg,#37685d,#37685d 4px,#356153 4px,#356153 8px)}
+.added .wMark{color:#ade7c5}.wGrid .wUnit.tagged{border-color:#ffc983}
+.wGrid .wUnit.shooting{border-color:#82efc3;box-shadow:inset 0 0 0 1px #82efc3}.wGrid .wUnit.enemy.shooting{border-color:#ffa68d;box-shadow:inset 0 0 0 1px #ffa68d}
+.wGrid .wUnit.acting{outline:2px solid #ffe5ab;outline-offset:0}
+.wGrid .wUnit.redCell{background:linear-gradient(#a72c2d,#662124);box-shadow:inset 0 0 0 2px #ff7965;border-color:#ffd0ac}
+.wUnit .wLoss{background:#fff5e1;color:#bb482e;font-size:13px;padding:3px;border-radius:3px;position:absolute;right:0;top:30%;z-index:3}
+.wEvent{border-top:1px solid #c4d7c138;padding:6px 0 0;color:#d9efe4;font-size:13px;min-height:30px}
+.wEvent strong{color:#ffd597;font-size:15px;white-space:nowrap}.wEvent em{font-size:12px;color:#afd8ff;font-style:normal;white-space:nowrap}
+.wTicker{padding:10px 2px 6px}.wTicker input{flex:1;accent-color:var(--sea);min-height:18px;cursor:pointer;padding:0}.wTicker b,.wTicker small{white-space:nowrap}
+.wControls button{min-height:36px;padding:4px 12px}.wControls .primary{min-width:98px}
+.wRead{margin:10px 0 14px;padding:9px 12px;border-left:3px solid #327568;background:#e1eade;border-radius:0 6px 6px 0;font-size:14px}
+.wData table{margin:9px 0;width:100%;text-align:right;border-collapse:collapse;font-size:14px}
+.wData td,.wData th{padding:6px 10px;border-bottom:1px solid var(--line)}
+.wData th:first-child{text-align:left}.wData thead th{font-size:12px;color:var(--fog)}
+.wData .wBase{background:#f2efe4}.wData .wOn{background:#dbefe5;color:#145449;font-weight:700}
+.wData p,.wData details{margin-top:9px}.wData summary{font-weight:600;font-size:13px;color:var(--sea)}
+.wData button{min-height:30px;margin-left:5px;padding:3px 9px}
+#readout .compare{background:#d4eee4;color:#153d34;font-size:12px;min-height:28px;padding:2px 10px}
+@media(max-width:1000px){
+ .wCases,.wModes,.wControls{gap:5px}.wTop button,.wModes button,.wControls button{font-size:12px;padding:4px 8px}
+ .wUnit .wName{font-size:10px}.wUnit .portrait{margin-top:9px}.wGrid{gap:3px}
+}
+@media(max-width:900px){
+ .wTop{flex-wrap:wrap}.wCases{order:3;width:100%}.wCases button{flex:1}.wHeading small{font-size:11px}.wStage{padding:9px 10px}
+ .wControls .primary{min-width:66px}.wModes b{display:none}.wModes button{flex:1}.wData td,.wData th{padding:5px 3px}
+}
+@media(max-width:635px){
+ #wl{padding:8px 0 28px}.wTop{gap:7px}.wTop small{font-size:10px}.wTop h1{font-size:18px}
+ .wCases,.wModes,.wControls{gap:3px}.wTop button,.wModes button,.wControls button{padding:3px;min-height:32px;font-size:11px;white-space:nowrap}
+ .wModes{margin:6px 0 8px}.wModes button{min-height:30px}
+ .wPair{gap:6px}.wStage{padding:6px 4px 5px;border-radius:9px}
+ .wHeading{gap:3px;line-height:1.3;padding:0 3px}.wHeading b,.wHeading i,.wHeading span{font-size:12px}.wHeading small{display:none}
+ .wGrid{gap:1px;margin:21px 0 5px}.wPaths{height:20px}
+ .wGrid .wUnit{border-radius:3px;padding:3px 0}
+ .wUnit small{position:static;height:10px;line-height:10px;font-size:9px}
+ .wUnit .portrait{width:114%;max-width:none;margin-top:1px}
+ .wUnit .wName{font-size:10px;line-height:1.2}.wUnit .hp{gap:0;height:3px;margin:2px auto 0}
+ .wUnit .wLoss{font-size:10px;padding:1px}
+ .wEvent{display:block;min-height:51px;font-size:11px;line-height:1.4;padding:3px 3px 0}
+ .wEvent strong{font-size:12px;margin-right:5px}.wEvent em{font-size:11px}.wEvent span{display:block}
+ .wTicker{padding:5px 1px 3px;font-size:12px}.wControls{flex-wrap:wrap}.wControls button{flex:auto}.wControls .primary{min-width:48px}.wControls .gap{display:none}
+ .wRead{font-size:12px;margin:7px 0;padding:6px 8px}.wData{padding:9px 5px}
+ .wData h2{font-size:14px}.wData .flex{gap:2px;flex-wrap:wrap}
+ .wData button{font-size:11px;margin-left:2px;padding:3px 4px}
+ .wData table,.wData thead th{font-size:11px}.wData td,.wData th{padding:5px 2px}
+ #readout .compare{padding:2px 4px;font-size:11px}#readout .key{display:none}
+}
+@media(max-width:375px){.wData table,.wData thead th{font-size:10px}.wControls button{font-size:10px;padding:2px}.wModes button{font-size:10px}.wGrid .wUnit.acting{outline-width:1px}}
+
+.wData .wNote{color:#1c594d;padding:6px 8px;background:#edf3e7;border-radius:5px}
+.wUnit.exchanged{outline:2px solid #d5bbfa}
+.wSwitch{position:absolute;top:0;right:0;color:#fff;background:#64558a;font:600 11px/1.5 system-ui;border-radius:3px;padding:0 2px}
+@media(max-width:635px){
+ .wSwitch{font-size:9px;width:100%;text-align:center;padding:0;line-height:1.1;top:auto;bottom:0}
+ .wUnit.exchanged .hp{visibility:hidden}
+ .wData .flex{gap:6px}
+}

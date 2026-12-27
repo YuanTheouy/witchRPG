@@ -116,15 +116,15 @@ function validate(t){
 const dir=a=>a.side?-1:1;
 const dist=(a,b)=>Math.abs(a.x-b.x);
 const label=a=>(a.side?'敌':'我')+'·'+roles[a.role][0];
-function init(teams){return teams.flatMap((t,s)=>t.units.map((u,r)=>({
- id:s*4+r,side:s,role:r,x:s?LEN+1-u.slot:u.slot,max:u.hp,hp:u.hp,ap:u.ap,pp:u.pp,spd:u.spd,shield:0,ready:0,aim:0,rules:u.rules
+function init(teams,width=LEN){return teams.flatMap((t,s)=>t.units.map((u,r)=>({
+ id:s*4+r,side:s,role:r,x:s?width+1-u.slot:u.slot,max:u.hp,hp:u.hp,ap:u.ap,pp:u.pp,spd:u.spd,shield:0,ready:0,aim:0,rules:u.rules
 })))}
-const within=x=>x>=1&&x<=LEN;
 const snapshot=all=>all.map(({rules,...v})=>v);
 function run(teams,opt={}){
- const all=init(teams),events=[],uses={},first=opt.first||0,fast=!!opt.fast;
+ const width=opt.width??LEN,within=x=>x>=1&&x<=width;
+ const all=init(teams,width),events=[],uses={},first=opt.first||0,fast=!!opt.fast;
  const shots=new Map();
- const tally={counters:0,wasted:0,armed:0,extra:0,chain:0,friendly:0,passes:0,displaced:0,active:0,maxDepth:0};
+ const tally={crashes:0,wall:0,edge:width,duels:0,counters:0,wasted:0,armed:0,extra:0,chain:0,friendly:0,passes:0,displaced:0,active:0,maxDepth:0};
  const initial=[0,1].map(s=>all.filter(v=>v.side===s).reduce((n,v)=>n+v.hp,0));
  const bound=all.reduce((n,u)=>n+2*u.ap,4);
  let round=0,steps=0,depth=0,end='',sortList=[],root=0;
@@ -148,7 +148,7 @@ function run(teams,opt={}){
   if(z.group==='追加'){a.ready=0;tally.extra++;if(depth>0)tally.chain++}
   if(a.pp<0||a.ap<0)throw Error('资源透支');uses[k]=(uses[k]||0)+1;
  }
- function look(a,d,max=LEN){
+ function look(a,d,max=width){
   const units=[];for(let x=a.x+d;within(x)&&units.length<max;x+=d){let b=get(x);if(b)units.push(b)}
   return units;
  }
@@ -274,6 +274,7 @@ function run(teams,opt={}){
   for(const [a,x] of pairs){
    if(a.x===x||!a.hp)continue;
    tally.displaced++;a.x=x;
+   tally.edge=Math.min(tally.edge,x,width+1-x);
   }
   const live=alive();if(live.some(v=>!within(v.x))||new Set(live.map(v=>v.x)).size!==live.length)throw Error('格位冲突');
   return pairs.filter(([a])=>a.hp&&pre[a.id]!==a.x).map(([a,x])=>({a,x,pre}))
@@ -289,7 +290,7 @@ function run(teams,opt={}){
   seen.add(who.id);
   const b=q.b,from=b.x;
   const changes=move([[b,cell],[who,from]]);
-  tally.counters++;
+  tally.counters++;if(seen.size===2)tally.duels++;
   rec(who,q.k,'与'+label(b)+'交换 '+cell+'、'+from+' 格，'+label(b)+'进入瞄准格。',[b],
    {...q,shot:shot.id,source:archer.id,cell,from,link:seen.size,ppBefore:who.pp+1});
   react(()=>checkMove(changes))
@@ -328,7 +329,9 @@ function run(teams,opt={}){
   const old=b.x,{x,obstacle,crash}=trace(a,b,n),mov=move([[b,x]]);
   rec(a,r.k,label(b)+' '+old+' → '+x+(crash?'，撞'+(obstacle?'上'+label(obstacle):'墙'):'。'),[b],r);
   if(r.k==='push')damage(a,b,1);
-  if(crash){damage(a,b,1,false,'碰撞');if(obstacle)damage(a,obstacle,1,false,'碰撞')}
+  if(crash){
+   tally.crashes++;if(!obstacle)tally.wall++;
+   damage(a,b,1,false,'碰撞');if(obstacle)damage(a,obstacle,1,false,'碰撞')}
   checkMove(mov);
  }
  function shoot(a){
