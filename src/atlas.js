@@ -1,3 +1,8 @@
+// Settle the composition inland. The quay, tower and entire T-head
+// share one pose, including the approaches along the two shore paths.
+function harbourFraming(x,z){
+ return curve(x,25,38)*(1-curve(-z,8.5,17.5))*(1-curve(z,10,23.5))
+}
 // The atlas raises the same camera. Its labels are world-space destinations,
 // not teleports. Clicks and keyboard movement share a single pass boundary.
 function townController(plan){
@@ -226,6 +231,6 @@ function townController(plan){
    const south=curve(lookZ,13,29)*curve(lookX,18,25)*(1-curve(lookX,37,44));
    return Math.max(north,south*1.926)
   },
-  get harbour(){return curve(lookX,38,46.8)*(1-curve(-lookZ,7,14))*(1-curve(Math.abs(lookZ),4,12))},
+  get harbour(){return harbourFraming(lookX,lookZ)},
   clear:(x,z,u,v)=>nav.clear(x,z,u,v,high)}
 }

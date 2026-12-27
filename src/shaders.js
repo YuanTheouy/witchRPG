@@ -991,9 +991,12 @@ void main(){
   // Carry the beach colour over the first sloping triangles. Lower down
   // the shingle gives way to damp slate, barnacles and a tide mark.
   vec2 p=floor(v.xz*21.)/21.;
-  float grit=h(p),dry=smoothstep(-1.52,-.39,v.y+.235*(grit-.5));
-  vec3 stone=mix(vec3(.146,.217,.224),vec3(.545,.486,.378),dry);
-  stone*=.64+.38*noise(p*3.64)+.213*grit;
+  vec2 wall=vec2(p.x+p.y*.7,floor(v.y*25.)/25.);
+  float grit=h(wall),dry=smoothstep(-1.57,-.372,v.y+.235*(grit-.5));
+  float cleft=noise(wall*vec2(2.72,1.68)+.39*noise(wall*4.2));
+  float seam=step(.41,fract(wall.y*2.985+.29*cleft+.175*grit));
+  vec3 stone=mix(vec3(.145,.241,.264),vec3(.552,.509,.426),dry);
+  stone*=.557+.38*cleft+.254*grit+.112*seam;
   if(v.y>-.47)stone=mix(stone,paving(v.xz,meadow),smoothstep(-.47,-.013,v.y));
   base=stone;
  }else if(id==VERDIGRIS){
@@ -1146,15 +1149,32 @@ void main(){
   if(!lit){col=vec4(.275,.517,.534,1.);return;}
   vec2 p=floor(v.xz*21.)/21.;
   float bank=shore(p);
-  // Quantise after rotation so the narrow highlights stay horizontal.
-  vec2 stream=vec2(dot(v.xz,right),along(v));
-  stream=floor(stream*vec2(21.,14.))/vec2(21.,14.);
-  if(region.x>.5){
-   vec2 flow=normalize(mix(vec2(-.14,-1.),vec2(1.,.08),smoothstep(-1.,7.,p.x)*smoothstep(7.,14.,-p.y)));
-   stream-=t*.558*vec2(dot(flow,right),dot(flow,vec2(-right.y,right.x)));
+  // The harbour is far from the origin. Projecting world positions into
+  // camera axes there turns a small pan into many metres of apparent flow.
+  // Crossfade wave heights (never coordinates) through the river mouth.
+  float sea=region.x>.5?smoothstep(29.,38.,p.x):0.;
+  float swell=0.,ripple=0.;
+  if(sea<1.){
+   vec2 stream=vec2(dot(v.xz,right),along(v));
+   stream=floor(stream*vec2(21.,14.))/vec2(21.,14.);
+   if(region.x>.5){
+    vec2 flow=normalize(mix(vec2(-.14,-1.),vec2(1.,.08),smoothstep(-1.,7.,p.x)*smoothstep(7.,14.,-p.y)));
+    stream-=t*.558*vec2(dot(flow,right),dot(flow,vec2(-right.y,right.x)));
+   }
+   swell=noise(vec2(stream.x*1.53-.32*t,stream.y*8.-t*1.18));
+   ripple=noise(vec2(stream.x*3.+t*.23,stream.y*17.-t*1.76));
   }
-  float swell=noise(vec2(stream.x*1.53-.32*t,stream.y*8.-t*1.18));
-  float ripple=noise(vec2(stream.x*3.+t*.23,stream.y*17.-t*1.76));
+  if(sea>0.){
+   // Long crests travel west into the harbour. Sample in fixed world
+   // cells so the same patch of water survives a turn or a zoom.
+   vec2 d=v.xz-vec2(44.,2.);
+   vec2 wave=floor(vec2(dot(d,vec2(.723,.691)),dot(d,vec2(-.691,.723)))*vec2(21.,14.))/vec2(21.,14.);
+   float lift=noise(wave*vec2(.58,1.34)-vec2(.12,.44)*t);
+   float roll=noise(wave*vec2(1.67,5.26)+vec2(lift*.46-.124*t,lift*.74-1.253*t));
+   float fleck=noise(wave*vec2(3.24,11.32)+vec2(.193*t,lift-1.641*t));
+   swell=mix(swell,.87*roll+.13*lift,sea);
+   ripple=mix(ripple,fleck,sea);
+  }
   float edge=bank+.13*(swell-.48)+.05*sin(.98*t+p.y*2.);
   float shallows=1.-smoothstep(.2,2.1,edge+.84*(noise(p*1.81)-.5));
   float bed=floor(noise(p*.44)*5.)*.2;
@@ -1167,8 +1187,13 @@ void main(){
    w=mix(w,reflection,.217+.085*(1.-shallows));
    if(region.x>.5){
     float coast=smoothstep(42.,51.,p.x);
-    w=mix(w,mix(vec3(.204,.675,.685),vec3(.086,.325,.493),smoothstep(1.,12.,bank)),.81*coast);
-    float surf=1.-smoothstep(.064,.22,abs(fract((bank+.35*t+.3*ripple)*.441)-.46));
+    // Separate the turquoise shallows from the wet line. Vary the depth
+    // along the bank, so every inlet does not acquire the same bright rim.
+    float shoal=noise(p*.648+vec2(.32,.17));
+    float deep=smoothstep(.64,8.35,bank+.97*(shoal-.5));
+    vec3 shoalColor=mix(vec3(.154,.506,.548),vec3(.227,.624,.623),shoal);
+    vec3 water=mix(shoalColor,vec3(.075,.315,.472),deep);
+    w=mix(w,water,.72*coast);
     if(coast>0.&&eve>.03){
      vec2 delta=p-vec2(42.72,-3.9);
      float scan=dot(delta,vec2(cos(t*1.37),sin(t*1.37)));
@@ -1176,25 +1201,30 @@ void main(){
      float flash=smoothstep(1.,4.,scan)*(1.-smoothstep(.16,1.1+.11*max(0.,scan),sweep+.68*(ripple-.5)));
      w+=vec3(1.,.69,.235)*eve*flash*(.219+.623*step(.56,swell))*(1.-smoothstep(7.,15.,scan));
     }
-    w+=coast*surf*vec3(.22,.281,.208)*(1.-smoothstep(0.,6.,bank));
-    float swash=bank-.715+.18*swell+.108*sin(t*1.63+p.y*.98);
-    w+=coast*vec3(.48,.393,.287)*(1.-smoothstep(.048,.351,abs(swash)))*(.33+.67*ripple);
+    float wash=bank-.769+.129*(swell-.5)+.085*sin(t*1.29+p.y*1.174+shoal);
+    float crest=1.-smoothstep(.044,.283,abs(wash));
+    float lace=smoothstep(.29,.74,.55*shoal+.45*ripple);
+    w+=coast*vec3(.32,.347,.281)*crest*(.054+.926*lace);
     w=mix(w,vec3(.196,.623,.701)+.105*bed,.7*region.y);
    }
    float under=1.-smoothstep(1.19,2.,abs(v.z));
    if(region.x>.5)under*=1.-smoothstep(4.,4.8,abs(v.x));
    w*=mix(vec3(.57,.741,.818),vec3(1.),shade*(1.-under));
-   float glint=step(.827,swell*.77+ripple*.23)*(.25+.34*noise(p*.86))*shade*(1.-under);
+   // Ease the fine highlights in and out, especially at grazing angles.
+   float sheen=swell*.77+ripple*.23;
+   float glint=mix(step(.827,sheen),smoothstep(.756,.91,sheen),sea)*(.25+.34*noise(p*.86))*shade*(1.-under);
    float sky=sunWeight()*clearing(v)*shade*(1.-under);
-   w+=vec3(1.,.874,.564)*sky*(.061+.446*step(.75,swell*.48+ripple*.52));
+   float glitter=swell*.48+ripple*.52;
+   w+=vec3(1.,.874,.564)*sky*(.061+.446*mix(step(.75,glitter),smoothstep(.71,.882,glitter),sea));
    w+=vec3(.85,.97,.845)*glint*(1.-rain);
-   w+=vec3(.064,.083,.071)*step(.765,ripple)*shade*(1.-under);
+   w+=vec3(.064,.083,.071)*mix(step(.765,ripple),smoothstep(.68,.883,ripple),sea)*shade*(1.-under);
    w+=vec3(.5,.6,.66)*drops;
    w=mix(w,w*vec3(.75,.823,.934),rain);
    w*=mix(vec3(1.),vec3(.426,.55,.814),eve);
   }
   float foam=1.-smoothstep(.021,.082,abs(edge-.389));
   foam+=.59*(1.-smoothstep(.017,.062,abs(edge-.63)))*step(.57,swell);
+  foam*=1.-.84*sea;
   w=mix(w,vec3(.924,.96,.833),min(1.,foam*(.53+.31*shade))*(1.-.7*eve));
   col=vec4(w,1.);return;
  }
@@ -1466,6 +1496,22 @@ vec3 mists(vec3 color,float dp){
  vec2 p=cam.xz+right*plane.x+vec2(-right.y,right.x)*(ahead*angle.y-plane.y*angle.x);
  float y=cam.y+ahead*angle.x+plane.y*angle.y;
  if(p.x> -14.&&p.x<51.&&p.y> -39.&&p.y<32.)return color;
+ // At the edge of the sea the cleared depth buffer represents the sky,
+ // not a vertical surface at the far clip plane. Blend both the last
+ // water fragments and empty rays into the same band of marine haze.
+ float coast=smoothstep(32.,46.,p.x);
+ float horizon=max(smoothstep(67.,89.,p.x),
+                   coast*max(smoothstep(40.,52.,p.y),smoothstep(51.,71.,-p.y)));
+ float farSea=max(coast,smoothstep(31.,42.,cam.x)*(1.-region.y));
+ // In the top-down chart the fog bank itself is a geographic landmark.
+ horizon=max(horizon,farSea*smoothstep(105.,144.,dp))*(1.-region.y);
+ float down=angle.x-(st.y-.5)*lens*angle.y/reach;
+ float skyBand=smoothstep(.018,.32,down);
+ vec3 sky=mix(vec3(.914,.896,.826),vec3(.554,.724,.783),skyBand);
+ sky=mix(sky,vec3(.619,.717,.785),.69*rain);
+ sky=mix(sky,vec3(.848,.892,.937),.62*flurry);
+ sky=mix(sky,mix(vec3(.247,.327,.482),vec3(.132,.239,.362),skyBand),eve);
+ if(horizon>=1.)return sky;
  vec2 wind=p*.141-vec2(.084,.046)*t;
  float cloud=cloudNoise(wind)*.56+.29*cloudNoise(wind*2.85+vec2(.1*t,0))+.15*cloudNoise(wind*6.4);
  float passS=smoothstep(13.,24.,p.y);
@@ -1474,12 +1520,20 @@ vec3 mists(vec3 color,float dp){
  // The mist can surround the cottage without swallowing its doorstep.
  west*=smoothstep(4.1,9.8,length((p-vec2(-33.6,-36.))*vec2(1.,.91)));
  float north=(1.-smoothstep(-51.,-39.,p.y+4.25*cloud))*(1.-smoothstep(40.,56.,p.x));
- float offshore=p.x+6.5*(cloud-.5)+1.45*sin(p.y*.27);
- float sea=max(smoothstep(55.,65.,offshore),smoothstep(36.,53.,max(p.y,-p.y-8.))*smoothstep(38.,48.,p.x));
+ // A broken leading edge, then increasingly soft layers of mist.
+ // Suppress high frequencies offshore as each pixel covers more sea.
+ float offshore=p.x+4.75*(cloud-.5)+1.12*sin(p.y*.27);
+ float sea=max(smoothstep(54.9,67.5,offshore),smoothstep(36.,52.,max(p.y,-p.y-8.))*smoothstep(38.,48.,p.x));
  float passCloud=passS*region.z*(1.-smoothstep(-19.3,-16.3,p.x+.85*(cloud-.5)));
- float density=max(max(west,passCloud),max(north,sea))*(.59+.436*cloud)*(1.-smoothstep(1.5,9.6,y));
+ float density=max(max(west,passCloud),north)*(.59+.436*cloud);
+ float veil=sea*mix(.636+.291*cloud,.59+.436*cloud,region.y);
+ float low=1.-smoothstep(1.5,9.6,y);
  vec3 vapour=mix(vec3(.662,.781,.813),vec3(.971,.984,.926),cloud);
- return mix(color,vapour*mix(vec3(1.),vec3(.291,.429,.641),eve),min(.984,density+.29*(1.-smoothstep(-64.,-51.,p.x))+.14*smoothstep(64.,85.,p.x)));
+ vapour*=mix(vec3(1.),vec3(.291,.429,.641),eve);
+ vec3 mist=mix(color,vapour,min(.984,density*low+.29*(1.-smoothstep(-64.,-51.,p.x))));
+ vec3 seaTint=mix(sky,vapour,mix(.56*(1.-sea*.73),1.,region.y));
+ float cover=min(.984,veil*low+.14*region.y*smoothstep(64.,85.,p.x));
+ return mix(mix(mist,seaTint,cover),sky,horizon);
 }
 // Integrate dust only along the visible part of a shaft of light.
 // Reconstruct the ray from the actual depth so a foreground prop occludes it.

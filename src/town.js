@@ -35,11 +35,33 @@ function buildTown(plan,bridge){
   terrain[j*nx+i]=d<0?Math.max(-2.88,d*(x>34?2.7:4.85)):cliff
  }
  const vertex=(i,j)=>[a+i*dx,terrain[j*nx+i],b+j*dx];
+ // Cut only mixed coastal triangles at the zero of the same distance
+ // field used by navigation. Both sides share the interpolated vertices,
+ // so a sloping face never replaces half a cell of flat pasture.
+ function shoreline(p,q,r){
+  const pts=[p,q,r],dry=[],wet=[];
+  for(let j=0;j<3;j++){
+   const u=pts[j],v=pts[(j+1)%3];
+   (u[1]<0?wet:dry).push(u);
+   if((u[1]<0)===(v[1]<0))continue;
+   const [a,b]=u[1]<0?[u,v]:[v,u];
+   const da=channels(a[0],a[2]),db=channels(b[0],b[2]);
+   const t=da/(da-db);
+   const at=[mix(a[0],b[0],t),0,mix(a[2],b[2],t)];
+   dry.push(at);wet.push(at)
+  }
+  for(const side of [wet,dry])for(let j=2;j<side.length;j++)
+   face(side[0],side[j-1],side[j],side===wet?69:0)
+ }
  function facet(p,q,r){
+  const peak=Math.max(p[1],q[1],r[1]),low=Math.min(p[1],q[1],r[1]);
+  const coast=p[0]>40&&p[2]> -42&&p[2]<33;
+  if(coast&&low<0&&peak===0){shoreline(p,q,r);return}
+  face(p,q,r,low<-.05?(coast?69:28):peak>.082?29:0)
+ }
+ function face(p,q,r,kind){
   const [x,y,z]=p,dx=q[0]-x,dz=q[2]-z,dy=q[1]-y,rx=r[0]-x,ry=r[1]-y,rz=r[2]-z;
   const n=unit([dy*rz-dz*ry,dz*rx-dx*rz,dx*ry-dy*rx]);
-  const peak=Math.max(y,q[1],r[1]),low=Math.min(y,q[1],r[1]);
-  const kind=low<-.05?(x>40&&z> -9&&z<15?69:28):peak>.082?29:0;
   tri(p,q,r,n,white,kind)
  }
  for(let k=0;k<nx-1;k+=20)for(let l=0;l<nz-1;l+=20){

@@ -2,25 +2,30 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const file=name=>fs.readFileSync(__dirname+'/src/'+name,'utf8');
 const common=file('index.html').split('let seed=')[1].split('// Scene assets')[0];
-const code=['map','scenery','valley','landmarks','quarters','harbour','town'].map(n=>file(n+'.js')).join('\n');
+const code=['map','scenery','valley','landmarks','quarters','harbour','town','atlas'].map(n=>file(n+'.js')).join('\n');
 const curve=(v,a,b)=>{const k=Math.min(1,Math.max(0,(v-a)/(b-a)));return k*k*(3-2*k)};
 vm.runInNewContext('let seed='+common+code+'\n('+test.toString()+')()',{
  console,Math,assert,curve,tex:()=>null,G:{texSubImage2D(){}},
  rightX:1,rightZ:0,mesh:undefined
 });
 function test(){
- const wheat=[];
+ const wheat=[],rim=[];
  globalThis.mesh=()=>{
   assert.equal(geo.length%36,0);
   assert(geo.every(Number.isFinite));
   for(let i=8;i<geo.length;i+=12){
    assert(geo[i]!==6,'obsolete facade atlas material');
+   // Sample both lips of the harbour beyond the hand-placed rock piles.
+   if(geo[i]===69&&geo[i-7]===0&&geo[i-8]>40&&Math.abs(geo[i-6])>17&&Math.abs(geo[i-6])<30)
+    rim.push([geo[i-8],geo[i-6]]);
    if(geo[i]===WHEAT&&geo[i-1]===0)wheat.push([geo[i-8],geo[i-6]])
   }
   const count=geo.length/12;geo=[];
   return {count}
  };
  const plan=valleyPlan(),world=makeMap(plan),nav=valleyRoutes(plan);
+ assert(rim.some(([,z])=>z<0)&&rim.some(([,z])=>z>0));
+ for(const [x,z] of rim)assert(Math.abs(plan.sea(z)-x)<.055,'stepped coast '+[x,z]);
  assert(world.bridge.count===7464&&world.buildings.count>0&&world.ground.count>0);
  // Footprints may share a style, but the frontages must differ in
  // geometry. Do not duplicate the inn's sign or moving door in town.
@@ -125,6 +130,11 @@ function test(){
  }
  assert(plan.river[0][1]>20&&plan.river.at(-1)[0]>plan.sea(plan.river.at(-1)[1]));
  assert.deepEqual(named('近海渔港'),portSite.pin);
+ // Crossing any arm of the pier must not change the view automatically.
+ for(const [l,r,b,t] of [portSite.pier,portSite.landing])
+  for(let x=l;x<=r;x+=.25)for(let z=b;z<=t;z+=.25)assert.equal(harbourFraming(x,z),1);
+ for(const p of [portSite.pin,portSite.tower,named('入海口'),[38,2]])assert.equal(harbourFraming(...p),1);
+ for(const name of ['西桥','市集','富人区','领主城堡'])assert.equal(harbourFraming(...named(name)),0);
  assert(!plan.free(...portSite.tower));
  for(const [dist] of portSite.steps)assert(plan.free(portSite.tower[0],portSite.tower[1]+dist));
  for(const [x,z] of [[53.03,-1.191],[43.39,3.124],[51.056,-1.164]])assert(!plan.free(x,z));
