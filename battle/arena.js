@@ -33,7 +33,7 @@ add('heal','催生',1,'支援','治疗一名受伤友军 2 点，可选自己。
 add('ward','花篱',1,'支援','给一名护盾不足 2 的友军加 2 护盾，上限 2。','act','ally');
 add('pair','并蒂',2,'支援','恢复一名受伤友军和相邻友军各 2 生命。','act','ally');
 add('ready','蓄势',1,'支援','获得 1 护盾。下轮起可追加一次，仍需 PP，用完可再准备。','act','self');
-// 4 常规反应 + 6 有前置的追加
+// 5 常规反应 + 6 有前置的追加
 add('cover','代挡',1,'防护','相邻队友即将被近斩或月光击中时，替其承受并减伤 1。','cover','mate');
 add('block','格挡',1,'防护','自身受击前减伤 1。每次伤害仅能格挡或代挡一次。','guard','self');
 add('aid','缝合',1,'防护','有友军受伤后，若其仍活着且不超过半血，回复 1 生命。含自己。','aid','ally');
@@ -44,6 +44,7 @@ add('thorn','迎击',1,'追加','敌人移入相邻格时造成 2 伤。自己�
 add('lunge','突刺',1,'追加','自己移动后新贴近敌人，对其造成 2 伤。','land','foe');
 add('echo','追月',1,'追加','另一友军命中敌人后，若该敌人仍存活，追击 1 伤。','hurt','foe');
 add('riposte','回击',1,'追加','受到相邻敌人的伤害且仍存活时，对其造成 2 伤。','hurt','foe');
+add('divert','换影',1,'反制','脚下被锁定，或移进已锁定的格子时，与一名敌人换位，不能选这支箭的射手。每人对每支箭限一次。','lock','foe');
 const cond={
  any:'不限',one:'只在首轮',later:'第 2 轮起',third:'第 3 轮起',last:'自身只剩 1 AP',pp:'自身还有 PP',low:'自身半血以下',
  exposed:'自身格被瞄准',notReady:'自身未蓄势',armed:'自身已就绪',bare:'自身无护盾',threat:'有敌人贴身',calm:'没有敌人贴身',
@@ -58,7 +59,7 @@ const names=Object.keys(cond),prior=names.slice(names.indexOf('weak'));
 function allowed(k){
  const z=skills[k],self=z.target==='self';
  return names.filter(key=>{
-  if(prior.includes(key))return z.phase==='act'&&!self;
+  if(prior.includes(key))return (z.phase==='act'||z.phase==='lock')&&!self;
   if(key==='crash'||key==='into')return k==='push'||k==='wind';
   if(names.indexOf(key)>=names.indexOf('dist1'))return !self;
   if(key==='notReady'||key==='armed')return k!=='ready'&&z.group!=='追加';
@@ -122,7 +123,8 @@ const within=x=>x>=1&&x<=LEN;
 const snapshot=all=>all.map(({rules,...v})=>v);
 function run(teams,opt={}){
  const all=init(teams),events=[],uses={},first=opt.first||0,fast=!!opt.fast;
- const tally={wasted:0,armed:0,extra:0,chain:0,friendly:0,passes:0,displaced:0,active:0,maxDepth:0};
+ const shots=new Map();
+ const tally={counters:0,wasted:0,armed:0,extra:0,chain:0,friendly:0,passes:0,displaced:0,active:0,maxDepth:0};
  const initial=[0,1].map(s=>all.filter(v=>v.side===s).reduce((n,v)=>n+v.hp,0));
  const bound=all.reduce((n,u)=>n+2*u.ap,4);
  let round=0,steps=0,depth=0,end='',sortList=[],root=0;
@@ -230,7 +232,7 @@ function run(teams,opt={}){
   for(const [i,r] of a.rules.entries()){
    const k=r.id,z=skills[k];if(!r.on||z.phase!==phase||a.pp<z.cost)continue;
    if(z.group==='追加'&&(!a.ready||a.ready>round))continue;
-   const b=offer(k);if(!b||!b.hp||!filtered(a,b,k,r))continue;
+   const b=offer(k,r);if(!b||!b.hp||!filtered(a,b,k,r))continue;
    spend(a,k);return {k,b,idx:i};
   }return null
  }
@@ -253,7 +255,7 @@ function run(teams,opt={}){
   const absorbed=Math.min(b.shield,n-block);
   b.shield-=absorbed;
   const d=Math.min(b.hp,n-block-absorbed);
-  b.hp-=d;if(!b.hp){b.aim=0;b.ready=0}
+  b.hp-=d;if(!b.hp){b.aim=0;b.ready=0;shots.delete(b.id)}
   if(src.side===b.side)tally.friendly+=d;
   rec(src,'damage',(kind?kind+' · ':'')+label(b)+(d?' −'+d:' 未受伤')+(absorbed?'，盾吸收 '+absorbed:'')+(!b.hp?'，退场':''),[b],{amount:d});
   if(!d||!b.hp||!src.hp||src.side===b.side)return;
@@ -276,7 +278,30 @@ function run(teams,opt={}){
   const live=alive();if(live.some(v=>!within(v.x))||new Set(live.map(v=>v.x)).size!==live.length)throw Error('格位冲突');
   return pairs.filter(([a])=>a.hp&&pre[a.id]!==a.x).map(([a,x])=>({a,x,pre}))
  }
+ // 同一支箭从锁格到释放用一个编号。每人最多换影一次，不限制其他箭。
+ function onLock(shot){
+  const {archer,cell,seen}=shot,who=get(cell);
+  if(!archer.hp||archer.aim!==cell||!who||seen.has(who.id)||!who.pp)return;
+  const q=response(who,'lock',(k,r)=>foes(who)
+    .filter(v=>v!==archer&&filtered(who,v,k,r))
+    .sort((u,v)=>rank(who,u,r.a)-rank(who,v,r.a)||rank(who,u,r.b)-rank(who,v,r.b)||near(who,u,v))[0]);
+  if(!q)return;
+  seen.add(who.id);
+  const b=q.b,from=b.x;
+  const changes=move([[b,cell],[who,from]]);
+  tally.counters++;
+  rec(who,q.k,'与'+label(b)+'交换 '+cell+'、'+from+' 格，'+label(b)+'进入瞄准格。',[b],
+   {...q,shot:shot.id,source:archer.id,cell,from,link:seen.size,ppBefore:who.pp+1});
+  react(()=>checkMove(changes))
+ }
  function checkMove(movements){
+  // 先结算锁格的防护反应。若站位已经再变，旧落点不能继续触发。
+  for(const {a,x} of movements){
+   if(!a.hp||a.x!==x)continue;
+   for(const shot of shots.values()){
+    if(shot.cell===x&&a.x===x)onLock(shot);
+   }
+  }
   for(const {a,x,pre} of movements){
    if(!a.hp||a.x!==x)continue;
    for(const q of sortList){
@@ -314,13 +339,13 @@ function run(teams,opt={}){
     const r=response(atRisk,'dodge',()=>atRisk);
     if(r){
      const mv=move([[atRisk,dest]]);
-     rec(atRisk,r.k,'从第 '+x+' 格闪到第 '+dest+' 格。',[atRisk],r);checkMove(mv)
+     rec(atRisk,r.k,'从第 '+x+' 格闪到第 '+dest+' 格。',[atRisk],{...r,cell:x,source:a.id,shot:shots.get(a.id).id});checkMove(mv)
     }
    }
   }
   if(!a.hp)return;
-  a.aim=0;const v=get(x);
-  rec(a,'release','第 '+x+' 格'+(v?'命中'+label(v)+(v.side===a.side?'，误伤！':'。'):'已经空了。'),v?[v]:[],{cell:x});
+  const pending=shots.get(a.id);shots.delete(a.id);a.aim=0;const v=get(x);
+  rec(a,'release','第 '+x+' 格'+(v?'命中'+label(v)+(v.side===a.side?'，误伤！':'。'):'已经空了。'),v?[v]:[],{cell:x,source:a.id,shot:pending.id});
   if(v)damage(a,v,adjust('aim',4));else tally.wasted++
  }
  function take(a,q){
@@ -329,7 +354,14 @@ function run(teams,opt={}){
   const show=(text,arr=[b])=>rec(a,k,text,arr,q);
   const hit=(v,n,cover=false)=>damage(a,v,adjust(k,n),cover);
   if(k==='ready'){a.ready=round+1;a.shield=Math.min(2,a.shield+1);tally.armed++;show('获得 1 护盾。第 '+a.ready+' 轮起可用一次追加。');return}
-  if(k==='aim'){a.aim=b.x;show('锁定 '+b.x+' 格。下次行动落箭，不再扣 AP。');return}
+  if(k==='aim'){
+   a.aim=b.x;
+   const shot={archer:a,cell:b.x,id:root,seen:new Set()};
+   shots.set(a.id,shot);
+   rec(a,k,'瞄准第 '+b.x+' 格（'+label(b)+'脚下），下次行动落箭。',[b],
+     {...q,shot:root,source:a.id,cell:b.x});
+   onLock(shot);return
+  }
   if(k==='push'){shove(a,b,2,q);return}
   if(k==='ward'){b.shield=Math.min(2,b.shield+2);show(label(b)+' 的护盾变为 '+b.shield+'。');return}
   if(k==='heal'||k==='pair'){
@@ -392,6 +424,17 @@ function run(teams,opt={}){
  if(!fast)for(const e of events){if(e.b)e.target=e.b.id;delete e.b}
  return {winner,round,end,events,uses,left,initial,tally,units:snapshot(all)}
 }
-return {LEN,roles,skills,cond,sets,team,validate,entry,init,snapshot,label,run,cells,allowed,prior};
+// 只给演练角色装配需要观察的招式。和正常对战共用判定与回放。
+function drill(answer=true,retort=true){
+ const pair=[team(0),team(2)];
+ for(const t of pair)for(const a of t.units)a.rules=[];
+ const [us,them]=pair.map(t=>t.units);
+ them[1].spd=22;
+ them[1].rules=[entry('aim:only1:one')];
+ if(answer)us[1].rules=[entry('divert:only0')];
+ if(retort)them[0].rules=[entry('divert:only2')];
+ return pair;
+}
+return {drill,LEN,roles,skills,cond,sets,team,validate,entry,init,snapshot,label,run,cells,allowed,prior};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=West;

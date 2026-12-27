@@ -22,7 +22,7 @@ button:disabled{opacity:.42;cursor:default}button:focus-visible,select:focus-vis
 .tile.sel{outline:2px solid var(--gold);outline-offset:0;background-color:#b9ab6a20}
 .tile.turn{border-color:#d9f8dd;box-shadow:0 0 0 1px #ddf9dc,0 0 18px #72d69733}
 .tile.hot{background-color:#bf563d82;border-color:#ffa37d}.tile.target{background-color:#c9b77745;border-color:#ffce80}
-.tile.aim{box-shadow:inset 0 0 0 2px #ff9869}
+
 .portrait{display:inline-block;position:relative;aspect-ratio:1;width:33px;flex-shrink:0;background-image:var(--sprite);background-size:700% 100%;background-position:var(--offset) 0;background-repeat:no-repeat;vertical-align:middle;border-radius:35%;background-color:#e4e1d3}
 .tile .portrait{width:100%;max-width:72px;background-color:transparent;border-radius:0;filter:drop-shadow(0 3px 2px #031c2080)}
 .tile .pic{width:100%;min-width:0;aspect-ratio:1;position:relative;display:flex;align-items:end;justify-content:center}
@@ -75,3 +75,61 @@ input[type=checkbox]{height:16px;width:16px;min-height:0;padding:0;accent-color:
 .streak{display:block;position:absolute;pointer-events:none;top:40%;height:2px;border-radius:4px;background:currentColor;box-shadow:0 0 8px currentColor;z-index:3}
 .lesson{margin:1px 0 12px;display:flex;align-items:center;gap:8px;background:#e1ebe1;padding:7px 13px;border-radius:8px;color:#255852;font-size:13px}.lesson b{white-space:nowrap}.lesson button{margin-left:auto;white-space:nowrap}
 @media(max-width:635px){.lesson{font-size:12px;padding:5px 8px;margin-bottom:8px}.lesson b{display:none}.lesson button{min-height:27px}}
+
+/* Shot origins and destinations stay anchored to the battlefield during swaps. */
+#arcs svg{display:block;overflow:visible}
+#arcs:not([hidden])+#board{margin-top:3px}
+.guideLine{stroke-dasharray:8 4;animation:trace 1s linear infinite}
+@keyframes trace{to{stroke-dashoffset:-24}}
+@media(prefers-reduced-motion:reduce){.guideLine{animation:none}}
+#board .tile.shooter{border:1px solid var(--thread);box-shadow:inset 0 0 0 1px var(--thread);--thread:#7be6d1}
+#board .tile.shooter.enemy{--thread:#ff917c}
+.shooter .num{color:var(--thread)}
+.shooter .num:after{content:'  瞄';font:600 11px/1 system-ui}
+#board .tile.aim{background:linear-gradient(#ad312b,#832e2c 70%,#56282a);box-shadow:inset 0 0 0 2px #ff7563,0 0 13px #ff514340;border:1px solid #ffd6b6}
+.tile.aim .num,.aim .marks b{color:#fff2cb}
+.tile.aim .marks b{padding-left:2px}
+#locks:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:11px}
+.lockTag{--thread:#82e4d2;display:flex;align-items:center;gap:9px;min-height:34px;background:#0a2629;color:#d8e6dc;border:1px solid #adc3ae45;padding:4px 11px;font-size:13px}
+.lockTag.opponent{--thread:#ffad90}
+.lockTag.sel,.lockTag:hover:not(:disabled){border-color:var(--thread)}
+.shotFrom,.shotFrom small{color:var(--thread)}
+.shotDir{color:#a9c3b8;font-weight:400}.lockTag strong{color:#ffb49f}.who{border-left:1px solid #bbcac66e;padding-left:12px}
+.tryCounter{color:#965134;border-color:#d3b69c;background:#fff6e8}
+.chainLinks,.sceneSteps{display:flex;align-items:stretch;gap:7px;margin-top:10px}
+.chainLinks{align-items:center;flex-wrap:wrap;gap:4px}
+.chainLinks button{padding:4px 7px;font-size:12px;min-height:32px}
+.counterRow{border-left:3px solid var(--sea)}
+.drilling [data-c="library"]{display:none}
+.drilling #panel{grid-template-columns:1.5fr 1fr}
+.sceneSteps button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 2px}
+.sceneSteps button>span{font-weight:500;font-size:12px}
+.sceneSteps b{font-size:15px}
+.sceneSteps [aria-pressed=true] small{color:#ffe6b7}
+.switches .flex{border-top:1px solid var(--line);padding:6px 0}
+.switches button{padding:5px 12px;min-height:34px;font-size:13px}
+@media(max-width:1090px){#bar{gap:5px}#bar button,#bar select{padding-inline:7px} .queue .portrait{width:21px}}
+@media(max-width:900px){.shooter .num:after{content:none}.sceneSteps b{font-size:14px}}
+@media(max-width:635px){
+ #arcs:not([hidden])+#board{margin-top:7px}
+ #board .tile.aim{box-shadow:inset 0 0 0 1px #ff7962;border:1px solid #ffe8d5}
+ .aim .marks b{display:none}
+ #locks:not([hidden]){margin-bottom:6px}
+ .lockTag{gap:4px;font-size:11px;min-height:30px;padding:3px 6px;justify-content:space-around;flex:1 0 auto}
+ .shotFrom small{font-size:10px}.who{padding-left:6px}
+ .sceneSteps{gap:4px}.sceneSteps button{padding:6px 1px}.sceneSteps b{font-size:13px}
+ .sceneSteps button>span,.sceneSteps small{font-size:11px}.switches .flex{font-size:12px}
+ .drilling .card p{margin:6px 0}.drilling #panel{gap:8px}
+}
+@media(max-width:375px){#bar button,#bar select{padding-inline:4px}.switches button{padding:5px 6px}}
+#swapRoute svg{display:block}#swapRoute{margin:-9px 0 5px}
+.drilling #swapRoute[hidden]{display:block;height:30px}
+.across .name{color:#abffea;font-weight:700}.across.enemy .name{color:#ffcdac}
+.msg .spent{color:#d9c5ff}
+@media(min-width:901px) and (max-width:1050px){.across .name{font-size:11px}}
+@media(max-width:635px){
+ #swapRoute{margin:-6px 0 4px}
+ .across .name{font-size:10px;letter-spacing:-.35px}
+ .chainCard .small{font-size:11px}
+}
+@media(max-width:375px){.across .name{font-size:9px;letter-spacing:-.6px}}
